@@ -7,6 +7,7 @@ const {
   assertIzzyPage,
   assertSameMetadata,
   parseItchDownloads,
+  assertItchExternalRelease,
 } = require('../scripts/check-distribution');
 
 const repository = 'mburgosfr-star/kelani-sbd-tracker';
@@ -30,6 +31,19 @@ test('resolves one Android APK and its checksum from the itch.io download page',
     packageUpload + checksumUpload + upload(26, 'other.apk'),
   ]) {
     expect(() => parseItchDownloads(html)).toThrow(/matching Kelani APK and checksum pair/);
+  }
+});
+
+test('accepts the single itch.io download only when it points to the official latest release', () => {
+  const html = '<a data-upload_id="24">Download</a><div class="info_column"><div class="upload_name">' +
+    '<strong title="Latest Android APK and checksum">';
+  const url = `https://github.com/${repository}/releases/latest`;
+  expect(parseItchDownloads(html)).toEqual({ externalId: '24' });
+  expect(() => parseItchDownloads(html + html)).toThrow();
+  expect(assertItchExternalRelease({ external: true, url })).toBe(url);
+  expect(() => assertItchExternalRelease({ url })).toThrow();
+  for (const suffix of ['/../tag/v2.0.82', '?unexpected=1']) {
+    expect(() => assertItchExternalRelease({ external: true, url: url + suffix })).toThrow();
   }
 });
 

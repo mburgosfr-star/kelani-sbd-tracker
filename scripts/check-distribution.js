@@ -187,6 +187,9 @@ function assertSameMetadata(githubMetadata, mirrorMetadata, version, mirror = 'I
 
 function parseItchDownloads(html) {
   const files = [...html.matchAll(/<a\b[^>]*\bdata-upload_id="(\d+)"[^>]*>[^<]*<\/a>\s*<div class="info_column">\s*<div class="upload_name">\s*<strong\b[^>]*\btitle="([^"]+)"/g)];
+  if (files.length === 1 && files[0][2] === 'Latest Android APK and checksum') {
+    return { externalId: files[0][1] };
+  }
   const apk = files.filter(file => file[2].endsWith('.apk'));
   const checksum = files.filter(file => file[2].endsWith('.apk.sha256'));
   const version = apk[0]?.[2].match(/^kelani-sbd-tracker-v(\d+\.\d+\.\d+)\.apk$/)?.[1];
@@ -233,8 +236,15 @@ async function getItchDownloads() {
   }
   const files = parseItchDownloads(await request(page));
 
+  const requestUpload = id =>
+    request(new URL(`${itchPageUrl.href}/file/${id}?source=game_download&as_props=1`), page);
+  if (files.externalId) {
+    const response = await requestUpload(files.externalId);
+    return { latestUrl: assertItchExternalRelease(response) };
+  }
+
   async function resolveUpload(id) {
-    const response = await request(new URL(`${itchPageUrl.href}/file/${id}?source=game_download&as_props=1`), page);
+    const response = await requestUpload(id);
     if (!response.url || response.external || response.lightbox || response.errors) {
       fail('itch.io did not offer a direct public file download.');
     }
@@ -249,8 +259,53 @@ async function getItchDownloads() {
   return { version: files.version, apk, checksum };
 }
 
+function assertItchExternalRelease(response) {
+  const expected = `https://github.com/${trustedSourceRepository}/releases/latest`;
+  if (response.external !== true || response.url !== expected || response.lightbox || response.errors) {
+    fail('itch.io did not link to the latest official GitHub release.');
+  }
+  return expected;
+}
+
+async function checkItchExternalRelease(latestUrl, workDir) {
+  const api = `https://api.github.com/repos/${trustedSourceRepository}/releases/latest`;
+  const [releaseResponse, redirect] = await Promise.all([
+    fetchResponse(api),
+    fetch(latestUrl, { redirect: 'manual', signal: AbortSignal.timeout(30000) }),
+  ]);
+  const official = await releaseResponse.json();
+  const version = official.tag_name?.match(/^v(\d+\.\d+\.\d+)$/)?.[1];
+  const target = redirect.headers.get('location');
+  if (!version || official.draft || official.prerelease || ![301, 302, 303, 307, 308].includes(redirect.status) ||
+      !target || new URL(target, latestUrl).href !== `https://github.com/${trustedSourceRepository}/releases/tag/v${version}`) {
+    fail('itch.io download did not resolve to the final public GitHub release.');
+  }
+
+  const assets = expectedGithubAssets(official, version);
+  const apk = path.join(workDir, 'itch-latest.apk');
+  const checksum = `${apk}.sha256`;
+  await Promise.all([
+    download(assets.apk.browser_download_url, apk),
+    download(assets.checksum.browser_download_url, checksum),
+  ]);
+
+  const hash = sha256File(apk);
+  if (fs.readFileSync(checksum, 'utf8').match(/^([a-f0-9]{64})\s+/i)?.[1]?.toLowerCase() !== hash) {
+    fail('The GitHub APK linked from itch.io does not match its checksum.');
+  }
+  const sdkDir = findAndroidSdk();
+  const metadata = getApkMetadata(apk, sdkDir);
+  if (metadata.name !== packageName || metadata.versionName !== version || !/^\d+$/.test(metadata.versionCode)) {
+    fail(`The GitHub APK linked from itch.io has unexpected metadata for v${version}.`);
+  }
+  assertSignedV2(apk, sdkDir);
+  console.log(`✅ itch.io: official GitHub link to ${version} (${metadata.versionCode}), checksum and release certificate verified`);
+  return { version, versionCode: metadata.versionCode, apkSha256: hash };
+}
+
 async function checkItchDistribution({ workDir, version, release, githubRepository }) {
   const itch = await getItchDownloads();
+  if (itch.latestUrl) return checkItchExternalRelease(itch.latestUrl, workDir);
   const itchTag = `v${itch.version}`;
   const official = itch.version === version ? release : await (
     await fetchResponse(`https://api.github.com/repos/${githubRepository}/releases/tags/${itchTag}`)
@@ -429,5 +484,6 @@ module.exports = {
   assertIzzyPage,
   assertSameMetadata,
   parseItchDownloads,
+  assertItchExternalRelease,
   checkDistribution,
 };
