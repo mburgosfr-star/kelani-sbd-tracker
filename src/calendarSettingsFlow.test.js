@@ -174,3 +174,18 @@ test.each(['granted', 'denied'])('a late sync result (%s) cannot appear in a reo
   expect(screen.queryByText('Calendar updated.')).not.toBeInTheDocument();
   expect(screen.queryByText('Sync failed. Check the calendar and try again.')).not.toBeInTheDocument();
 }, 10000);
+
+test('restoring missing appointments is an explicit one-time sync option', async () => {
+  const t = translations.en;
+  const onSync = vi.fn();
+  render(<CalendarSettingsModal t={t} settings={{
+    enabled: true, calendarId: '7', calendarName: 'Training', calendarAccountName: 'local',
+    eventMappings: [{ cycleId: 5, workoutId: 18, eventId: '42', deletedExternally: true }],
+  }} onChange={vi.fn()} onSync={onSync} onPickerOpenChange={vi.fn()} onClose={vi.fn()} />);
+  const restore = await screen.findByRole('checkbox', { name: t.calendarRestoreMissingEvents });
+  expect(restore).not.toBeChecked();
+  fireEvent.click(restore);
+  fireEvent.click(screen.getByRole('button', { name: t.calendarSyncNow }));
+  expect(onSync).toHaveBeenCalledExactlyOnceWith(true);
+  expect(restore).not.toBeChecked();
+});

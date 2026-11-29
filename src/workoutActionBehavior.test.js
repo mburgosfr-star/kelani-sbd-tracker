@@ -209,11 +209,12 @@ function renderCurrentWorkout(workout, { t = translations.en, isReadOnly = false
   };
 }
 
-test('clears missed-set feedback after the next set in another group is checked', () => {
+test.each([false, true])('colors missed sets by weight adjustment and omits the generic message (adjusted: %s)', adjusted => {
   const missedBackoff = {
     labelKey: 'backoff',
     weight: 80,
-    originalWeight: 80,
+    originalWeight: adjusted ? 85 : 80,
+    weightLimitPrescription: adjusted,
     pct: 0.7,
     originalPct: 0.7,
     reps: 5,
@@ -242,37 +243,14 @@ test('clears missed-set feedback after the next set in another group is checked'
     accessories: [],
     cooldownItems: [],
   };
-  const view = renderCurrentWorkout(workout);
+  renderCurrentWorkout(workout);
 
-  expect(screen.getByText(translations.en.topSetSkipped)).toBeInTheDocument();
-
-  view.rerenderWorkout({
-    ...workout,
-    sets: [missedBackoff, { ...nextSet, done: true }],
+  expect(screen.queryByText('Set missed. Continue with the next set.')).not.toBeInTheDocument();
+  expect(screen.getByText('80 kg').parentElement).toHaveStyle({
+    color: adjusted ? '#f39c12' : '#ff6b6b',
   });
-
-  expect(screen.queryByText(translations.en.topSetSkipped)).not.toBeInTheDocument();
+  expect(Boolean(screen.queryByLabelText(translations.en.weightLimitAdjusted))).toBe(adjusted);
 });
-
-test.each(['warmup', 'successful set', 'missed set'])(
-  'clears the previous lift failure after the next lift %s', action => {
-    const missed = { labelKey: 'backoff', weight: 60, pct: 0.7, reps: 4, done: true, failed: true, skipped: true };
-    const open = { labelKey: 'backoff', weight: 90, pct: 0.7, reps: 4, done: false };
-    const nextLift = { lift: 'Deadlift', warmups: [{ weight: 20, reps: 5, done: false }], sets: [open, { ...open }] };
-    const workout = { number: 1, type: 'training', prepItems: [], accessories: [],
-      lifts: [{ lift: 'Bench', warmups: [], sets: [missed, { ...missed }] }, nextLift] };
-    const view = renderCurrentWorkout(workout);
-    const previousGroup = screen.getAllByTestId('workout-set-group')[0];
-    expect(within(previousGroup).getByText(translations.en.topSetSkipped)).toBeInTheDocument();
-    const actedLift = action === 'warmup'
-      ? { ...nextLift, warmups: [{ ...nextLift.warmups[0], done: true }] }
-      : { ...nextLift, warmups: [{ ...nextLift.warmups[0], done: true }],
-          sets: [{ ...open, done: true, failed: action === 'missed set', skipped: action === 'missed set' }, open] };
-    view.rerenderWorkout({ ...workout, lifts: [workout.lifts[0], actedLift] });
-    expect(within(screen.getAllByTestId('workout-set-group')[0]).queryByText(translations.en.topSetSkipped)).not.toBeInTheDocument();
-    if (action === 'missed set') expect(screen.getAllByText(translations.en.topSetSkipped)).toHaveLength(1);
-  }
-);
 
 test.each([false, true])('clears main-set feedback after an accessory is completed (missed: %s)', failed => {
   const missed = { labelKey: 'backoff', weight: 60, pct: 0.7, reps: 4, done: true, failed: true, skipped: true };

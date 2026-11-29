@@ -3277,7 +3277,7 @@ export function formatWorkoutSetPercentDisplay(set = {}) {
 }
 
 export function SetRow({ set, index, label, isWarmup = false, compactGrid = false, gridSpan = null, gridPosition = null, phaseTag = null, onToggle, onWeightChange, onMarkFailed, onRestoreWeight, isActive, isReadOnly, t, weightUnit = WEIGHT_UNITS.KG, lift, benchPressVariant = 'standard' , onShowPlateCalculator }) {
-  const isAdjusted = Boolean(set.weightLimitPrescription || set.adjustedFromFailedSet || set.adjustedFromOriginal || set.failed);
+  const labelColor = getWorkoutSetLabelColor(set);
   const displayPct = formatWorkoutSetPercentDisplay(set);
   const effortLabel = getSetEffortLabel(set.effort, t);
   const [editing, setEditing] = useState(false);
@@ -3332,7 +3332,7 @@ export function SetRow({ set, index, label, isWarmup = false, compactGrid = fals
       <WorkoutWeightPercentLabel
         weightText={set.weightLimitUnavailable ? '-' : setWeightText}
         percentText={displayPct}
-        color={isAdjusted ? '#f39c12' : THEME.muted}
+        color={labelColor}
         showPlateCalculatorIcon={canShowPlateCalculator}
         phaseTag={phaseTag}
       />
@@ -3654,6 +3654,7 @@ export function CalendarSettingsModal({ t, settings, onChange, onSync, syncStatu
   const [calendars, setCalendars] = useState([]);
   const [error, setError] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [restoreMissingEvents, setRestoreMissingEvents] = useState(false);
   const nativeAvailable = isNativeCalendarAvailable();
   const normalized = normalizeCalendarIntegrationSettings(settings);
 
@@ -3815,6 +3816,13 @@ export function CalendarSettingsModal({ t, settings, onChange, onSync, syncStatu
               <p style={{ color: THEME.muted, fontSize: 12, lineHeight: 1.35, margin: '14px 0 8px' }}>
                 {t.calendarSyncHint}
               </p>
+              {normalized.eventMappings.some(mapping => mapping.deletedExternally) && (
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+                  <input type="checkbox" checked={restoreMissingEvents} disabled={syncing}
+                    onChange={event => setRestoreMissingEvents(event.target.checked)} />
+                  {t.calendarRestoreMissingEvents}
+                </label>
+              )}
               {syncStatus === 'success' && <p role="status" style={{ color: THEME.green, fontSize: 13, textAlign: 'center' }}>{t.calendarSyncSuccess}</p>}
               {syncStatus === 'error' && <p role="alert" style={{ color: THEME.red, fontSize: 13, textAlign: 'center' }}>{t.calendarSyncError}</p>}
             </>
@@ -3826,7 +3834,10 @@ export function CalendarSettingsModal({ t, settings, onChange, onSync, syncStatu
         {nativeAvailable && permission === 'granted' && (
           <button
             type="button"
-            onClick={onSync}
+            onClick={() => {
+              onSync(restoreMissingEvents);
+              setRestoreMissingEvents(false);
+            }}
             disabled={syncing || (
               (!normalized.enabled || !selectedCalendarAvailable) && normalized.eventMappings.length === 0
             )}
@@ -3851,13 +3862,8 @@ export function WhatsNewModal({
   onClose,
 }) {
   const items = [
-    t.whatsNewWorkoutSetRowItem,
-    t.whatsNewAccessoryAlignmentItem,
-    t.whatsNewRestCompletionItem,
-    t.whatsNewLayoutItem,
-    t.whatsNewShareCardsItem,
-    t.whatsNewProgramStatsItem,
-    t.whatsNewBackupItem,
+    t.whatsNewCalendarRepairItem,
+    t.whatsNewMissedSetsItem,
   ];
 
   return (
@@ -5760,6 +5766,13 @@ function NewCycleModal({ prs, onStart, t, weightUnit = WEIGHT_UNITS.KG }) {
   );
 }
 
+function getWorkoutSetLabelColor(set, defaultColor = THEME.muted) {
+  const isAdjusted = set.weightLimitPrescription || set.adjustedFromFailedSet ||
+    set.adjustedFromOriginal || Number(set.weight) !== Number(set.originalWeight ?? set.weight);
+  if (isAdjusted) return '#f39c12';
+  return set.failed || set.skipped ? '#ff6b6b' : defaultColor;
+}
+
 function getSkippedSetMessage(set, t, isLastSet = false) {
   if (set?.labelKey === 'opener') {
     return t.openerSkippedWithLoweredPlan;
@@ -5780,11 +5793,7 @@ function getSkippedSetMessage(set, t, isLastSet = false) {
     return t.lastSetSkipped;
   }
 
-  if (isTopSetLabel(set?.labelKey)) {
-    return t.topSetSkipped;
-  }
-
-  return t.topSetSkipped;
+  return null;
 }
 
 function hasActionAfterMainLift(workout, liftIndex) {
@@ -5927,7 +5936,12 @@ export function BackoffGroup({ entries, workSetPosition, activeIndex, isReadOnly
     </div>
   );
 
-  const feedback = failedEntry && !workoutCompleted && !hasLaterSetAction ? (
+  const feedbackMessage = failedEntry && (
+    failedEntry.set.skipped
+      ? getSkippedSetMessage(failedEntry.set, t, isFeedbackOnLastSetOfWorkout)
+      : getFailedSetFeedbackMessage(failedEntry.set, t) || t.failedSetSkippedFeedback
+  );
+  const feedback = feedbackMessage && !workoutCompleted && !hasLaterSetAction ? (
     <div style={{
       marginTop: 8,
       padding: '7px 9px',
@@ -5942,9 +5956,7 @@ export function BackoffGroup({ entries, workSetPosition, activeIndex, isReadOnly
       lineHeight: 1.3,
       textAlign: 'center',
     }}>
-      {failedEntry.set.skipped
-        ? getSkippedSetMessage(failedEntry.set, t, isFeedbackOnLastSetOfWorkout)
-        : getFailedSetFeedbackMessage(failedEntry.set, t) || t.failedSetSkippedFeedback}
+      {feedbackMessage}
     </div>
   ) : null;
 
@@ -5972,9 +5984,6 @@ export function BackoffGroup({ entries, workSetPosition, activeIndex, isReadOnly
       >
         {entries.map(({ set, index }) => {
           const setDisplayPct = formatSetPercentDisplay(set.pct);
-          const setIsAdjusted =
-            Boolean(set.weightLimitPrescription || set.adjustedFromFailedSet || set.adjustedFromOriginal || set.failed) ||
-            Number(set.weight) !== Number(set.originalWeight ?? set.weight);
           const setWeightText = `${formatWorkoutWeightFromKg(
             set.weight,
             weightUnit,
@@ -5996,7 +6005,7 @@ export function BackoffGroup({ entries, workSetPosition, activeIndex, isReadOnly
               <WorkoutWeightPercentLabel
                 weightText={set.weightLimitUnavailable ? '-' : setWeightText}
                 percentText={setDisplayPct}
-                color={setIsAdjusted ? '#f39c12' : THEME.muted}
+                color={getWorkoutSetLabelColor(set)}
                 showPlateCalculatorIcon={canShowPlateCalculator}
                 phaseTag={showPhaseTags ? getWorkoutSetPhaseTag(set, t) : null}
                 weightLimitNote={weightLimitNote}
@@ -6164,13 +6173,14 @@ export function AccessoryGroup({ acc, accIndex, isActiveGroup, isReadOnly, hasMo
           const originalWeight =
             Number(acc.originalWeights?.[index] ?? setWeight) ||
             setWeight;
-          const isAdjusted =
-            Boolean(
-              acc.adjustedFromFailedSet?.[index] ||
-              acc.adjustedFromOriginal?.[index] ||
-              acc.failed?.[index]
-            ) ||
-            setWeight !== originalWeight;
+          const labelColor = getWorkoutSetLabelColor({
+            weight: setWeight,
+            originalWeight,
+            adjustedFromFailedSet: acc.adjustedFromFailedSet?.[index],
+            adjustedFromOriginal: acc.adjustedFromOriginal?.[index],
+            failed: acc.failed?.[index],
+            skipped: acc.skipped?.[index],
+          }, THEME.text);
           const weightText = isBodyweight
             ? (t.bodyweight)
             : `${formatWeightFromKg(setWeight, weightUnit)}` +
@@ -6197,7 +6207,7 @@ export function AccessoryGroup({ acc, accIndex, isActiveGroup, isReadOnly, hasMo
                 >
                   <span
                     style={{
-                      color: isAdjusted ? '#f39c12' : THEME.text,
+                      color: labelColor,
                       fontSize: RESPONSIVE_WORKOUT_UI.textFontSize,
                       fontWeight: 800,
                     }}
@@ -11444,10 +11454,17 @@ function App() {
     forecast: futureProgramWorkouts,
     forecastStartDate: smartWorkoutScheduleDateKeys[currentIndex] || getProgramForecastWindow({ scheduleDateKeys: smartWorkoutScheduleDateKeys, today: scheduleToday }).startDate,
   }), [workouts, history, currentCycle, currentIndex, smartWorkoutScheduleDateKeys, futureProgramWorkouts, scheduleToday]);
-  const syncCalendar = useCallback(async (automatic = false) => {
+  const syncCalendar = useCallback(async (automatic = false, restoreMissingEvents = false) => {
     if (!automatic) calendarFeedbackSessionRef.current = calendarModalSessionRef.current;
     if (calendarSyncInFlightRef.current) {
-      calendarSyncPendingRef.current = () => syncCalendar(automatic);
+      const pending = calendarSyncPendingRef.current;
+      const queuedAutomatic = automatic && (pending?.automatic ?? true);
+      const queuedRestore = restoreMissingEvents || Boolean(pending?.restore);
+      calendarSyncPendingRef.current = {
+        automatic: queuedAutomatic,
+        restore: queuedRestore,
+        run: () => syncCalendar(queuedAutomatic, queuedRestore),
+      };
       return calendarSyncInFlightRef.current;
     }
     if (!isNativeCalendarAvailable()) return;
@@ -11485,6 +11502,7 @@ function App() {
         const result = await syncWorkoutCalendar({
           settings,
           desiredEvents,
+          restoreMissingEvents,
           completedWorkoutKeys,
           today: scheduleToday,
           upsertEvent: upsertDeviceWorkoutEvent,
@@ -11529,7 +11547,7 @@ function App() {
       calendarSyncInFlightRef.current = null;
       const pendingSync = calendarSyncPendingRef.current;
       calendarSyncPendingRef.current = null;
-      if (pendingSync) void pendingSync();
+      if (pendingSync) void pendingSync.run();
     }
   }, [calendarIntegration, workouts, smartWorkoutScheduleDateKeys, programTimeline, programProjection.error, currentIndex, currentCycle, history, scheduleToday, t]);
 
@@ -16405,7 +16423,7 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
       setCalendarSyncStatus('idle');
       setCalendarIntegration(normalizeCalendarIntegrationSettings(value));
     }}
-    onSync={() => syncCalendar(false)}
+    onSync={restoreMissingEvents => syncCalendar(false, restoreMissingEvents)}
     syncStatus={calendarSyncStatus}
     syncing={calendarSyncing}
     pickerOpen={showCalendarPicker}

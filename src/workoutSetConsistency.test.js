@@ -11,7 +11,6 @@ beforeAll(() => {
 const t = {
   edit: 'Edit', restoreOriginalWeight: 'Restore', markSetFailed: 'Fail',
   set: 'Set', perSideSuffix: '/ side', setEffortHard: 'Hard',
-  topSetSkipped: 'Set skipped. Continue with the next set.',
   lastSetSkipped: 'Set skipped.',
 };
 
@@ -81,7 +80,7 @@ test('never tells the athlete to "continue with the next set" when the skipped s
     />
   );
 
-  expect(midWorkout.getByText('Set skipped. Continue with the next set.')).toBeTruthy();
+  expect(midWorkout.queryByText('Set skipped. Continue with the next set.')).toBeNull();
   midWorkout.unmount();
 
   const lastOfWorkout = render(

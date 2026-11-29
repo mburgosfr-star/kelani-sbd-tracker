@@ -155,7 +155,7 @@ Older backups may contain estimates rounded to 2.5 kg and ratios rounded to two 
 
 After granting Android calendar access, select a calendar and start the first sync manually. Kelani then keeps its workout events up to date. Program and Calendar use one shared plan covering the entire remaining cycle and at least 28 days ahead, extending into later cycles when necessary. Dates and future prescriptions can change after completed workouts or settings changes. Calendar events cover the planned lifting days, not rest days. Event titles use **C5W21 Kelani**. The description retains the technical Kelani identification marker. Generated titles are updated while custom titles are preserved. Title-only updates preserve manually moved event times; existing reminders remain unchanged.
 
-Events receive a reminder at their start time. Reminders you change are preserved, and events you manually delete stay deleted. You can choose to remove Kelani’s events for completed workouts. Your calendar provider may sync events through its own service.
+Events receive a reminder at their start time. Reminders you change are preserved, and events you manually delete stay deleted during normal sync. To restore missing appointments still in your future plan, select **Add missing future events again** and then **Sync now**. You can choose to remove Kelani’s events for completed workouts. Your calendar provider may sync events through its own service.
 
 Feedback and issue reporting remain available in About & Updates. You choose what to submit through GitHub or your email app. Email reveals your sender address and possibly your name. See the [privacy policy](privacy-policy.md) for the complete calendar, sharing and update-check details.
 

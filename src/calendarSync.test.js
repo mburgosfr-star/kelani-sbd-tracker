@@ -394,3 +394,55 @@ test('title migration updates each linked event once, preserving timing and dele
     desiredEvents: [desired], today, upsertEvent, deleteEvent });
   expect(upsertEvent).toHaveBeenCalledTimes(1);
 });
+
+test('a missing event during rest cleanup does not suppress training if that slot is reused', async () => {
+  const firstMapping = { ...event, syncedDate: event.dateKey, calendarId: '7', eventId: '42' };
+  const upcoming = { ...event, workoutId: 19 };
+  const upsertEvent = vi.fn().mockResolvedValueOnce('43').mockResolvedValueOnce('44');
+  const deleteEvent = vi.fn().mockRejectedValue(Object.assign(new Error('Gone'), { code: 'EVENT_NOT_FOUND' }));
+  const restDaySync = await syncWorkoutCalendar({
+    settings: { ...settings, eventMappings: [firstMapping] },
+    desiredEvents: [upcoming], restWorkoutKeys: new Set(['5:18']), today, upsertEvent, deleteEvent,
+  });
+  expect(upsertEvent.mock.invocationCallOrder[0]).toBeLessThan(deleteEvent.mock.invocationCallOrder[0]);
+  expect(restDaySync.mappings.map(({ workoutId }) => workoutId)).toEqual([19]);
+
+  const newPlan = await syncWorkoutCalendar({
+    settings: { ...settings, eventMappings: restDaySync.mappings }, desiredEvents: [event, upcoming],
+    today, upsertEvent, deleteEvent,
+  });
+  expect(newPlan.created).toBe(1);
+  expect(upsertEvent).toHaveBeenLastCalledWith(expect.objectContaining({ workoutId: 18, eventId: null }));
+});
+
+test('explicit repair restores only missing appointments still in the future plan', async () => {
+  const missing = { ...event, syncedDate: event.dateKey, calendarId: '7', eventId: '42', deletedExternally: true };
+  const past = { ...missing, workoutId: 17, syncedDate: '2026-09-30', eventId: '41' };
+  const rest = { ...missing, workoutId: 19, eventId: '43' };
+  const options = { settings: { ...settings, eventMappings: [missing, past, rest] },
+    desiredEvents: [event, { ...event, dateKey: past.syncedDate, workoutId: 17 }],
+    restWorkoutKeys: new Set(['5:19']), today, deleteEvent: vi.fn() };
+  const upsertEvent = vi.fn().mockResolvedValue('44');
+  const result = await syncWorkoutCalendar({ ...options, upsertEvent, restoreMissingEvents: true });
+  expect(upsertEvent).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ workoutId: 18, eventId: null }));
+  expect(result.mappings).toEqual([
+    expect.objectContaining({ workoutId: 17, deletedExternally: true }),
+    expect.objectContaining({ workoutId: 19, deletedExternally: true }),
+    expect.objectContaining({ workoutId: 18, eventId: '44' }),
+  ]);
+  expect(options.deleteEvent).not.toHaveBeenCalled();
+});
+
+test('explicit repair also restores a missing event whose existing mapping looked up to date', async () => {
+  const mapping = { ...event, syncedDate: event.dateKey, calendarId: '7', eventId: '42', reminderInitialized: true };
+  const upsertEvent = vi.fn()
+    .mockRejectedValueOnce(Object.assign(new Error('Gone'), { code: 'EVENT_NOT_FOUND' }))
+    .mockResolvedValueOnce('44');
+  const result = await syncWorkoutCalendar({
+    settings: { ...settings, eventMappings: [mapping] }, desiredEvents: [event],
+    today, restoreMissingEvents: true, upsertEvent, deleteEvent: vi.fn(),
+  });
+  expect(upsertEvent.mock.calls.map(([input]) => [input.eventId, input.preserveTiming]))
+    .toEqual([['42', true], [null, false]]);
+  expect(result.mappings).toEqual([expect.objectContaining({ eventId: '44' })]);
+});
