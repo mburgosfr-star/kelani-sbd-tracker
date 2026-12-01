@@ -4,7 +4,9 @@ Kelani SBD Tracker helps you plan Squat, Bench Press and Deadlift workouts and t
 
 ## Installation and Backups
 
-Requires Android 7.0 or later. Download the APK from [official GitHub Releases](https://github.com/mburgosfr-star/kelani-sbd-tracker/releases/latest), or install through [IzzyOnDroid](https://apt.izzysoft.de/packages/com.kelani.sbdtracker) using a compatible F-Droid client such as Neo Store. Open the APK and follow Android’s installation prompts. The official package is `com.kelani.sbdtracker`; [verify the download and publisher](../VERIFY.md).
+**Windows x64.** Install [Kelani from the Microsoft Store](https://apps.microsoft.com/detail/9P8L4HZD8BFD?cid=kelani-github). To move your training history, export a JSON backup from your old installation and import it into the Windows app. Importing replaces any training data already in the Windows app.
+
+**Android 7.0 or later.** Download the APK from [official GitHub Releases](https://github.com/mburgosfr-star/kelani-sbd-tracker/releases/latest), or install through [IzzyOnDroid](https://apt.izzysoft.de/packages/com.kelani.sbdtracker) using a compatible F-Droid client such as Neo Store. Open the APK and follow Android’s installation prompts. The official package is `com.kelani.sbdtracker`; [verify the download and publisher](../VERIFY.md).
 
 Enter your starting lift maxes, choose your workout setup and start Smart Training. No Kelani sign-up is needed.
 
@@ -173,7 +175,7 @@ About & Updates has one email action, one link to the GitHub project, and one li
 
 ## Google Play Testing
 
-The Google Play closed test is not open yet. To express interest, [see the volunteer invitation](https://www.reddit.com/r/alphaandbetausers/comments/1xfunxi/android_looking_for_volunteer_testers_for_kelani/). Please do not post your email address publicly. Trying the current APK does not enroll you in a Play test.
+The Google Play closed test is running. Enrolled testers can install and update Kelani through Google Play. To express interest, [see the volunteer invitation](https://www.reddit.com/r/alphaandbetausers/comments/1xfunxi/android_looking_for_volunteer_testers_for_kelani/). Please do not post your email address publicly. Trying the current APK does not enroll you in a Play test.
 
 ## Support and Desktop Prototypes
 
@@ -181,4 +183,4 @@ Report bugs and suggestions through [GitHub Issues](https://github.com/mburgosfr
 
 You can [support development through GitHub Sponsors](https://github.com/sponsors/mburgosfr-star). Contributions are optional, require GitHub sign-in and unlock no additional training features. GitHub and IzzyOnDroid downloads remain free.
 
-The experimental [Ubuntu](ubuntu-prototype.md) and [Windows](windows-prototype.md) desktop versions use separate profiles, with no automatic phone synchronization. Follow their platform guides for installation and limitations.
+The [Ubuntu prototype](ubuntu-prototype.md) and the [earlier Windows ZIP](windows-prototype.md) each store training data in a separate local profile.
