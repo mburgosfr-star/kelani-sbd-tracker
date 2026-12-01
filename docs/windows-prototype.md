@@ -1,5 +1,7 @@
 # Windows Prototype
 
+This guide covers the earlier Windows ZIP. [Get the current Windows app from the Microsoft Store](https://apps.microsoft.com/detail/9P8L4HZD8BFD?cid=kelani-github).
+
 Kelani's Windows prototype runs the existing training app as a standalone,
 offline desktop program. It is an experimental test build, not a stable Windows
 release or a Microsoft Store product.
