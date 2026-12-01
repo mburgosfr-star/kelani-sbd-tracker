@@ -282,7 +282,7 @@ async function checkItchExternalRelease(latestUrl, workDir) {
   }
 
   const assets = expectedGithubAssets(official, version);
-  const apk = path.join(workDir, 'itch-latest.apk');
+  const apk = path.join(workDir, 'github.apk');
   const checksum = `${apk}.sha256`;
   await Promise.all([
     download(assets.apk.browser_download_url, apk),
