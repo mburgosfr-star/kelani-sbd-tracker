@@ -88,7 +88,7 @@ test('failed safety backup blocks history restoration and preserves the current 
     if (request.action === 'write') return write(request);
   } };
   render(<DataSection t={translations.en} />);
-  fireEvent.click(screen.getByRole('button', { name: 'Manage' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Data & backups' }));
   fireEvent.click(screen.getByRole('button', { name: 'Backup History' }));
   fireEvent.click(await screen.findByRole('button', { name: 'Restore' }));
   expect(await screen.findByText(translations.en.backupHistoryRestoreWarning)).toBeInTheDocument();
@@ -113,7 +113,7 @@ test('history restore verifies a safety copy before replacing data, retaining a 
     }
   } };
   render(<DataSection t={translations.en} />);
-  fireEvent.click(screen.getByRole('button', { name: 'Manage' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Data & backups' }));
   fireEvent.click(screen.getByRole('button', { name: 'Backup History' }));
   fireEvent.click(await screen.findByRole('button', { name: 'Restore' }));
   await screen.findByText(translations.en.backupHistoryRestoreWarning);
@@ -147,7 +147,7 @@ test.each([true, false])('Android writes the current profile and records only a 
   });
 
   render(<DataSection t={t} profileForExport={active} />);
-  fireEvent.click(screen.getByRole('button', { name: t.dataManagementAction }));
+  fireEvent.click(screen.getByRole('button', { name: t.dataManagement }));
   fireEvent.click(screen.getByRole('button', { name: t.save }));
   await waitFor(() => expect(Filesystem.deleteFile).toHaveBeenCalledOnce());
   expect(saveDocument).toHaveBeenCalledOnce();

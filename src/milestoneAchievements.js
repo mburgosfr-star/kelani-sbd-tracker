@@ -11,7 +11,7 @@ import {
   mergeHigherOneRMs,
 } from './oneRMState';
 
-const LEVEL_ORDER = ['beginner', 'intermediate', 'advanced', 'elite'];
+const LEVEL_ORDER = ['beginner', 'intermediate', 'advanced', 'elite', 'superhuman'];
 
 function buildMilestoneSnapshot({
   history = [],

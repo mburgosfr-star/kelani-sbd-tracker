@@ -17,7 +17,8 @@ test('uses the agreed maximum consecutive training days by level and lift', () =
   expect(getSmartMaxConsecutiveTrainingDays('advanced', 'Bench')).toBe(3);
   expect(getSmartMaxConsecutiveTrainingDays('elite', 'Squat')).toBe(3);
   expect(getSmartMaxConsecutiveTrainingDays('elite', 'Bench')).toBe(3);
-  ['beginner', 'intermediate', 'advanced', 'elite'].forEach(level => {
+  expect(getSmartMaxConsecutiveTrainingDays('elite', 'Deadlift')).toBe(3);
+  ['beginner', 'intermediate', 'advanced'].forEach(level => {
     expect(getSmartMaxConsecutiveTrainingDays(level, 'Deadlift')).toBe(2);
   });
 });
@@ -65,55 +66,24 @@ function addWorkout(history, cycle, workoutNumber, lifts = []) {
 }
 
 describe('frequency-score table', () => {
-  const expectedSpacing = {
-    beginner: { Squat: [3, 4], Bench: [2, 3], Deadlift: [7, 7] },
-    intermediate: { Squat: [2, 3], Bench: [1, 2], Deadlift: [3, 4] },
-    advanced: { Squat: [1, 2], Bench: [1, 2], Deadlift: [2, 3] },
-    elite: { Squat: [1, 2], Bench: [1, 2], Deadlift: [1, 2] },
-  };
-  const expected = {
-    beginner: {
-      Squat: { score: 5, days: 2, mix: { heavy: 1, medium: 1, light: 0 } },
-      Bench: { score: 6, days: 3, mix: { heavy: 1, medium: 1, light: 1 } },
-      Deadlift: { score: 3, days: 1, mix: { heavy: 1, medium: 0, light: 0 } },
-    },
-    intermediate: {
-      Squat: { score: 6, days: 3, mix: { heavy: 1, medium: 1, light: 1 } },
-      Bench: { score: 7, days: 4, mix: { heavy: 1, medium: 1, light: 2 } },
-      Deadlift: { score: 5, days: 2, mix: { heavy: 1, medium: 1, light: 0 } },
-    },
-    advanced: {
-      Squat: { score: 7, days: 4, mix: { heavy: 1, medium: 1, light: 2 } },
-      Bench: { score: 9, days: 5, mix: { heavy: 1, medium: 2, light: 2 } },
-      Deadlift: { score: 6, days: 3, mix: { heavy: 1, medium: 1, light: 1 } },
-    },
-    elite: {
-      Squat: { score: 9, days: 5, mix: { heavy: 1, medium: 2, light: 2 } },
-      Bench: { score: 10, days: 6, mix: { heavy: 1, medium: 2, light: 3 } },
-      Deadlift: { score: 7, days: 4, mix: { heavy: 1, medium: 1, light: 2 } },
-    },
-  };
+  const levels = [
+    ['beginner', 2, 5, 1, 0, 3, 4],
+    ['intermediate', 3, 6, 1, 1, 2, 3],
+    ['advanced', 4, 7, 1, 2, 1, 2],
+    ['elite', 5, 9, 2, 2, 1, 2],
+    ['superhuman', 6, 10, 2, 3, 1, 2],
+  ];
 
-  test.each(
-    Object.entries(expected).flatMap(([level, lifts]) =>
-      Object.entries(lifts).map(([lift, spec]) => [level, lift, spec]))
-  )('%s %s: score %s matches 3x heavy + 2x medium + 1x light, days %s', (level, lift, spec) => {
-    const target = SMART_FREQUENCY_SCORE_TARGETS_BY_LEVEL[level][lift];
-
-    expect(target.score).toBe(spec.score);
-    expect(target.days).toBe(spec.days);
-    expect(target.defaultMix).toEqual(spec.mix);
-    expect(target.idealSpacingDays).toEqual({
-      min: expectedSpacing[level][lift][0],
-      max: expectedSpacing[level][lift][1],
-    });
-
-    const computedScore =
-      spec.mix.heavy * SMART_INTENSITY_POINTS.heavy +
-      spec.mix.medium * SMART_INTENSITY_POINTS.medium +
-      spec.mix.light * SMART_INTENSITY_POINTS.light;
-
-    expect(computedScore).toBe(spec.score);
+  test.each(levels)('%s uses the same weekly targets for each lift', (level, days, score, medium, light, min, max) => {
+    for (const lift of ['Squat', 'Bench', 'Deadlift']) {
+      const target = SMART_FREQUENCY_SCORE_TARGETS_BY_LEVEL[level][lift];
+      expect(target.days).toBe(days);
+      expect(target.score).toBe(score);
+      expect(target.defaultMix).toEqual({ heavy: 1, medium, light });
+      expect(target.idealSpacingDays).toEqual({ min, max });
+      expect(score).toBe(SMART_INTENSITY_POINTS.heavy +
+        medium * SMART_INTENSITY_POINTS.medium + light * SMART_INTENSITY_POINTS.light);
+    }
   });
 
   test('getSmartFrequencyScoreTargets falls back to intermediate for an unknown level', () => {
@@ -132,8 +102,8 @@ describe('EXPOSURE_TARGETS_BY_LEVEL (smartPrescriptionEngine.js) is derived from
     expect(EXPOSURE_TARGETS_BY_LEVEL[level][lift]).toBe(days);
   });
 
-  test('the table intentionally raises Elite Deadlift from 3 to 4 days/week (was a flat 3 under the old hand-maintained table)', () => {
-    expect(EXPOSURE_TARGETS_BY_LEVEL.elite.Deadlift).toBe(4);
+  test('Elite prescribes five weekly deadlift exposures', () => {
+    expect(EXPOSURE_TARGETS_BY_LEVEL.elite.Deadlift).toBe(5);
   });
 });
 
@@ -244,7 +214,7 @@ describe('getSmartIntensityRole', () => {
 });
 
 describe('ideal lift spacing', () => {
-  test('intermediate Deadlift is unavailable two days after its last exposure and available after three', () => {
+  test('intermediate Deadlift is unavailable one day after its last exposure and available after two', () => {
     const history = [{
       cycle: 3,
       workoutNumber: 39,
@@ -259,16 +229,16 @@ describe('ideal lift spacing', () => {
       history,
       currentCycle: 3,
       athleteLevel: 'intermediate',
-      targetWorkoutNumber: 41,
+      targetWorkoutNumber: 40,
     });
     const onTime = getProjectedSmartLiftEligibility({
       history,
       currentCycle: 3,
       athleteLevel: 'intermediate',
-      targetWorkoutNumber: 42,
+      targetWorkoutNumber: 41,
     });
 
-    expect(tooSoon.spacingDaysByLift.Deadlift).toBe(2);
+    expect(tooSoon.spacingDaysByLift.Deadlift).toBe(1);
     expect(tooSoon.spacingEligibleLifts).not.toContain('Deadlift');
     expect(onTime.spacingEligibleLifts).toContain('Deadlift');
   });
@@ -287,7 +257,7 @@ describe('computeSmartFrequencyScoreState', () => {
     expect(state.Squat.targetScore).toBe(6);
     expect(state.Squat.remainingScore).toBe(6);
     expect(state.Squat.remainingMix).toEqual({ heavy: 1, medium: 1, light: 1 });
-    expect(state.Deadlift.targetScore).toBe(5);
+    expect(state.Deadlift.targetScore).toBe(6);
   });
 
   test('a week matching the exact default mix reaches the target score with nothing remaining', () => {
@@ -322,12 +292,9 @@ describe('computeSmartFrequencyScoreState', () => {
       athleteLevel: 'intermediate',
     });
 
-    // Intermediate Bench target is 7 (1 heavy + 1 medium + 2 light in the
-    // default template). Two mediums instead of one medium + one light
-    // still contribute the same score per session (heavy=3, medium=2 each).
     expect(state.Bench.exposures).toEqual({ heavy: 1, medium: 2, light: 0 });
     expect(state.Bench.scoreSoFar).toBe(3 + 2 + 2);
-    expect(state.Bench.targetScore).toBe(7);
+    expect(state.Bench.targetScore).toBe(6);
     expect(state.Bench.remainingScore).toBe(0);
   });
 

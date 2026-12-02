@@ -16,12 +16,12 @@ test('new profiles default off, legacy profiles keep their meet and explicit off
   expect(normalizeWorkoutSetup(JSON.parse(JSON.stringify(withoutMeet.workoutSetup))).meetDayEnabled).toBe(false);
 });
 
-test.each(['beginner', 'intermediate', 'advanced', 'elite'])('%s repeats the regular period with the second-period prescription', athleteLevel => {
+test.each(['beginner', 'intermediate', 'advanced', 'elite', 'superhuman'])('%s repeats the regular period with the second-period prescription', athleteLevel => {
   for (const trainingApproach of ['powerlifting', 'powerbuilding']) {
     for (const trainingFocus of ['standard', 'practical', 'beginnerSquat']) {
       const plan = generateWorkoutsForTrainingModel('smart', { ...withoutMeet, athleteLevel, trainingFocus,
         workoutSetup: createWorkoutSetup({ meetDayEnabled: false, trainingApproach }) });
-      const period = athleteLevel === 'beginner' ? 6 : 7;
+      const period = 7;
       expect(plan).toHaveLength(4 * period);
       expect(plan.some(w => w.type === 'meet' || w.smartIdealRoute?.stage === 'taper')).toBe(false);
       for (let i = 0; i < period; i++) {

@@ -11,7 +11,7 @@ test('legacy default remains enabled; disabling in Settings survives backup and 
     showWhatsNewAfterUpdates: false, prs: { Squat: 160, Bench: 100, Deadlift: 200 }, history: [] }));
   const view = render(<App />);
   fireEvent.click(await screen.findByRole('button', { name: 'Settings' }, { timeout: 5000 }));
-  fireEvent.click(screen.getByRole('button', { name: 'Adjust' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Workout setup' }));
   const checkbox = screen.getByRole('checkbox', { name: 'Include meet day and taper week' });
   expect(checkbox).toBeChecked();
   fireEvent.click(checkbox);
@@ -28,7 +28,7 @@ test('legacy default remains enabled; disabling in Settings survives backup and 
   fireEvent.click(await screen.findByRole('button', { name: 'Dashboard' }, { timeout: 5000 }));
   expect(screen.queryByTestId('dashboard-expected-meet-date')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Adjust' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Workout setup' }));
   expect(screen.getByRole('checkbox', { name: 'Include meet day and taper week' })).not.toBeChecked();
 }, 20000);
 
@@ -59,7 +59,7 @@ test('Settings changes approach and retains it in backups and reload', async () 
     showWhatsNewAfterUpdates: false, prs: { Squat: 160, Bench: 100, Deadlift: 200 }, history: [] }));
   const view = render(<App />);
   fireEvent.click(await screen.findByRole('button', { name: 'Settings' }, { timeout: 5000 }));
-  fireEvent.click(screen.getByRole('button', { name: 'Adjust (Training route)', description: 'Balanced SBD Route' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Training route', description: 'Balanced SBD Route' }));
   fireEvent.change(screen.getByRole('combobox', { name: 'Training approach' }), { target: { value: 'powerbuilding' } });
   await waitFor(() => expect(readProfile(localStorage).workoutSetup.trainingApproach).toBe('powerbuilding'));
   const saved = readProfile(localStorage);
@@ -68,8 +68,8 @@ test('Settings changes approach and retains it in backups and reload', async () 
   expect(validateImportedBackup(invalid)).toBe(false);
   view.unmount(); render(<App />);
   fireEvent.click(await screen.findByRole('button', { name: 'Settings' }, { timeout: 5000 }));
-  const adjustRoute = screen.getByRole('button', { name: 'Adjust (Training route)', description: 'Balanced SBD Route · Powerbuilding' });
-  expect(adjustRoute).toHaveTextContent(/^Adjust$/);
+  const adjustRoute = screen.getByRole('button', { name: 'Training route', description: 'Balanced SBD Route · Powerbuilding' });
+  expect(adjustRoute).toHaveTextContent(/Training route/);
   fireEvent.click(adjustRoute);
   expect(screen.getByRole('combobox', { name: 'Training approach' })).toHaveValue('powerbuilding');
 }, 20000);

@@ -25,7 +25,8 @@ Smart Training uses your lifetime **eStrength Max** (total estimated 1RM divided
 | Beginner | Below 3× |
 | Intermediate | From 3× to below 6× |
 | Advanced | From 6× to below 9× |
-| Elite | 9× or higher |
+| Elite | 9× to below 12× |
+| Superhuman | 12× or higher |
 
 These are practical relative-strength bands with equally spaced thresholds. They do not contain equal numbers of lifters, measure training experience or prove an optimal training frequency. They are not exact quartiles of the observed minimum-to-maximum range. Competition totals are measured results, whereas eStrength includes estimates.
 
@@ -35,22 +36,22 @@ Your level uses lifetime eStrength Max. Protection against a precision correctio
 
 New users start with Smart Training. With meet day enabled, the default calendar depends on the athlete level:
 
-| Route | Beginner | Intermediate, Advanced and Elite |
+| Route | Beginner | Intermediate, Advanced, Elite and Superhuman |
 |---|---|---|
-| Build strength | W1–W18 | W1–W21 |
-| Taper | W19–W24 | W22–W26 |
-| SBD Meet Day | W25 | W27 |
-| Planned post-meet recovery | W26 | W28 |
+| Build strength | W1–W21 | W1–W21 |
+| Taper | W22–W27 | W22–W26 |
+| SBD Meet Day | W28 | W27 |
+| Planned post-meet recovery | W29 | W28 |
 
-With meet day off and standard feedback, the fourth training period covers W19–W24 for beginners and W22–W28 for the other levels. The final scheduled day completes the cycle.
+With meet day off and standard feedback, the fourth training period covers W22–W28 at every level. The final scheduled day completes the cycle.
 
-All beginner routes alternate a training day and a recovery day, including during taper. Each normal six-day block contains three sessions; the prescribed exercises, weights and volume per session remain the same. Feedback can adjust the calendar as described below.
+Both routes schedule each lift twice per normal seven-day week for Beginner, three times for Intermediate, four for Advanced, five for Elite and six for Superhuman. At Elite, deadlift can appear on three consecutive days. A fourth consecutive deadlift day and back-to-back heavy deadlift days are blocked in adaptive planning. On the balanced Elite route, day three is a light squat-only session. Existing Squat Priority selections use Balanced SBD. Feedback can adjust the calendar as described below.
 
-Existing cycles keep their completed workouts and their numbering. Work already started keeps its saved prescription and set progress. The remaining plan adopts the new rhythm, so a cycle already underway can finish later than the default W26. No history or PRs are reset.
+Existing cycles keep their completed workouts and their numbering. Work already started keeps its saved prescription and set progress. The remaining plan adopts the new rhythm, so a cycle already underway can finish later than a new cycle. No history or PRs are reset.
 
 The Program screen shows the route ahead. Future loads use your currently established e1RM, not assumed strength gains from workouts you have not completed. Completed workouts show recorded work-set results on the right instead of the plan: green ✓ for successful sets and red ✕ for missed sets, grouped by repetitions, weight and recorded percentage. Warm-ups are omitted, as in the planning preview. A question mark means an older record has no saved outcome for that set. Your precise best e1RM determines the prescribed weights and is updated after each completed workout when successful sets improve it. Future workouts open in view-only mode; choosing **Workout** in the navigation returns to your current session.
 
-**Too easy** shortens the route unless Meet Day is already next. **Too hard** or failed work can add recovery without scheduling more than two consecutive rest days. The Workout screen briefly explains extra recovery or an adjusted workout when relevant. Meet planning and strength progress are available on the Dashboard. Use **Choose lighter workout** beside **Complete workout** before starting an active Smart training session. You can restore the regular workout before recording progress; once you start, the choice is no longer available.
+**Too easy** shortens the route unless Meet Day is already next or removing the rest day would produce more than six consecutive training days. In that case the planned rest and training sessions stay in place. **Too hard** or failed work can add recovery without scheduling more than two consecutive rest days. The Workout screen briefly explains extra recovery or an adjusted workout when relevant. Meet planning and strength progress are available on the Dashboard. Use **Choose lighter workout** beside **Complete workout** before starting an active Smart training session. You can restore the regular workout before recording progress; once you start, the choice is no longer available.
 
 Smart training percentages use your precise best e1RM across all cycles, never less than your demonstrated 1RM. Failed or skipped sets cannot improve it. Only prescribed barbell weights are rounded, not stored strength estimates. A higher estimate can therefore increase later training weights in the same cycle.
 
@@ -62,7 +63,7 @@ Classic retains its existing real-1RM programming and 90%, 97.5%, 102.5% meet de
 
 ### Powerlifting and Powerbuilding
 
-Choose a **Training approach** during onboarding or in **Settings → Training route**. Powerlifting is the default, including for existing installations. Both approaches work with Balanced SBD, Practical SBD and the beginner-only Squat Priority route. The route determines session placement; the approach determines regular training prescriptions. Powerbuilding preserves each lift's frequency and assigns session types from the heaviest exposure to the lightest, using calendar order within the same intensity role.
+Choose a **Training approach** during onboarding or in **Settings → Training route**. Powerlifting is the default, including for existing installations. Both approaches work with Balanced SBD and Practical SBD. The route determines session placement; the approach determines regular training prescriptions. Powerbuilding preserves each lift's frequency and assigns session types from the heaviest exposure to the lightest, using calendar order within the same intensity role.
 
 Regular training targets are percentages of e1RM, in phase 1 / 2 / 3 order.
 
@@ -71,20 +72,20 @@ Regular training targets are percentages of e1RM, in phase 1 / 2 / 3 order.
 | 1 | 92.5 / 95 / 100% | — | 92.5 / 95 / 100% | — |
 | 2 | 90 / 92.5 / 95% | — | 90 / 92.5 / 95% | 90 / 87.5 / 85% |
 | 3 | 87.5 / 90 / 92.5% | 87.5 / 85 / 82.5% | 87.5 / 90 / 92.5% | — |
-| 4 | — | 85 / 82.5 / 80% | 85 / 87.5 / 90% | 85 / 82.5 / 80% |
-| 5 | — | 82.5 / 80 / 77.5% | 82.5 / 85 / 87.5% | — |
+| 4 | 85 / 87.5 / 90% | 85 / 82.5 / 80% | 85 / 87.5 / 90% | 85 / 82.5 / 80% |
+| 5 | 82.5 / 85 / 87.5% | 82.5 / 80 / 77.5% | 82.5 / 85 / 87.5% | — |
 | 6 | — | — | 80 / 82.5 / 85% | 80 / 77.5 / 75% |
 | 8 | — | — | — | 75 / 72.5 / 70% |
 | 10 | — | — | — | 70 / 67.5 / 65% |
 | 12 | — | — | — | 65 / 62.5 / 60% |
 
-In Powerbuilding, the session type gives the top-set rep count. Each backoff set uses twice as many reps. A lift appearing F times receives session types 1 through F per period (six days for beginners, seven for other levels). Each regular Powerbuilding exposure has one top set. Powerbuilding prescribes 1, 2, 3, 4, 5 or 6 backoff sets for 2, 4, 6, 8, 10 or 12 reps per set respectively. Percentages use the established e1RM; rounding and equipment limits still apply. Limits can increase repetitions above these base prescriptions. Higher-repetition top sets receive the same top-set rest policy and successful-history handling as other top sets.
+Both approaches start with singles and fives. Intermediate adds triples. Advanced adds fours in Powerbuilding and doubles in Powerlifting. Elite adds the remaining doubles or fours. Superhuman adds sixes in Powerbuilding and a light work-only session in Powerlifting. Lower-rep top sets go on the heavier sessions. In Powerbuilding, a prescribed top set of N reps has N backoff sets of 2 × N reps at the corresponding volume percentage in the table. Percentages use the established e1RM; rounding and equipment limits still apply. Limits can increase repetitions above these base prescriptions. Higher-repetition top sets receive the same top-set rest policy and successful-history handling as other top sets.
 
 The existing taper, fourth-period transition and meet-attempt rules remain shared. Powerbuilding changes training volume substantially, especially at higher frequencies; the name does not promise superior strength or muscle growth. Switching approaches preserves started sessions and completed history; untouched sessions and future cycles use the new choice. The preference is stored locally and included in backups.
 
 ### Optional Meet Day
 
-**Include meet day and taper week** starts unchecked during onboarding. Select it to taper before a meet. Existing profiles keep their saved choice, and older profiles without this setting keep their meet. Choose it during onboarding or change it in **Settings → Workout setup → Adjust**. With meet day off, a fourth training period follows the usual lift order and rest days for your route. This transition period repeats the second period’s sets, reps and percentages for both top sets and backoffs. Beginners keep their six-day rhythm. After the final scheduled day, the usual cycle review and transition to the next cycle follow.
+**Include meet day and taper week** starts unchecked during onboarding. Select it to taper before a meet. Existing profiles keep their saved choice, and older profiles without this setting keep their meet. Choose it during onboarding or change it in **Settings → Workout setup**. With meet day off, a fourth training period follows the usual lift order and rest days for your route. This transition period repeats the second period’s sets, reps and percentages for both top sets and backoffs.  After the final scheduled day, the usual cycle review and transition to the next cycle follow.
 
 Started sessions and completed history are preserved. Program and Calendar show the transition period and Dashboard hides Route to Meet. The preference is saved locally and included in backups.
 
@@ -92,19 +93,19 @@ Started sessions and completed history are preserved. Program and Calendar show 
 
 Open **Settings → Weights → Weight Limits** to enter an optional maximum for squat, bench and deadlift, including the barbell. Empty fields mean no limit. You can also enter a total bench capacity including body weight. Kelani subtracts the latest saved body weight and uses the lower of this result and the bench weight limit. Limits are disabled by default and included in backups.
 
-An orange weight indicates an adjustment. Open the plate calculator for that set to see whether the weight limit was applied. Only training sets above their lift's limit change. Kelani rounds the available load downward to the selected increment and increases repetitions individually, without a fixed repetition ceiling. The Epley load/repetition relationship approximates the prescribed effort; lighter repetitions do not reproduce heavy-load specificity, and estimates become less reliable at high repetitions. When the first work set changes, Kelani recalculates the remaining warm-up weights and repetitions from the adjusted set. Equipment limits preserve the prescribed number of Smart route backoffs. Manual weight adjustments remain available in 0.5 kg steps within the physical limit. Completed sets and history are preserved; newly lowered limits also apply to remaining sets of a started workout. Records use the weight and repetitions actually performed.
+An orange weight indicates an adjustment. Open the plate calculator for that set to see whether the weight limit was applied. From there, you can use the original prescribed weight for only that set or reapply its limit later; limits remain active for all other sets. Clear the lift limits in Settings to turn them off generally. Only training sets above their lift's limit change. Kelani rounds the available load downward to the selected increment and increases repetitions individually, without a fixed repetition ceiling. The Epley load/repetition relationship approximates the prescribed effort; lighter repetitions do not reproduce heavy-load specificity, and estimates become less reliable at high repetitions. When the first work set changes, Kelani recalculates the remaining warm-up weights and repetitions from the adjusted set. Equipment limits preserve the prescribed number of Smart route backoffs. Manual weight adjustments remain available in 0.5 kg steps within the physical limit. Completed sets and history are preserved; newly lowered limits also apply to remaining sets of a started workout. Records use the weight and repetitions actually performed.
 
 Meet days, including attempts and warm-ups, are exempt. If a total bench capacity has no saved body weight or leaves less than the 20 kg barbell, Kelani blocks the affected training sets until the settings or body weight are corrected. The app uses your entered capacities; it does not certify equipment.
 
 ### Starting a New Cycle Early
 
-In **Settings → New cycle → Start**, you can leave the current cycle and begin Workout 1 of the next cycle without doing the planned meet. Confirmation is required. Any unfinished progress in the current workout is discarded; remaining workouts are not recorded as failed, and no meet results or cycle-completion result are created. Your completed history, PRs, body data and settings stay saved. The Meet Planner and meet checklist reset for the new cycle. After a break, the existing lighter return-workout option remains available; starting a new cycle does not itself lower your training weights.
+In **Settings → New cycle**, you can leave the current cycle and begin Workout 1 of the next cycle without doing the planned meet. Confirmation is required. Any unfinished progress in the current workout is discarded; remaining workouts are not recorded as failed, and no meet results or cycle-completion result are created. Your completed history, PRs, body data and settings stay saved. The Meet Planner and meet checklist reset for the new cycle. After a break, the existing lighter return-workout option remains available; starting a new cycle does not itself lower your training weights.
 
-To reset the app completely instead, open **Settings → Data & backups → Manage → Delete all data**. This requires a separate confirmation and removes local training data. Export a backup first if you want to keep it.
+To reset the app completely instead, open **Settings → Data & backups → Delete all data**. This requires a separate confirmation and removes local training data. Export a backup first if you want to keep it.
 
 ## Automatic Backup History
 
-In **Settings → Data & backups → Manage → Backup History**, choose **Latest backup only**, **7 days**, **30 days** (default), or **90 days**. The latest automatic backup is still updated after completed workouts and relevant body-data changes. Android and desktop also keep at most one daily recovery point, updated with the last successful backup that day. Retention uses the device's local calendar days, not the number of workouts. At most 90 daily files are kept, plus the latest backup and one safety copy. Reserved previous copies of the latest backup or safety copy may also remain locally to recover an interrupted file replacement. These are separate from the daily recovery points.
+In **Settings → Data & backups → Backup History**, choose **Latest backup only**, **7 days**, **30 days** (default), or **90 days**. The latest automatic backup is still updated after completed workouts and relevant body-data changes. Android and desktop also keep at most one daily recovery point, updated with the last successful backup that day. Retention uses the device's local calendar days, not the number of workouts. At most 90 daily files are kept, plus the latest backup and one safety copy. Reserved previous copies of the latest backup or safety copy may also remain locally to recover an interrupted file replacement. These are separate from the daily recovery points.
 
 A shorter retention period, including **Latest backup only**, takes effect when a new automatic backup is successfully written and verified. Only Kelani's daily files in its dedicated history folder are cleaned up. Manual exports, the latest backup and the safety copy are never removed by this cleanup. The latest backup remains available after a long training break.
 

@@ -564,6 +564,10 @@ function getSmartIdealRouteAdjustmentState({
     history,
     currentCycle
   );
+  let completedTrainingDays = 0;
+  for (let i = completed.length - 1; i >= 0 && completed[i].snapshot.type === 'training'; i--) {
+    completedTrainingDays++;
+  }
   const firstRouteIndex = completed.findIndex(({ snapshot }) => (
     Boolean(snapshot?.smartIdealRoute)
   ));
@@ -608,6 +612,7 @@ function getSmartIdealRouteAdjustmentState({
   ) ? 1 : 0;
 
   return {
+    completedTrainingDays,
     earnedAccelerationCredits,
     consumedAccelerationCredits,
     pendingAccelerationCredits: Math.max(
@@ -4013,7 +4018,7 @@ export function buildSmartIdealTrainingWorkout({
     const trainingMax = trainingMaxes[routeLift.lift];
     const prescription = routeLift.prescription || {};
     const hasTopSet = Boolean(prescription.topSet);
-    const volume = hasTopSet ? prescription.backoff : prescription;
+    const volume = prescription.backoff || prescription;
     const minimumVolumeSets = Math.max(
       Number(volume.minimumSetCount) || WORKOUT_VOLUME_MIN_SETS,
       WORKOUT_VOLUME_MIN_SETS
@@ -4042,7 +4047,7 @@ export function buildSmartIdealTrainingWorkout({
       }));
     }
 
-    sets.push(...Array.from({ length: hasTopSet ? volume.setCount : minimumVolumeSets }, () => buildSmartIdealSet({
+    sets.push(...Array.from({ length: prescription.backoff ? volume.setCount : minimumVolumeSets }, () => buildSmartIdealSet({
         lift: routeLift.lift,
         labelKey: hasTopSet ? 'backoff' : 'workSets',
         reps: Number(volume.reps) || 4,
@@ -4059,12 +4064,17 @@ export function buildSmartIdealTrainingWorkout({
       routeWorkout.lifts.length === 1
     );
 
-    if (!hasTopSet) {
+    if (!prescription.backoff) {
+      const extraTop = hasTopSet ? sets.shift() : null;
+      if (extraTop) {
+        warmups = generateWarmups(sets, routeLift.lift, routeWorkout.lifts.length === 1);
+      }
       sets = completeSmartLiftGrid({
         sets,
         warmups,
       });
 
+      if (extraTop) sets.unshift(extraTop);
       warmups = generateWarmups(
         sets,
         routeLift.lift,
@@ -4089,7 +4099,7 @@ export function buildSmartIdealTrainingWorkout({
         intensityRole: routeLift.intensityRole,
         idealRouteStage: routeWorkout.stage,
         idealRoutePhase: routeWorkout.phase,
-        fixedBackoffCount: hasTopSet ? volume.setCount : undefined,
+        fixedBackoffCount: hasTopSet ? sets.length - 1 : undefined,
         completeGrid: (warmups.length + sets.length) % WORKOUT_GRID_COLUMNS === 0,
         gridItemCount: warmups.length + sets.length,
       },
@@ -4923,8 +4933,8 @@ function generateSmartWorkouts({
         Number(inProgressWorkout.number) === decisionWorkoutNumber &&
         Number(inProgressWorkout.smartIdealRoute?.workoutNumber) === idealRouteWorkoutNumber &&
         workoutHasUserProgress(inProgressWorkout),
-      accelerationCredits:
-        idealRouteAdjustments.pendingAccelerationCredits,
+      accelerationCredits: idealRouteAdjustments.pendingAccelerationCredits,
+      completedTrainingDays: idealRouteAdjustments.completedTrainingDays,
       delayCredits: idealRouteAdjustments.pendingDelayCredits,
       hasTrailingCompletedRest:
         idealRouteAdjustments.hasTrailingCompletedRest,

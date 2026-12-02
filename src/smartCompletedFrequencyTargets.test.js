@@ -84,7 +84,7 @@ function buildC3W44Boundary({ includeFinalBench = true } = {}) {
   return [
     ...completedTrainingDay(38, [
       ['Squat', 'primary'],
-      ['Bench', 'secondary'],
+      ['Deadlift', 'secondary'],
     ]),
     ...completedTrainingDay(39, [
       ['Deadlift', 'primary'],
@@ -135,8 +135,8 @@ test('C3W44 is recovery once every rolling weekly lift target is complete', () =
 
   expect(eligibility.exposureCounts).toEqual({
     Squat: 3,
-    Bench: 4,
-    Deadlift: 2,
+    Bench: 3,
+    Deadlift: 3,
   });
   expect(eligibility.eligibleLifts).toEqual([]);
   expect(eligibility.primaryEligibleLifts).toEqual([]);
@@ -170,8 +170,8 @@ test('C3W44 remains training while Bench still has one weekly exposure left', ()
 
   expect(eligibility.exposureCounts).toEqual({
     Squat: 3,
-    Bench: 3,
-    Deadlift: 2,
+    Bench: 2,
+    Deadlift: 3,
   });
   expect(eligibility.eligibleLifts).toEqual(['Bench']);
 

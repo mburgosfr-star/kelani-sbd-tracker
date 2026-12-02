@@ -4,9 +4,9 @@ import { createWorkoutSetup, normalizeWorkoutSetup } from './workoutSetup';
 import { isTopSetLabel } from './workoutHistoryStats';
 import { mergeGeneratedWorkoutStructure } from './workoutStateMerge';
 
-const levels = ['beginner', 'intermediate', 'advanced', 'elite'];
+const levels = ['beginner', 'intermediate', 'advanced', 'elite', 'superhuman'];
 const focuses = ['standard', 'practical', 'beginnerSquat'];
-const base = { squat: 160, bench: 100, deadlift: 200, athleteLevel: 'elite', currentCycle: 1,
+const base = { squat: 160, bench: 100, deadlift: 200, athleteLevel: 'superhuman', currentCycle: 1,
   currentIndex: 0, history: [], idealRouteEnabled: true, skipMeetProjectionSimulation: true,
   workoutSetup: createWorkoutSetup({ trainingApproach: 'powerbuilding' }) };
 
@@ -42,7 +42,7 @@ test.each(levels)('%s keeps route days, frequency, phase percentages and taper i
           expect(backoff.pct).toBeCloseTo((95 - topSet.reps * 5 - phase * 2.5) / 100);
         }
       }
-      for (const reps of Object.values(seen)) expect(reps.sort((a,b) => a-b)).toEqual(Array.from({length: reps.length}, (_,i)=>i+1));
+      for (const reps of Object.values(seen)) expect(reps.sort((a,b) => a-b)).toEqual([1, 5, 3, 4, 2, 6].slice(0, levels.indexOf(athleteLevel) + 2).sort((a,b) => a-b));
     }
     for (let workoutNumber = 22; workoutNumber <= 28; workoutNumber++) {
       const opts = { athleteLevel, trainingFocus, workoutNumber };

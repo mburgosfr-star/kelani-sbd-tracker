@@ -132,7 +132,7 @@ export function normalizeStrengthPrecision(data = {}) {
       ));
     records[key] = explainedByOldRounding ? calculated[key] : old || null;
   }
-  const levels = ['beginner', 'intermediate', 'advanced', 'elite'];
+  const levels = ['beginner', 'intermediate', 'advanced', 'elite', 'superhuman'];
   records.athleteLevelFloor = levels[Math.max(
     levels.indexOf(previousRecords.athleteLevelFloor),
     levels.indexOf(getAthleteLevel({ strengthRatioMaxes: previousRecords }))

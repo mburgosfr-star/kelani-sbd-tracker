@@ -43,11 +43,14 @@ test.each(['default','practical'])('%s route uses 3–7 sets and 3–4–5 reps 
     if (volume[0].labelKey === 'workSets') expect((b.warmups.length+b.sets.length)%5).toBe(0);
     const role=b.smartPrescription.intensityRole;
     const i=['heavy','medium','light'].indexOf(role);
-    const phaseOffset=['triple','double','single'].indexOf(phase);
+    const phaseOffset=['triple','double','single'].indexOf(phase === 'transitionWeek' ? 'double' : phase);
     expect(i).toBeGreaterThanOrEqual(0);
     expect(volume.every(s=>s.reps===3+i)).toBe(true);
     const expectedPct=(87.5 - 2.5 * i - 2.5 * phaseOffset)/100;
-    expect(volume.every(s=>s.originalWeight===Math.round(options[{Squat:'squat',Bench:'bench',Deadlift:'deadlift'}[b.lift]]*expectedPct/0.5)*0.5)).toBe(true);
+    const rounded = Math.round(options[b.lift.toLowerCase()] * expectedPct / 0.5) * 0.5;
+    const expectedWeight = volume[0].labelKey === 'backoff'
+      ? Math.min(rounded, b.sets[0].originalWeight - 0.5) : rounded;
+    expect(volume.every(set => set.originalWeight === expectedWeight)).toBe(true);
    }
   }
  }

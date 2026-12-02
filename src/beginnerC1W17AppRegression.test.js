@@ -167,6 +167,7 @@ test('generates a correctly non-heavy beginner C1W17 through the full Smart app 
 
   const workouts = generateWorkoutsForTrainingModel('smart', {
     idealRouteEnabled: false,
+    athleteLevel: 'beginner',
     programProfile: 'kelaniSbd',
     squat: 50,
     bench: 32.5,
@@ -183,33 +184,14 @@ test('generates a correctly non-heavy beginner C1W17 through the full Smart app 
   expect(c1w17).toBeTruthy();
   expect(c1w17.number).toBe(17);
   expect(c1w17.smartDecisionSummary.dayType).toBe('training');
-  // Bench's only exposure so far (W13) was already heavy, and Bench's
-  // weekly heavy allocation is exactly 1 - a repeat heavy Bench day this
-  // soon is correctly blocked (see the real C3W36/37 report this same
-  // rule was fixed for), so the day falls back to Squat, which still has
-  // genuine remaining weekly capacity but isn't itself due for another
-  // heavy exposure (2 already, at its own weekly target) - hence a
-  // volume-only medium/light slot rather than another top set.
-  expect(c1w17.smartTrainingSelectionSummary.primaryLift).toBe('Squat');
-
-  const squat = c1w17.lifts.find(
-    liftBlock => liftBlock.lift === 'Squat'
-  );
-
-  expect(squat).toBeTruthy();
-  expect(squat.role).toBe('secondary');
-
-  const workSets = squat.sets.filter(
-    set => set.labelKey === 'workSets'
-  );
-
-  expect(workSets.length).toBeGreaterThan(0);
-
-  workSets.forEach(set => {
-    expect(set).toMatchObject({
-      reps: 5,
-      pct: 0.7,
-      weight: 35,
-    });
-  });
+  // Squat and Deadlift have reached two exposures. Bench can still take
+  // its non-heavy slot after the heavy session on W13.
+  expect(c1w17.lifts.map(block => block.lift)).toEqual(['Bench']);
+  const [bench] = c1w17.lifts;
+  expect(bench.role).toBe('secondary');
+  expect(bench.sets.length).toBeGreaterThan(0);
+  for (const set of bench.sets) {
+    expect(set).toMatchObject({ labelKey: 'workSets', reps: 4, weight: 23 });
+    expect(set.pct).toBeCloseTo(23 / 32.5);
+  }
 });

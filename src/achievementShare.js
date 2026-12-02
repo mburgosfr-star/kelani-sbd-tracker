@@ -39,7 +39,7 @@ export function buildAchievementCard({ kind = 'about', workout, celebration, his
     const addResult = (label, value, gain, color = '#ffd166') => rows.push({ label, value, gain: `+${gain}`, color });
     for (const item of celebration?.achievements || []) {
       if (item.type === 'level') {
-        add(t.milestoneNewLevel, ({ beginner: t.athleteLevelBeginner, intermediate: t.athleteLevelIntermediate, advanced: t.athleteLevelAdvanced, elite: t.athleteLevelElite })[item.value] || '', '#ffd166');
+        add(t.milestoneNewLevel, ({ beginner: t.athleteLevelBeginner, intermediate: t.athleteLevelIntermediate, advanced: t.athleteLevelAdvanced, superhuman: t.athleteLevelSuperhuman, elite: t.athleteLevelElite })[item.value] || '', '#ffd166');
       } else if (['oneRM', 'e1RM'].includes(item.type) && Number(item.value) > 0) {
         const format = formatEstimatedWeightFromKg;
         addResult(`${label(item.lift)} ${item.type === 'oneRM' ? '1RM' : 'e1RM'}`,
@@ -111,7 +111,7 @@ export function buildAchievementCard({ kind = 'about', workout, celebration, his
     if (kind === 'meet' && ['Squat', 'Bench', 'Deadlift'].every(lift => validMeetLifts.has(lift))) add(t.total, weight(total), '#ffd166');
   }
   const levelLabel = ({ beginner: t.athleteLevelBeginner, intermediate: t.athleteLevelIntermediate,
-    advanced: t.athleteLevelAdvanced, elite: t.athleteLevelElite })[athleteLevel];
+    advanced: t.athleteLevelAdvanced, superhuman: t.athleteLevelSuperhuman, elite: t.athleteLevelElite })[athleteLevel];
   const positiveInteger = value => Number.isSafeInteger(Number(value)) && Number(value) > 0;
   const number = workout?.number ?? workoutNumber;
   const context = [

@@ -240,8 +240,8 @@ test.each(scenarios)(
     const selection = decisionWorkout.smartTrainingSelectionSummary;
 
     expect(selection.primaryLift).toBe('Squat');
-    expect(selection.secondaryLift).toBe('Bench');
-    expect(selection.candidateLifts).toEqual(['Squat', 'Bench']);
+    expect(selection.secondaryLift).toBeNull();
+    expect(selection.candidateLifts).toEqual(['Squat']);
     expect(selection.candidateLifts).not.toContain('Deadlift');
 
     expect(selection.frequencyExposureCounts).toEqual({
@@ -266,7 +266,7 @@ test.each(scenarios)(
     });
     expect(selection.frequencyLastPrimaryLift).toBe('Bench');
     expect(selection.frequencyPrimaryEligibleLifts).toEqual(['Squat']);
-    expect(selection.frequencySecondaryEligibleLifts).toEqual(['Squat', 'Bench']);
+    expect(selection.frequencySecondaryEligibleLifts).toEqual(['Squat']);
     expect(selection.reasonFlags).toEqual(
       expect.arrayContaining([
         'primary-load-balance',
@@ -279,7 +279,6 @@ test.each(scenarios)(
       role: block.role,
     }))).toEqual([
       { lift: 'Squat', role: 'primary' },
-      { lift: 'Bench', role: 'secondary' },
     ]);
   }
 );
@@ -350,12 +349,11 @@ test('replaces a stale pre-generated next workout immediately after completion',
   });
   expect(refreshedWorkouts[10].smartTrainingSelectionSummary).toMatchObject({
     primaryLift: 'Squat',
-    secondaryLift: 'Bench',
+    secondaryLift: null,
     frequencyLastPrimaryLift: 'Bench',
   });
   expect(refreshedWorkouts[10].lifts.map(block => block.lift)).toEqual([
     'Squat',
-    'Bench',
   ]);
   expect(
     refreshedWorkouts[10].smartGeneratedPrescriptionVersion
@@ -369,17 +367,6 @@ test('replaces a stale pre-generated next workout immediately after completion',
     (
       (refreshedPrimaryLift.warmups || []).length +
       (refreshedPrimaryLift.sets || []).length
-    ) % 5
-  ).toBe(0);
-  const refreshedSecondaryLift = refreshedWorkouts[10].lifts[1];
-  expect(
-    (refreshedSecondaryLift.warmups || []).length +
-      (refreshedSecondaryLift.sets || []).length
-  ).toBeGreaterThan(0);
-  expect(
-    (
-      (refreshedSecondaryLift.warmups || []).length +
-      (refreshedSecondaryLift.sets || []).length
     ) % 5
   ).toBe(0);
 });

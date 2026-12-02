@@ -18,17 +18,7 @@ const baseOptions = {
   deadliftVariant: 'standard',
 };
 
-// C3W37 regression boundary: Deadlift already had its full weekly allocation
-// (a heavy day W32, plus W34 - intended light but overloaded into a real
-// TOO_MUCH failure) - 2 of its 2 weekly target exposures. Squat was the
-// only lift still genuinely under its own weekly target, but got excluded
-// from the day's candidate pool for an unrelated reason (trained the day
-// before, on W36). The primary-lift eligibility gate used a WEIGHTED
-// exposure count that discounts light/secondary sessions to half value,
-// which let Deadlift's already-maxed count look like it still had room and
-// get pulled back in via the frequency guard's "anyone but yesterday's
-// lift" fallback - even though Bench, still genuinely under its own weekly
-// target, was sitting right there as the correct choice.
+// The W36 session adds Deadlift's third exposure. Light work counts in full.
 test("a lift already at its full raw weekly exposure count doesn't get pulled back into contention just because another lift's usual slot is blocked for an unrelated reason", () => {
   const w35Workouts = generateWorkoutsForTrainingModel('smart', {
     ...baseOptions,
@@ -110,5 +100,5 @@ test("a lift already at its full raw weekly exposure count doesn't get pulled ba
   const w37 = w37Workouts.find(w => Number(w.number) === 37);
 
   expect(w37.lifts.map(({ lift }) => lift)).not.toContain('Deadlift');
-  expect(w37.lifts.map(({ lift }) => lift)).toContain('Bench');
+  expect(w37.lifts.map(({ lift }) => lift)).toContain('Squat');
 });

@@ -2,7 +2,7 @@ import { readProfile } from './workoutPersistence';
 import { screenContentPadding } from './appChromeLayout';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { StatsScreen, capRunningBestChart, getStatsHistoricalOneRM, mergeStatsHistoricalMaxes, replaceCurrentChartEndpoint, statsScreenStyle, statsScrollableContentStyle, statsTabListStyle } from './StatsScreen';
-import App, { StartNewCycleSection, AllWorkouts, ProgramCompletedSetSummary, AppHeader, BOTTOM_NAV_ICON_SIZE, BOTTOM_NAV_SPACE, BodyDataSection, BottomNav, CompletedScreenHeader, CurrentWorkout, DashboardCycleWorkoutLabel, DataSection, FAILED_SET_COLOR, MeetDayDashboardPlan, MeetPlanContent, MilestoneCelebrationModal, SetRow, SettingsListRow, SmartWorkoutHeader, WeightUnitSection, WorkoutCompletionButton, activeWorkoutLiftBlockStyle, activeWorkoutScreenStyle, appHeaderDividerStyle, appHeaderSecondaryStyle, appViewportStyle, bottomNavButtonStyle, bottomNavDividerStyle, bottomNavLabelStyle, bottomNavStyle, buildBodyRatioRecord, buildDashboardE1RMMetrics, buildDashboardRecentPrEvents, canSwitchClassicToSmart, compactModalActionButtonStyle, compactPrepLabelStyle, compactProgramActionButtonStyle, completedWorkoutScreenStyle, countDashboardRecentPrLines, fixedChromeScreenStyle, fixedScreenHeaderStyle, formatStrengthRatioWithMax, formatWorkoutSetPercentDisplay, getDashboardE1RMValue, getDashboardMeetState, getDashboardPrimaryBlockerLift, getDisplayedSmartIntensityRole, getLatestBodyDataValues, getSmartDecisionReasonDisplayText, getSmartModalDetailRows, getSmartProgramTitle, getWorkoutSetPhaseTag, isCompletedSuccessfulThirdAttempt, meetCompletedAchievedWeightStyle, meetDayDashboardContentStyle, meetDayDashboardScreenStyle, meetPlanModalBackButtonStyle, meetWorkoutLiftBlockStyle, meetWorkoutLiftCollectionStyle, meetWorkoutScreenStyle, preparationGridStyle, programHeaderStyle, programScreenStyle, regularDashboardContentStyle, regularDashboardScreenStyle, regularSettingsClusterStyle, resolveStoredWeightUnit, resolveWorkoutEffortForCompletion, restDayCompletedContentStyle, restDayCompletedScreenStyle, restWorkoutContentStyle, restWorkoutScreenStyle, screenContentNeedsScroll, scrollRegionNeedsScroll, scrollableScreenContentStyle, selectionModalButtonStyle, settingsContentLayoutStyle, settingsModalPanelStyle, shouldAllowAppVerticalScroll, shouldFocusWorkoutCompletion, shouldMeasureScreenMutations, shouldReserveWorkoutBottomNavSpace, shouldShowAutomaticBackupStatus, shouldShowCompletedWorkoutMetadata, shouldShowSmartDecisionReason, shouldUseCompactDashboardLayout, shouldUseExpandedDashboardLayout, shouldShowSmartReasonWithStructuredDetails, workoutCompletionButtonMargin, workoutCompletionButtonStyle, workoutSetupModalButtonStyle } from './App';
+import App, { StartNewCycleSection, AllWorkouts, ProgramCompletedSetSummary, AppHeader, BOTTOM_NAV_ICON_SIZE, BOTTOM_NAV_SPACE, BodyDataSection, BottomNav, CompletedScreenHeader, CurrentWorkout, DashboardCycleWorkoutLabel, DataSection, FAILED_SET_COLOR, MeetDayDashboardPlan, MeetPlanContent, MilestoneCelebrationModal, SetRow, SettingsCard, SmartWorkoutHeader, WeightUnitSection, WorkoutCompletionButton, activeWorkoutLiftBlockStyle, activeWorkoutScreenStyle, appHeaderDividerStyle, appHeaderSecondaryStyle, appViewportStyle, bottomNavButtonStyle, bottomNavDividerStyle, bottomNavLabelStyle, bottomNavStyle, buildBodyRatioRecord, buildDashboardE1RMMetrics, buildDashboardRecentPrEvents, canSwitchClassicToSmart, compactModalActionButtonStyle, compactPrepLabelStyle, compactProgramActionButtonStyle, completedWorkoutScreenStyle, countDashboardRecentPrLines, fixedChromeScreenStyle, fixedScreenHeaderStyle, formatStrengthRatioWithMax, formatWorkoutSetPercentDisplay, getDashboardE1RMValue, getDashboardMeetState, getDashboardPrimaryBlockerLift, getDisplayedSmartIntensityRole, getLatestBodyDataValues, getSmartDecisionReasonDisplayText, getSmartModalDetailRows, getSmartProgramTitle, getWorkoutSetPhaseTag, isCompletedSuccessfulThirdAttempt, meetCompletedAchievedWeightStyle, meetDayDashboardContentStyle, meetDayDashboardScreenStyle, meetPlanModalBackButtonStyle, meetWorkoutLiftBlockStyle, meetWorkoutLiftCollectionStyle, meetWorkoutScreenStyle, preparationGridStyle, programHeaderStyle, programScreenStyle, regularDashboardContentStyle, regularDashboardScreenStyle, regularSettingsClusterStyle, resolveStoredWeightUnit, resolveWorkoutEffortForCompletion, restDayCompletedContentStyle, restDayCompletedScreenStyle, restWorkoutContentStyle, restWorkoutScreenStyle, screenContentNeedsScroll, scrollRegionNeedsScroll, scrollableScreenContentStyle, selectionModalButtonStyle, settingsContentLayoutStyle, settingsModalPanelStyle, shouldAllowAppVerticalScroll, shouldFocusWorkoutCompletion, shouldMeasureScreenMutations, shouldReserveWorkoutBottomNavSpace, shouldShowAutomaticBackupStatus, shouldShowCompletedWorkoutMetadata, shouldShowSmartDecisionReason, shouldUseCompactDashboardLayout, shouldUseExpandedDashboardLayout, shouldShowSmartReasonWithStructuredDetails, workoutCompletionButtonMargin, workoutCompletionButtonStyle, workoutSetupModalButtonStyle } from './App';
 import { translations } from './translations';
 import { createWorkoutSetup } from './workoutSetup';
 import { localDateKey } from './workoutScheduleDates';
@@ -584,7 +584,7 @@ test('rest and training completion actions share the same compact button style',
   });
 });
 
-test('a completed rest day keeps its disabled completion action visible', () => {
+test('a completed rest day reopens with its saved confirmation', () => {
   expect(translations.en.restDayCompleted).toBe('Rest day completed');
 
   render(
@@ -598,11 +598,10 @@ test('a completed rest day keeps its disabled completion action visible', () => 
     />
   );
 
-  const button = screen.getByTestId('complete-rest-day-button');
-  expect(button).toBeDisabled();
-  expect(button).toHaveTextContent(translations.en.restDayCompleted);
-  expect(button).toHaveAttribute('data-dynamic-focus', 'false');
-  expect(button).toHaveStyle({ cursor: 'not-allowed' });
+  expect(screen.getByTestId('screen-scroll-content').parentElement).toHaveStyle({ display: 'flex', height: completedWorkoutScreenStyle().height });
+  expect(screen.getByRole('heading', { name: translations.en.restDayCompleted })).toBeVisible();
+  expect(screen.getByText(translations.en.restDayCompletedSaved)).toBeVisible();
+  expect(screen.queryByTestId('complete-rest-day-button')).not.toBeInTheDocument();
 });
 
 test('workout completion becomes the final dynamic-focus action', () => {
@@ -686,7 +685,7 @@ test('smart program title reflects the selected training focus', () => {
 
   expect(getSmartProgramTitle('standard', t)).toBe('Balanced SBD Route');
   expect(getSmartProgramTitle('practical', t)).toBe('Practical SBD Route');
-  expect(getSmartProgramTitle('beginnerSquat', t)).toBe('Squat Priority');
+  expect(getSmartProgramTitle('beginnerSquat', t)).toBe('Balanced SBD Route');
   expect(getSmartProgramTitle('unknown', t)).toBe('Balanced SBD Route');
 });
 
@@ -1038,11 +1037,11 @@ test('bottom navigation visibly names every screen', () => {
   });
 });
 
-test('settings distribute regular actions and keep Start over at the bottom', () => {
+test('settings cards fill the available space in two columns', () => {
   expect(regularSettingsClusterStyle()).toMatchObject({
     display: 'grid',
-    gap: 4,
-    alignContent: 'space-between',
+    gridTemplateColumns: 'var(--kelani-settings-columns, repeat(2, minmax(0, 1fr)))',
+    alignContent: 'stretch',
     minHeight: 0,
   });
   expect(regularSettingsClusterStyle().transform).toBeUndefined();
@@ -1398,13 +1397,10 @@ test('stats keeps body data attached to its real measurement workout', () => {
 });
 
 test('settings rows use responsive text and phone-sized action targets', () => {
-  render(<SettingsListRow label="Profile" actionLabel="Edit" onAction={() => {}} />);
+  render(<SettingsCard label="Profile" onAction={() => {}} />);
 
-  expect(screen.getByText('Profile').style.fontSize).toBe('calc(clamp(16px, 4vw, 20px) * var(--kelani-content-font-scale, 1))');
-  const action = screen.getByRole('button', { name: 'Edit' });
-  expect(action.style.minHeight).toBe('var(--kelani-button-height)');
-  expect(action.style.fontSize).toBe('calc(clamp(15px, 3.7vw, 18px) * var(--kelani-content-font-scale, 1))');
-  expect(action.style.whiteSpace).toBe('normal');
+  const action = screen.getByRole('button', { name: 'Profile' });
+  expect(action).toHaveClass('kelani-settings-card');
 });
 
 test('settings groups export, import and backup information behind one data row', () => {
@@ -1412,11 +1408,11 @@ test('settings groups export, import and backup information behind one data row'
   render(<DataSection t={translations.en} />);
 
   expect(screen.getByText('Data & backups')).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Manage' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Data & backups' })).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Export' })).not.toBeInTheDocument();
   expect(screen.queryByText('Manual export')).not.toBeInTheDocument();
 
-  fireEvent.click(screen.getByRole('button', { name: 'Manage' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Data & backups' }));
 
   expect(screen.getByTestId('data-backup-manager')).toBeInTheDocument();
   expect(screen.getByRole('heading', { name: 'Data & backups' })).toBeInTheDocument();
@@ -1439,7 +1435,7 @@ test('weight unit is a direct Settings choice without a demographic profile', ()
     />
   );
 
-  fireEvent.click(screen.getByRole('button', { name: /kg ·/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Weights', description: /kg ·/ }));
   expect(screen.getByRole('heading', { name: 'Weights' })).toBeInTheDocument();
   expect(screen.queryByText(/date of birth/i)).not.toBeInTheDocument();
   expect(screen.queryByText(/^sex/i)).not.toBeInTheDocument();
@@ -1478,7 +1474,7 @@ test('body data keeps the most recent valid value for every individual field', (
       weightUnit="kg"
     />
   );
-  fireEvent.click(screen.getByRole('button', { name: 'Update' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Body data' }));
 
   const inputs = screen.getAllByRole('spinbutton');
   expect(inputs.map(input => Number(input.placeholder))).toEqual([81, 19, 53, 7, 4]);
@@ -2217,7 +2213,7 @@ test('new setup offers Smart directly without a Classic model choice', async () 
   expect(screen.queryByText('Body data')).not.toBeInTheDocument();
 });
 
-test('three-step onboarding persists beginner squat focus and previews calculated training days', async () => {
+test('three-step onboarding persists the practical route and previews calculated training days', async () => {
   localStorage.clear();
   render(<App />);
 
@@ -2237,8 +2233,8 @@ test('three-step onboarding persists beginner squat focus and previews calculate
   expect(screen.getByTestId('onboarding-step-content')).toHaveStyle({ gridTemplateRows: 'minmax(min-content, 1fr)' });
   expect(screen.getByText('Calculated starting level')).toBeInTheDocument();
   expect(screen.getByText('Beginner')).toBeInTheDocument();
-  expect(screen.getByText('3 / 6')).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: /Squat and legs focus/ }));
+  expect(screen.getByText('3 / 7')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: /Practical SBD Route/ }));
   fireEvent.click(screen.getByRole('button', { name: 'Next' }));
 
   expect(screen.getByRole('heading', { level: 2, name: /how to use kelani/i })).toBe(title);
@@ -2247,15 +2243,15 @@ test('three-step onboarding persists beginner squat focus and previews calculate
   expect(screen.getByTestId('onboarding-step-content')).toHaveStyle({ gridTemplateRows: 'minmax(min-content, 1fr)' });
   expect(screen.getByText('Log your sets')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Back' }));
-  expect(screen.getByRole('button', { name: /Squat and legs focus/ })).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByRole('button', { name: /Practical SBD Route/ })).toHaveAttribute('aria-pressed', 'true');
   fireEvent.click(screen.getByRole('button', { name: 'Next' }));
   fireEvent.click(screen.getByRole('button', { name: 'Start' }));
 
   await waitFor(() => {
     const saved = readProfile(localStorage);
-    expect(saved.trainingFocus).toBe('beginnerSquat');
+    expect(saved.trainingFocus).toBe('practical');
     expect(saved.inProgress.workouts[2].lifts.map(block => block.lift))
-      .toEqual(['Deadlift', 'Squat']);
+      .toEqual(['Squat', 'Bench']);
   });
 });
 
@@ -2272,7 +2268,7 @@ test('onboarding does not promise beginner-only squat focus at a higher starting
 
   expect(screen.getByText('Intermediate')).toBeInTheDocument();
   expect(screen.getByText('4 / 7')).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: /Squat and legs focus/ })).toBeDisabled();
+  expect(screen.queryByRole('button', { name: /Squat and legs focus/ })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: /Practical SBD Route/ }));
   fireEvent.click(screen.getByRole('button', { name: 'Next' }));
   fireEvent.click(screen.getByRole('button', { name: 'Start' }));
@@ -2373,7 +2369,7 @@ test('every Smart set has a phase label without breaking the five-column grid', 
     .toEqual(['WU', 'TOP', 'BO']);
   const benchGrid = screen.getByTestId('workout-lift-grid-1');
   expect(Array.from(benchGrid.querySelectorAll('[data-testid="workout-phase-tag"]')).map(tag => tag.textContent))
-    .toEqual(['TOP', 'BO', 'BO', 'BO']);
+    .toEqual(['TOP', 'BO', 'BO']);
   const [warmup, top, backoff] = squatGrid.querySelectorAll('[data-workout-circle-item="true"]');
   expect(warmup).toHaveStyle({ gridColumn: '3 / span 2', gridRow: '1' });
   expect(top).toHaveStyle({ gridColumn: '5 / span 2', gridRow: '1' });
@@ -2492,7 +2488,7 @@ test('an existing Classic user keeps Classic and can make the one-way switch to 
     { timeout: 3000 }
   ));
   expect(screen.getByText('Model')).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: 'Classic' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Model' }));
   expect(screen.getByText('Switch to Smart Training')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Switch permanently to Smart' }));
 
@@ -2503,7 +2499,7 @@ test('an existing Classic user keeps Classic and can make the one-way switch to 
   });
 });
 
-test('Smart squat priority is opt-in, persists, and changes the planned beginner row', async () => {
+test('Beginner can select the practical route and revisit its settings', async () => {
   localStorage.clear();
   localStorage.setItem('kel-powerlifting-user-data-v1', JSON.stringify({
     version: 1,
@@ -2519,18 +2515,18 @@ test('Smart squat priority is opt-in, persists, and changes the planned beginner
   expect(screen.getByText('Workout 1')).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Experience level: Beginner' })).toBeInTheDocument();
   expect(screen.getByTestId('app-header')).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: 'Adjust (Training route)', description: 'Balanced SBD Route' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Training route', description: 'Balanced SBD Route' }));
   expect(screen.getByText('The standard route trains Squat, Bench and Deadlift in balance toward Meet Day.')).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: 'Squat Priority' }));
+  expect(screen.queryByRole('button', { name: /Squat Priority/ })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Practical SBD Route' }));
 
   await waitFor(() => {
     const saved = readProfile(localStorage);
-    expect(saved.trainingFocus).toBe('beginnerSquat');
+    expect(saved.trainingFocus).toBe('practical');
     expect(saved.inProgress.workouts[2].lifts.map(block => block.lift))
-      .toEqual(['Deadlift', 'Squat']);
+      .toEqual(['Squat', 'Bench']);
   });
-  fireEvent.click(screen.getByRole('button', { name: 'Adjust (Training route)', description: 'Squat Priority' }));
-  expect(screen.getByText(/replaces medium Bench with light Squat/)).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Training route', description: 'Practical SBD Route' })).toBeInTheDocument();
 });
 
 test('Smart workout dates appear on Dashboard and in the Program completion-label space', async () => {
@@ -2669,7 +2665,7 @@ test('Smart practical route is available above beginner and immediately replaces
   render(<App />);
 
   fireEvent.click(await screen.findByRole('button', { name: 'Settings' }, { timeout: 3000 }));
-  fireEvent.click(screen.getByRole('button', { name: 'Adjust (Training route)', description: 'Balanced SBD Route' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Training route', description: 'Balanced SBD Route' }));
   expect(screen.getByText(/standard route trains Squat, Bench and Deadlift in balance/)).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Practical SBD Route' }));
 
@@ -2686,7 +2682,7 @@ test('Smart practical route is available above beginner and immediately replaces
     ]);
   });
 
-  expect(screen.getByRole('button', { name: 'Adjust (Training route)', description: 'Practical SBD Route' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Training route', description: 'Practical SBD Route' })).toBeInTheDocument();
 });
 
 test('Smart squat priority is unavailable above beginner and stale focus is cleared', async () => {
@@ -2703,10 +2699,10 @@ test('Smart squat priority is unavailable above beginner and stale focus is clea
   render(<App />);
 
   fireEvent.click(await screen.findByRole('button', { name: 'Settings' }, { timeout: 3000 }));
-  fireEvent.click(screen.getByRole('button', { name: 'Adjust (Training route)', description: 'Balanced SBD Route' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Training route', description: 'Balanced SBD Route' }));
   expect(screen.getByText('The standard route trains Squat, Bench and Deadlift in balance toward Meet Day.')).toBeInTheDocument();
   expect(screen.queryByText('Squat priority currently applies only at beginner level. Higher levels keep the balanced route.')).not.toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Squat Priority (beginners only)' })).toBeDisabled();
+  expect(screen.queryByRole('button', { name: /Squat Priority/ })).not.toBeInTheDocument();
   await waitFor(() => {
     expect(readProfile(localStorage).trainingFocus).toBe('standard');
   });
@@ -2741,7 +2737,7 @@ test('settings combines About and Updates in one modal', async () => {
   expect(screen.getByText('About & Updates')).toBeInTheDocument();
   expect(screen.queryByText('Updates')).not.toBeInTheDocument();
 
-  fireEvent.click(screen.getByRole('button', { name: 'View' }));
+  fireEvent.click(within(screen.getByTestId('regular-settings-cluster')).getByRole('button', { name: 'About & Updates' }));
 
   expect(screen.getByRole('heading', { name: 'About & Updates' })).toBeInTheDocument();
   expect(screen.getByLabelText('Automatically check for updates')).toBeInTheDocument();
@@ -3104,10 +3100,10 @@ test.each(['smart', 'classic'])('manual %s cycle start preserves saved data and 
   const view = render(<App />);
   fireEvent.click(await screen.findByRole('button', { name: 'Settings' }, { timeout: 3000 }));
   const before = JSON.parse(localStorage.getItem(key));
-  fireEvent.click(within(screen.getByTestId('new-cycle-settings-row')).getByRole('button', { name: 'Start' }));
+  fireEvent.click(within(screen.getByTestId('new-cycle-settings-row')).getByRole('button', { name: 'New cycle' }));
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
   expect(JSON.parse(localStorage.getItem(key))).toEqual(before);
-  fireEvent.click(within(screen.getByTestId('new-cycle-settings-row')).getByRole('button', { name: 'Start' }));
+  fireEvent.click(within(screen.getByTestId('new-cycle-settings-row')).getByRole('button', { name: 'New cycle' }));
   fireEvent.click(screen.getByRole('button', { name: 'Start new cycle' }));
   await waitFor(() => expect(JSON.parse(localStorage.getItem(key)).currentCycle).toBe(5));
   const saved = JSON.parse(localStorage.getItem(key));
@@ -3137,7 +3133,7 @@ test('full reset is available only through Data and still requires a separate de
   render(<App />);
   fireEvent.click(await screen.findByRole('button', { name: 'Settings' }, { timeout: 3000 }));
   expect(screen.queryByRole('button', { name: 'Delete all data' })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: 'Manage' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Data & backups' }));
   const before = localStorage.getItem(key);
   const deleteButton = screen.getByRole('button', { name: 'Delete all data' });
   const closeButton = screen.getByRole('button', { name: 'Close' });
@@ -3154,7 +3150,7 @@ test('full reset is available only through Data and still requires a separate de
   expect(localStorage.getItem(key)).toBe(before);
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
   expect(localStorage.getItem(key)).toBe(before);
-  fireEvent.click(screen.getByRole('button', { name: 'Manage' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Data & backups' }));
   fireEvent.click(screen.getByRole('button', { name: 'Delete all data' }));
   fireEvent.click(screen.getByRole('button', { name: 'Yes, delete everything' }));
   expect(localStorage.getItem(key)).toBeNull();
@@ -3196,7 +3192,8 @@ test('loading a Smart calendar of a different length preserves an already starte
   });
   plan[0].lifts[0].sets[0].done = true;
   plan[0].lifts[0].sets[0].weight = 32.5;
-  plan.push({ number: 29, type: 'rest' }, { number: 30, type: 'rest' });
+  const expectedLength = plan.length;
+  plan.push({ number: expectedLength + 1, type: 'rest' }, { number: expectedLength + 2, type: 'rest' });
   localStorage.setItem('kel-powerlifting-user-data-v1', JSON.stringify({
     version: 1, trainingModel: 'smart', programProfile: 'kelaniSbd', currentCycle: 1,
     prs: { Squat: 40, Bench: 30, Deadlift: 50 }, history: [], preparationMode: 'off', accessoryMode: 'off',
@@ -3206,7 +3203,7 @@ test('loading a Smart calendar of a different length preserves an already starte
   await screen.findByTestId('app-header', {}, { timeout: 3000 });
   await waitFor(() => {
     const saved = readProfile(localStorage);
-    expect(saved.inProgress.workouts).toHaveLength(28);
+    expect(saved.inProgress.workouts).toHaveLength(expectedLength);
     expect(saved.inProgress.workouts[0].lifts[0].sets[0]).toMatchObject({ done: true, weight: 32.5 });
   });
 });
@@ -3428,7 +3425,7 @@ test.each(['en', 'nl', 'ca'])('body data keeps units inside a separate centered 
   const t = translations[language];
   const onSave = vi.fn();
   render(<BodyDataSection t={t} bodyData={{ bodyWeight: 84.9, bodyFat: 17.4, bodyWater: 55.3, visceralFat: 7.5, physiqueRating: 6 }} onSave={onSave} weightUnit="kg" />);
-  fireEvent.click(screen.getByRole('button', { name: t.editBodyData || t.edit }));
+  fireEvent.click(screen.getByRole('button', { name: t.updateBodyData }));
   const weight = screen.getByRole('spinbutton', { name: t.bodyweight });
   const fat = screen.getByRole('spinbutton', { name: t.bodyFatPercent });
   const water = screen.getByRole('spinbutton', { name: t.bodyWaterPercent });
@@ -3450,11 +3447,22 @@ test.each(['en', 'nl', 'ca'])('body data keeps units inside a separate centered 
 test('Program opens earlier and next-cycle workouts read-only without replacing active progress', async () => {
   localStorage.clear(); localStorage.setItem('language', 'en');
   const key = 'kel-powerlifting-user-data-v1';
+  const { generateWorkoutsForTrainingModel } = await import('./smartTrainingEngine');
+  const workouts = generateWorkoutsForTrainingModel('smart', {
+    athleteLevel: 'beginner', currentCycle: 2, squat: 50, bench: 30, deadlift: 60, history: [],
+  });
+  const currentHistory = workouts.slice(0, 3).flatMap(workout => {
+    const workoutSnapshot = { ...workout, completed: true, workoutEffort: 'good' };
+    const entry = { cycle: 2, workoutNumber: workout.number, workoutSnapshot };
+    return workout.type === 'rest' ? [{ ...entry, restDay: true }]
+      : workout.lifts.map(({ lift }) => ({ ...entry, lift }));
+  });
   localStorage.setItem(key, JSON.stringify({ version: 1, trainingModel: 'smart', currentCycle: 2,
+    inProgress: { programVersion: 'kelani-program-profiles-v6', currentCycle: 2, currentIndex: 3, workouts },
     showWhatsNewAfterUpdates: false, smartIdealRouteStartCycle: 1,
     bodyWeights: [{ bodyWeight: 80 }], prs: { Squat: 50, Bench: 30, Deadlift: 60 },
     oneRMs: { Squat: 50, Bench: 30, Deadlift: 60 }, history: [{ cycle: 1, workoutNumber: 1, restDay: true,
-      workoutSnapshot: { number: 1, type: 'rest', completed: true } }] }));
+      workoutSnapshot: { number: 1, type: 'rest', completed: true } }, ...currentHistory] }));
   render(<App />);
   fireEvent.click(await screen.findByRole('button', { name: 'Program' }, { timeout: 5000 }));
   const before = JSON.parse(localStorage.getItem(key));
@@ -3473,6 +3481,7 @@ test('Program opens earlier and next-cycle workouts read-only without replacing 
   fireEvent.click(screen.getByRole('button', { name: 'Program' }));
   fireEvent.click(screen.getByTestId('program-workout-C1W1'));
   expect(screen.getByTestId('app-header')).toHaveTextContent('Cycle 1');
-  expect(screen.getByTestId('complete-rest-day-button')).toBeDisabled();
+  expect(screen.getByRole('heading', { name: translations.en.restDayCompleted })).toBeVisible();
+  expect(screen.queryByTestId('complete-rest-day-button')).not.toBeInTheDocument();
   expect(JSON.parse(localStorage.getItem(key)).history).toEqual(before.history);
 }, 15000);

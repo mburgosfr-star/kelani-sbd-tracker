@@ -18,7 +18,10 @@ const PLATE_COLORS = {
   0.25: '#95a5a6',
 };
 
-export default function PlateCalculator({ weightKg, adjustmentNote, incrementKg = 0.5, onClose, theme, t }) {
+export default function PlateCalculator({
+  weightKg, adjustmentNote, incrementKg = 0.5, onClose, theme, t,
+  onToggleWeightLimit, weightLimitDisabled = false,
+}) {
   const barWeightKg = DEFAULT_BARBELL_WEIGHT_KG;
   const breakdown = calculatePlateBreakdown(weightKg, {
     barWeightKg,
@@ -59,6 +62,9 @@ export default function PlateCalculator({ weightKg, adjustmentNote, incrementKg 
         </h3>
 
         {adjustmentNote && <p style={{ margin: '0 0 8px', fontSize: 14, color: theme.primary }}>{adjustmentNote}</p>}
+        {onToggleWeightLimit && <p style={{ margin: '0 0 12px', fontSize: 13, color: theme.muted }}>
+          {weightLimitDisabled ? t.plateCalculatorLimitDisabledHelp : t.plateCalculatorLimitActiveHelp}
+        </p>}
 
         <p style={{ margin: '0 0 4px', fontSize: 14, color: theme.muted }}>
           {t.plateCalculatorTotal}: <strong style={{ color: theme.text }}>{breakdown.requestedTotalKg} kg</strong>
@@ -114,23 +120,20 @@ export default function PlateCalculator({ weightKg, adjustmentNote, incrementKg 
           </p>
         )}
 
-        <button
-          onClick={onClose}
-          style={{
-            display: 'block',
-            width: 'fit-content',
-            minWidth: 128,
-            maxWidth: '100%',
-            margin: '0 auto',
-            padding: 12,
-            fontSize: 14,
-            fontWeight: 700,
-            borderRadius: 8,
-            cursor: 'pointer',
-          }}
-        >
-          {t.plateCalculatorClose || t.resetConfirmCancel}
-        </button>
+        <div className="kelani-button-grid">
+          {onToggleWeightLimit && <button type="button" onClick={onToggleWeightLimit} style={{
+            minWidth: 0, maxWidth: '100%', padding: 12, fontSize: 14, fontWeight: 700,
+            borderRadius: 8, cursor: 'pointer',
+          }}>
+            {weightLimitDisabled ? t.plateCalculatorEnableLimit : t.plateCalculatorDisableLimit}
+          </button>}
+          <button type="button" onClick={onClose} style={{
+            minWidth: 128, maxWidth: '100%', margin: '0 auto', padding: 12, fontSize: 14,
+            fontWeight: 700, borderRadius: 8, cursor: 'pointer',
+          }}>
+            {t.plateCalculatorClose || t.resetConfirmCancel}
+          </button>
+        </div>
       </AdaptiveDialogPanel>
     </div>
   );

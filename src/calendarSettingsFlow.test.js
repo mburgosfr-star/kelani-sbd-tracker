@@ -65,10 +65,10 @@ test('Calendar settings are available from Settings, persist and restore without
 
   const view = render(<App />);
   fireEvent.click(await screen.findByRole('button', { name: 'Program' }, { timeout: 3000 }));
-  expect(screen.queryByRole('button', { name: 'Set up calendar' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Calendar' })).not.toBeInTheDocument();
 
   fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Set up calendar' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Calendar' }));
   const calendarPicker = await screen.findByRole('button', { name: 'Choose a calendar' });
   expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
   fireEvent.click(calendarPicker);
@@ -97,7 +97,7 @@ test('Calendar settings are available from Settings, persist and restore without
   view.unmount();
   render(<App />);
   fireEvent.click(await screen.findByRole('button', { name: 'Settings' }, { timeout: 3000 }));
-  fireEvent.click(screen.getByRole('button', { name: 'Set up calendar' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Calendar' }));
   expect(await screen.findByLabelText('Enable calendar integration')).toBeChecked();
   expect(screen.getByLabelText('Delete completed workouts from calendar')).toBeChecked();
   expect(screen.getByLabelText('Default start time')).toHaveValue('19:30');
@@ -119,7 +119,7 @@ test('enabling completed cleanup automatically deletes a mapped completed workou
   }));
   render(<App />);
   fireEvent.click(await screen.findByRole('button', { name: 'Settings' }, { timeout: 3000 }));
-  fireEvent.click(screen.getByRole('button', { name: 'Set up calendar' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Calendar' }));
   const checkbox = await screen.findByLabelText('Delete completed workouts from calendar');
   await waitFor(() => expect(checkbox).not.toBeDisabled());
   expect(checkbox).not.toBeChecked();
@@ -144,7 +144,7 @@ async function openSavedCalendar() {
   }));
   render(<App />);
   fireEvent.click(await screen.findByRole('button', { name: 'Settings' }, { timeout: 3000 }));
-  fireEvent.click(screen.getByRole('button', { name: 'Set up calendar' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Calendar' }));
   await waitFor(() => expect(screen.getByRole('button', { name: 'Sync now' })).not.toBeDisabled());
 }
 
@@ -156,7 +156,7 @@ test.each(['success', 'error'])('closing Calendar clears the %s message on reope
     ? 'Calendar updated.' : 'Sync failed. Check the calendar and try again.';
   expect(await screen.findByText(message)).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Close' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Set up calendar' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Calendar' }));
   await screen.findByLabelText('Default start time');
   expect(screen.queryByText(message)).not.toBeInTheDocument();
 }, 10000);
@@ -167,7 +167,7 @@ test.each(['granted', 'denied'])('a late sync result (%s) cannot appear in a reo
   calendarMocks.permission.mockImplementationOnce(() => new Promise(resolve => { finishPermission = resolve; }));
   fireEvent.click(screen.getByRole('button', { name: 'Sync now' }));
   fireEvent.click(screen.getByRole('button', { name: 'Close' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Set up calendar' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Calendar' }));
   await screen.findByLabelText('Default start time');
   await act(async () => { finishPermission(permission); });
   await waitFor(() => expect(screen.getByRole('button', { name: 'Sync now' })).not.toBeDisabled());

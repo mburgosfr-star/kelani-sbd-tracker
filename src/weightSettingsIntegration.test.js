@@ -11,7 +11,7 @@ test.each(['en', 'nl', 'ca'])('%s weights dialog explains the preserved mixed se
   const setWeightRounding = vi.fn(); const t = translations[language];
   render(<WeightUnitSection weightUnit="kg" setWeightUnit={() => {}} weightRounding={LEGACY_WEIGHT_ROUNDING}
     setWeightRounding={setWeightRounding} t={t} />);
-  fireEvent.click(screen.getByRole('button', { name: /kg ·/ }));
+  fireEvent.click(screen.getByRole('button', { name: t.weightsSettingsTitle, description: /kg ·/ }));
   expect(screen.getByRole('heading', { name: t.weightsSettingsTitle })).toBeInTheDocument();
   expect(screen.getByText(t.weightRoundingHelp)).toBeInTheDocument();
   const fine = screen.getByRole('button', { name: /^0[.,]5 kg$/ });
@@ -32,7 +32,7 @@ test('existing profile keeps its loads on upgrade, then an explicit choice survi
   await waitFor(() => expect(readProfile(localStorage).weightRounding).toEqual(LEGACY_WEIGHT_ROUNDING));
   const before = readProfile(localStorage);
   const loadBefore = before.inProgress.workouts[0].lifts.find(l => l.lift === 'Bench')?.sets[0].weight;
-  fireEvent.click(screen.getByRole('button', { name: /kg ·/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Weights', description: /kg ·/ }));
   fireEvent.click(screen.getByRole('button', { name: '2.5 kg' }));
   await waitFor(() => expect(readProfile(localStorage).weightRounding).toEqual(uniformWeightRounding(2.5)));
   const after = readProfile(localStorage);
@@ -47,7 +47,7 @@ test('existing profile keeps its loads on upgrade, then an explicit choice survi
   view.unmount(); render(<App />);
   fireEvent.click(await screen.findByRole('button', { name: 'Settings' }, { timeout: 5000 }));
   await waitFor(() => expect(readProfile(localStorage).weightRounding).toEqual(uniformWeightRounding(2.5)));
-  expect(screen.getByRole('button', { name: /kg · 2.5/ })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Weights', description: /kg · 2.5/ })).toBeInTheDocument();
 }, 20000);
 
 test('Dashboard meet plan uses the setting and preserves manual and started attempts', () => {
@@ -71,7 +71,7 @@ test('weight limits save, constrain only excessive loads, and survive backup and
   const view = render(<App />);
   fireEvent.click(await screen.findByRole('button', { name: 'Settings' }, { timeout: 5000 }));
   const before = readProfile(localStorage);
-  fireEvent.click(screen.getByRole('button', { name: /kg ·/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Weights', description: /kg ·/ }));
   fireEvent.click(screen.getByRole('button', { name: 'Weight limits' }));
   fireEvent.change(screen.getByRole('textbox', { name: 'Squat (kg)' }), { target: { value: '100' } });
   fireEvent.change(screen.getByRole('textbox', { name: 'Total bench capacity (kg)' }), { target: { value: '180' } });
@@ -93,7 +93,7 @@ test('weight limits save, constrain only excessive loads, and survive backup and
   expect(validateImportedBackup(backup)).toBe(false);
   view.unmount(); render(<App />);
   fireEvent.click(await screen.findByRole('button', { name: 'Settings' }, { timeout: 5000 }));
-  fireEvent.click(screen.getByRole('button', { name: /kg ·/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Weights', description: /kg ·/ }));
   fireEvent.click(screen.getByRole('button', { name: 'Weight limits' }));
   expect(screen.getByRole('textbox', { name: 'Squat (kg)' })).toHaveValue('100');
   expect(screen.getByRole('textbox', { name: 'Total bench capacity (kg)' })).toHaveValue('180');

@@ -23,7 +23,7 @@ test.each(['en', 'ca', 'nl'])('desktop test alert and platform limitations are s
   const testNotification = jest.fn().mockResolvedValue({ sent: true });
   window.kelaniDesktop = { platform: 'desktop', testNotification };
   render(<DesktopRestTimeSection t={t} />);
-  fireEvent.click(screen.getByRole('button', { name: t.check }));
+  fireEvent.click(screen.getByRole('button', { name: t.restTimerAlerts }));
   expect(screen.getByText(t.desktopTimerHelp)).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: t.desktopTestNotification }));
   expect(await screen.findByText(t.desktopNotificationSent)).toBeInTheDocument();

@@ -108,7 +108,8 @@ export const SMART_MAX_CONSECUTIVE_TRAINING_DAYS_BY_LEVEL = Object.freeze({
   beginner: Object.freeze({ Squat: 2, Bench: 2, Deadlift: 2 }),
   intermediate: Object.freeze({ Squat: 2, Bench: 2, Deadlift: 2 }),
   advanced: Object.freeze({ Squat: 2, Bench: 3, Deadlift: 2 }),
-  elite: Object.freeze({ Squat: 3, Bench: 3, Deadlift: 2 }),
+  elite: Object.freeze({ Squat: 3, Bench: 3, Deadlift: 3 }),
+  superhuman: Object.freeze({ Squat: 6, Bench: 6, Deadlift: 6 }),
 });
 
 export function getSmartMaxConsecutiveTrainingDays(
@@ -130,99 +131,23 @@ export function getSmartMaxConsecutiveTrainingDays(
 // noConsecutive/noConsecutiveHeavy booleans in smartFrequencyPolicy.js - how
 // many times per rolling window the same lift is allowed on two consecutive
 // training days, rather than an absolute ban.
+function weeklyLiftTargets(days, medium, light) {
+  const target = Object.freeze({
+    days, score: 3 + 2 * medium + light,
+    defaultMix: Object.freeze({ heavy: 1, medium, light }),
+    consecutiveAllowancePerWeek: Math.max(0, days * 2 - 7),
+    idealSpacingDays: Object.freeze({ min: Math.floor(7 / days), max: Math.ceil(7 / days) }),
+  });
+  return Object.freeze({ Squat: target, Bench: target, Deadlift: target });
+}
+
 export const SMART_FREQUENCY_SCORE_TARGETS_BY_LEVEL = Object.freeze({
-  beginner: Object.freeze({
-    Squat: Object.freeze({
-      score: 5,
-      days: 2,
-      defaultMix: Object.freeze({ heavy: 1, medium: 1, light: 0 }),
-      consecutiveAllowancePerWeek: 0,
-      idealSpacingDays: Object.freeze({ min: 3, max: 4 }),
-    }),
-    Bench: Object.freeze({
-      score: 6,
-      days: 3,
-      defaultMix: Object.freeze({ heavy: 1, medium: 1, light: 1 }),
-      consecutiveAllowancePerWeek: 0,
-      idealSpacingDays: Object.freeze({ min: 2, max: 3 }),
-    }),
-    Deadlift: Object.freeze({
-      score: 3,
-      days: 1,
-      defaultMix: Object.freeze({ heavy: 1, medium: 0, light: 0 }),
-      consecutiveAllowancePerWeek: 0,
-      idealSpacingDays: Object.freeze({ min: 7, max: 7 }),
-    }),
-  }),
-  intermediate: Object.freeze({
-    Squat: Object.freeze({
-      score: 6,
-      days: 3,
-      defaultMix: Object.freeze({ heavy: 1, medium: 1, light: 1 }),
-      consecutiveAllowancePerWeek: 0,
-      idealSpacingDays: Object.freeze({ min: 2, max: 3 }),
-    }),
-    Bench: Object.freeze({
-      score: 7,
-      days: 4,
-      defaultMix: Object.freeze({ heavy: 1, medium: 1, light: 2 }),
-      consecutiveAllowancePerWeek: 1,
-      idealSpacingDays: Object.freeze({ min: 1, max: 2 }),
-    }),
-    Deadlift: Object.freeze({
-      score: 5,
-      days: 2,
-      defaultMix: Object.freeze({ heavy: 1, medium: 1, light: 0 }),
-      consecutiveAllowancePerWeek: 0,
-      idealSpacingDays: Object.freeze({ min: 3, max: 4 }),
-    }),
-  }),
-  advanced: Object.freeze({
-    Squat: Object.freeze({
-      score: 7,
-      days: 4,
-      defaultMix: Object.freeze({ heavy: 1, medium: 1, light: 2 }),
-      consecutiveAllowancePerWeek: 1,
-      idealSpacingDays: Object.freeze({ min: 1, max: 2 }),
-    }),
-    Bench: Object.freeze({
-      score: 9,
-      days: 5,
-      defaultMix: Object.freeze({ heavy: 1, medium: 2, light: 2 }),
-      consecutiveAllowancePerWeek: 2,
-      idealSpacingDays: Object.freeze({ min: 1, max: 2 }),
-    }),
-    Deadlift: Object.freeze({
-      score: 6,
-      days: 3,
-      defaultMix: Object.freeze({ heavy: 1, medium: 1, light: 1 }),
-      consecutiveAllowancePerWeek: 0,
-      idealSpacingDays: Object.freeze({ min: 2, max: 3 }),
-    }),
-  }),
-  elite: Object.freeze({
-    Squat: Object.freeze({
-      score: 9,
-      days: 5,
-      defaultMix: Object.freeze({ heavy: 1, medium: 2, light: 2 }),
-      consecutiveAllowancePerWeek: 2,
-      idealSpacingDays: Object.freeze({ min: 1, max: 2 }),
-    }),
-    Bench: Object.freeze({
-      score: 10,
-      days: 6,
-      defaultMix: Object.freeze({ heavy: 1, medium: 2, light: 3 }),
-      consecutiveAllowancePerWeek: 3,
-      idealSpacingDays: Object.freeze({ min: 1, max: 2 }),
-    }),
-    Deadlift: Object.freeze({
-      score: 7,
-      days: 4,
-      defaultMix: Object.freeze({ heavy: 1, medium: 1, light: 2 }),
-      consecutiveAllowancePerWeek: 1,
-      idealSpacingDays: Object.freeze({ min: 1, max: 2 }),
-    }),
-  }),
+  beginner: weeklyLiftTargets(2, 1, 0),
+  intermediate: weeklyLiftTargets(3, 1, 1),
+  advanced: weeklyLiftTargets(4, 1, 2),
+  elite: weeklyLiftTargets(5, 2, 2),
+  superhuman: weeklyLiftTargets(6, 2, 3),
+
 });
 
 export function getSmartFrequencyScoreTargets(athleteLevel = 'intermediate') {

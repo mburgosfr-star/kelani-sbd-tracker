@@ -1467,13 +1467,10 @@ test('generates progressive C3W18 training without template prescriptions', () =
   expect(
     decisionWorkout.smartTrainingSelectionSummary
       .frequencyEligibleLifts
-  ).toEqual(['Squat', 'Bench']);
+  ).toEqual(['Squat']);
   expect(
     decisionWorkout.lifts.map(liftBlock => liftBlock.lift)
-  ).toEqual(['Squat', 'Bench']);
-  // Meet attempts remain based on real 1RM, while readiness compares exact
-  // calculated e1RMs. This changes the limiting lift at this boundary but
-  // not the frequency-gated Squat + Bench selection asserted above.
+  ).toEqual(['Squat']);
   expect(
     decisionWorkout.smartDecisionSummary.readiness
       .meetPlanWeakestLift

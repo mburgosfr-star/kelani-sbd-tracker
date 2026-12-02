@@ -70,7 +70,7 @@ function expectCurrentWorkout() {
 
 test('tapping an expired rest alert opens the current Workout from Settings and dismisses Calendar', async () => {
   render(<App />);
-  fireEvent.click(await screen.findByRole('button', { name: 'Set up calendar' }, { timeout: 3000 }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Calendar' }, { timeout: 3000 }));
   expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument();
   await act(async () => { native.callback({ id: 1208 }); });
   await waitFor(expectCurrentWorkout);
@@ -90,7 +90,7 @@ test('a retained cold-start rest alert overrides restored Settings after loading
 
 test('the diagnostic alert does not navigate away from Settings', async () => {
   render(<App />);
-  await screen.findByRole('button', { name: 'Set up calendar' }, { timeout: 3000 });
+  await screen.findByRole('button', { name: 'Calendar' }, { timeout: 3000 });
   await act(async () => { native.callback({ id: 1209 }); });
   expect(JSON.parse(localStorage.getItem(navigationKey)).screen).toBe('settings');
 });
@@ -131,14 +131,14 @@ test.each([true, false])('Android keeps the ready message when rest expires %s b
 
 test('Android back cancels both cycle and delete confirmations without navigating or changing training data', async () => {
   render(<App />);
-  fireEvent.click(await screen.findByRole('button', { name: 'Start', exact: true }, { timeout: 3000 }));
+  fireEvent.click(await screen.findByRole('button', { name: 'New cycle', exact: true }, { timeout: 3000 }));
   expect(screen.getByRole('dialog', { name: translations.en.startNewCycleConfirmTitle })).toBeInTheDocument();
   const saved = localStorage.getItem(dataKey);
   await act(async () => { native.backCallback(); });
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   expect(JSON.parse(localStorage.getItem(navigationKey)).screen).toBe('settings');
   expect(localStorage.getItem(dataKey)).toBe(saved);
-  fireEvent.click(screen.getByRole('button', { name: 'Manage' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Data & backups' }));
   fireEvent.click(screen.getByRole('button', { name: 'Delete all data' }));
   expect(screen.getByRole('heading', { name: translations.en.resetConfirmTitle })).toBeInTheDocument();
   await act(async () => { native.backCallback(); });

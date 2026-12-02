@@ -33,7 +33,9 @@ describe('classifyAthleteLevel', () => {
     [6, 'advanced'],
     [8.99, 'advanced'],
     [9, 'elite'],
-    [15, 'elite'],
+    [11.999, 'elite'],
+    [12, 'superhuman'],
+    [15, 'superhuman'],
   ])('classifies an eStrength ratio of %s as %s', (ratio, expectedLevel) => {
     expect(classifyAthleteLevel(ratio)).toBe(expectedLevel);
   });
@@ -56,7 +58,8 @@ describe('ATHLETE_LEVEL_THRESHOLDS', () => {
     expect(ATHLETE_LEVEL_THRESHOLDS.beginner).toEqual({ min: 0, max: 3 });
     expect(ATHLETE_LEVEL_THRESHOLDS.intermediate).toEqual({ min: 3, max: 6 });
     expect(ATHLETE_LEVEL_THRESHOLDS.advanced).toEqual({ min: 6, max: 9 });
-    expect(ATHLETE_LEVEL_THRESHOLDS.elite).toEqual({ min: 9, max: Infinity });
+    expect(ATHLETE_LEVEL_THRESHOLDS.elite).toEqual({ min: 9, max: 12 });
+    expect(ATHLETE_LEVEL_THRESHOLDS.superhuman).toEqual({ min: 12, max: Infinity });
   });
 });
 

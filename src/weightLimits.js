@@ -31,6 +31,36 @@ export function getLiftWeightLimit(lift, limits, bodyWeight) {
   return Math.max(0, maximum);
 }
 
+export function setWorkoutWeightLimitDisabled(workout, liftIndex, setIndex, disabled) {
+  if (!workout) return workout;
+  const updateSets = sets => (sets || []).map((set, index) => {
+    if (index !== setIndex) return set;
+    if (disabled) {
+      const source = set.weightLimitPrescription;
+      if (!source || set.done || set.failed || set.skipped) return set;
+      const rest = { ...set };
+      delete rest.equipmentMaxWeight;
+      delete rest.weightLimitUnavailable;
+      delete rest.weightLimitWarmupWeight;
+      delete rest.weightLimitPrescription;
+      const pct = Number.isFinite(Number(source.pct)) ? Number(source.pct) : Number(set.pct) || 0;
+      return { ...rest, weight: Number(source.weight), reps: Number(source.reps), pct,
+        originalWeight: Number(source.weight), originalPct: pct, weightLimitDisabled: true };
+    }
+    if (!set.weightLimitDisabled) return set;
+    const { weightLimitDisabled: _disabled, ...rest } = set;
+    return rest;
+  });
+
+  if (Number.isInteger(liftIndex) && workout.lifts?.[liftIndex]) {
+    const lifts = workout.lifts.map((block, index) => index === liftIndex
+      ? { ...block, sets: updateSets(block.sets) }
+      : block);
+    return { ...workout, lifts, ...(liftIndex === 0 && { sets: lifts[0].sets }) };
+  }
+  return { ...workout, sets: updateSets(workout.sets) };
+}
+
 const finalized = set => set.done || set.failed || set.skipped;
 
 export function applyWorkoutWeightLimits(workout, limits, bodyWeight, rounding) {
@@ -45,7 +75,7 @@ export function applyWorkoutWeightLimits(workout, limits, bodyWeight, rounding) 
     const cappedWeight = Math.floor(maximum / step) * step;
     let blockChanged = false;
     let sets = (block.sets || []).map(set => {
-      if (finalized(set)) return set;
+      if (finalized(set) || set.weightLimitDisabled) return set;
       const unavailable = maximum < 20;
       const metadata = Number.isFinite(maximum) ? maximum : undefined;
       if (Number(set.weight) <= maximum && !set.weightLimitUnavailable) {

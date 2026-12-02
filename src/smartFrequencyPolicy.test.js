@@ -43,6 +43,35 @@ function addWorkout(history, cycle, workoutNumber, lifts = []) {
   });
 }
 
+test.each(['Squat', 'Bench', 'Deadlift'])('Superhuman permits day six and blocks day seven for %s', lift => {
+  const history = [];
+  for (let day = 1; day <= 5; day++) addWorkout(history, 1, day, [{ lift, heavy: day === 1 }]);
+  const decision = workoutNumber => getSmartFrequencyPolicyDecision({
+    history, athleteLevel: 'superhuman', workoutNumber,
+    candidateWorkout: { lifts: [makeLiftBlock(lift)] },
+  });
+  expect(decision(6).valid).toBe(true);
+  addWorkout(history, 1, 6, [{ lift, heavy: false }]);
+  expect(decision(7).blockers[0].reasons).toContain('consecutive-streak-maximum');
+});
+
+test('Elite deadlift permits a third day across weeks, protects heavy days and blocks a fourth day', () => {
+  const history = [];
+  const lift = 'Deadlift';
+  const decision = (workoutNumber, heavy = false) => getSmartFrequencyPolicyDecision({
+    history, athleteLevel: 'elite', workoutNumber,
+    candidateWorkout: { lifts: [makeLiftBlock(lift, heavy)] },
+  });
+  addWorkout(history, 1, 6, [{ lift, heavy: false }]);
+  addWorkout(history, 1, 7, [{ lift, heavy: true }]);
+  expect(decision(8).valid).toBe(true);
+  expect(decision(8, true).blockers[0].reasons).toContain('consecutive-heavy-lift');
+  addWorkout(history, 1, 8, [{ lift, heavy: false }]);
+  expect(decision(9).blockers[0].reasons).toContain('consecutive-streak-maximum');
+  addWorkout(history, 1, 9);
+  expect(decision(10).valid).toBe(true);
+});
+
 describe('barbell and meet rounding', () => {
   test.each([
     [100, 100],
@@ -67,14 +96,14 @@ describe('barbell and meet rounding', () => {
 });
 
 describe('Smart rolling seven-workout frequency policy', () => {
-  test('C3W25 becomes recovery when Squat and Deadlift are both blocked', () => {
+  test.each([2, 3])('C3W25 respects the intermediate weekly limit after %i deadlifts', deadliftCount => {
     const history = [];
     addWorkout(history, 3, 19, [{ lift: 'Bench', heavy: false }]);
     addWorkout(history, 3, 20, [
       { lift: 'Bench', heavy: true },
       { lift: 'Deadlift', heavy: false },
     ]);
-    addWorkout(history, 3, 21);
+    addWorkout(history, 3, 21, deadliftCount === 3 ? [{ lift: 'Deadlift', heavy: false }] : []);
     addWorkout(history, 3, 22, [
       { lift: 'Squat', heavy: false },
       { lift: 'Bench', heavy: false },
@@ -103,16 +132,21 @@ describe('Smart rolling seven-workout frequency policy', () => {
     });
 
     expect(result.changed).toBe(true);
+    if (deadliftCount === 2) {
+      expect(result.workout.type).toBe('training');
+      expect(result.workout.lifts.map(block => block.lift)).toEqual(['Deadlift']);
+      return;
+    }
     expect(result.workout.type).toBe('rest');
     expect(result.workout.lifts).toEqual([]);
     expect(result.decision.blockers).toEqual(expect.arrayContaining([
       expect.objectContaining({
         lift: 'Squat',
-        reasons: expect.arrayContaining(['rolling-window-maximum', 'consecutive-lift']),
+        reasons: expect.arrayContaining(['rolling-window-maximum']),
       }),
       expect.objectContaining({
         lift: 'Deadlift',
-        reasons: expect.arrayContaining(['rolling-window-maximum', 'consecutive-lift']),
+        reasons: expect.arrayContaining(['rolling-window-maximum']),
       }),
     ]));
   });
@@ -123,9 +157,7 @@ describe('Smart rolling seven-workout frequency policy', () => {
     // light here so it still has real heavy capacity left for this
     // candidate to fill (a heavy W20 Bench would already exhaust that
     // single weekly slot, leaving no valid heavy substitute for anyone).
-    addWorkout(history, 3, 20, [
-      { lift: 'Bench', heavy: false },
-    ]);
+    addWorkout(history, 3, 20);
     addWorkout(history, 3, 21);
     addWorkout(history, 3, 22, [
       { lift: 'Squat', heavy: false },
@@ -257,9 +289,9 @@ describe('Smart rolling seven-workout frequency policy', () => {
     });
     expect(finalAccessories.map(item => item.key)).toEqual(['row', 'legExtension']);
     expect(result.summary.countsAfter.Bench).toEqual({
-      total: 4,
+      total: 3,
       heavy: 1,
-      light: 3,
+      light: 2,
     });
     expect(result.summary.countsAfter.Deadlift).toEqual({
       total: 2,
@@ -277,9 +309,7 @@ describe('Smart rolling seven-workout frequency policy', () => {
     // Bench's own weekly heavy allocation is exactly 1 (maxHeavy) - keep it
     // light here so it still has real heavy capacity left for this
     // candidate to fill.
-    addWorkout(history, 3, 20, [
-      { lift: 'Bench', heavy: false },
-    ]);
+    addWorkout(history, 3, 20);
     addWorkout(history, 3, 21);
     addWorkout(history, 3, 22, [
       { lift: 'Squat', heavy: false },
@@ -620,7 +650,7 @@ describe('Smart rolling seven-workout frequency policy', () => {
     expect(result.summary.singleLiftVolumeExpanded).toBe(true);
   });
 
-  test('never permits consecutive Squat or Deadlift', () => {
+  test('beginner never permits consecutive Squat or Deadlift', () => {
     const history = [];
     addWorkout(history, 1, 1, [
       { lift: 'Squat', heavy: false },
@@ -629,6 +659,7 @@ describe('Smart rolling seven-workout frequency policy', () => {
 
     const decision = getSmartFrequencyPolicyDecision({
       history,
+      athleteLevel: 'beginner',
       currentCycle: 1,
       workoutNumber: 2,
       candidateWorkout: {
@@ -672,7 +703,7 @@ describe('Smart rolling seven-workout frequency policy', () => {
     expect(lightDecision.validLiftBlocks).toHaveLength(1);
   });
 
-  test('enforces 3/4/2 totals and heavy-light caps', () => {
+  test('enforces three weekly exposures per lift totals and heavy-light caps', () => {
     const history = [];
     addWorkout(history, 1, 1, [
       { lift: 'Squat', heavy: true },
@@ -687,7 +718,7 @@ describe('Smart rolling seven-workout frequency policy', () => {
       { lift: 'Squat', heavy: false },
       { lift: 'Deadlift', heavy: false },
     ]);
-    addWorkout(history, 1, 5, [{ lift: 'Bench', heavy: true }]);
+    addWorkout(history, 1, 5, [{ lift: 'Deadlift', heavy: false }]);
     addWorkout(history, 1, 6, [
       { lift: 'Squat', heavy: true },
       { lift: 'Bench', heavy: false },
@@ -719,6 +750,7 @@ describe('Smart rolling seven-workout frequency policy', () => {
 
     const result = constrainSmartWorkoutByFrequency({
       history,
+      athleteLevel: 'beginner',
       currentCycle: 1,
       workoutNumber: 2,
       candidateWorkout: {
@@ -807,7 +839,7 @@ describe('athlete-level frequency tiers', () => {
     expect(withIntermediate.blockers).toEqual(withoutLevel.blockers);
   });
 
-  test('beginner tier never allows a light Deadlift day (always heavy)', () => {
+  test('beginner tier allows its non-heavy weekly Deadlift exposure', () => {
     const decision = getSmartFrequencyPolicyDecision({
       history: [],
       currentCycle: 1,
@@ -819,23 +851,7 @@ describe('athlete-level frequency tiers', () => {
       athleteLevel: 'beginner',
     });
 
-    expect(decision.validLiftBlocks).toHaveLength(0);
-    expect(decision.blockers).toEqual([
-      expect.objectContaining({ lift: 'Deadlift', reasons: ['light-maximum'] }),
-    ]);
-
-    const heavyDecision = getSmartFrequencyPolicyDecision({
-      history: [],
-      currentCycle: 1,
-      workoutNumber: 1,
-      candidateWorkout: {
-        type: 'training',
-        lifts: [makeLiftBlock('Deadlift', true)],
-      },
-      athleteLevel: 'beginner',
-    });
-
-    expect(heavyDecision.validLiftBlocks).toHaveLength(1);
+    expect(decision.valid).toBe(true);
   });
 
   test('beginner tier caps Squat at 2 and Bench at 3 total exposures per rolling window', () => {
@@ -901,16 +917,8 @@ describe('athlete-level frequency tiers', () => {
   });
 
   test('higher levels allow more total (light) Bench sessions per week, not more heavy ones', () => {
-    // Intermediate Bench's weekly mix is 1 heavy + 1 medium + 2 light (4
-    // total, maxLight=3 in this binary heavy/light policy). Advanced's mix
-    // is 1 heavy + 2 medium + 2 light (5 total, maxLight=4). With 3 light
-    // exposures already banked, a 4th is still within advanced's room but
-    // exceeds intermediate's - the extra weekly capacity higher levels get
-    // shows up as more allowed light exposures, not a higher heavy cap
-    // (see the previous test).
+    // Two non-heavy exposures exhaust Intermediate's allowance. Advanced permits three.
     const history = [];
-    addWorkout(history, 1, 1, [{ lift: 'Bench', heavy: true }]);
-    addWorkout(history, 1, 3, [{ lift: 'Bench', heavy: false }]);
     addWorkout(history, 1, 5, [{ lift: 'Bench', heavy: false }]);
     addWorkout(history, 1, 7, [{ lift: 'Bench', heavy: false }]);
 

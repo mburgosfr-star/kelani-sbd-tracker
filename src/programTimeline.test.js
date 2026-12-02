@@ -52,7 +52,7 @@ test('history deduplicates full multi-lift snapshots and preserves the active ma
   expect(JSON.stringify({ history, workouts })).toBe(before);
 });
 
-test('a beginner horizon can cross two cycle boundaries and still cover all 28 upcoming days', () => {
+test('a beginner horizon spans the end of one cycle and the following cycle across 28 days', () => {
   const config = { ...options, athleteLevel: 'beginner', currentCycle: 1 };
   const initial = projectSmartPlanningHorizon(config);
   const days = initial.filter(item => item.cycle === 1);
@@ -65,7 +65,7 @@ test('a beginner horizon can cross two cycle boundaries and still cover all 28 u
   const before = JSON.stringify(history);
   const horizon = projectSmartPlanningHorizon({ ...config, currentIndex: days.length - 1, history });
   expect(horizon).toHaveLength(28);
-  expect([...new Set(horizon.map(item => item.cycle))]).toEqual([1, 2, 3]);
+  expect([...new Set(horizon.map(item => item.cycle))]).toEqual([1, 2]);
   expect(horizon[0].workout.type).toBe('rest');
   expect(JSON.stringify(history)).toBe(before);
 });

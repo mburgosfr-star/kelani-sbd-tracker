@@ -9,6 +9,7 @@ export const SMART_IDEAL_LEVELS = Object.freeze([
   'intermediate',
   'advanced',
   'elite',
+  'superhuman',
 ]);
 
 export const SMART_IDEAL_INTENSITY_ROLES = Object.freeze({
@@ -26,7 +27,6 @@ export const SMART_TRAINING_FOCUSES = Object.freeze({
 export function normalizeSmartTrainingFocus(value) {
   return [
     SMART_TRAINING_FOCUSES.PRACTICAL,
-    SMART_TRAINING_FOCUSES.BEGINNER_SQUAT,
   ].includes(value)
     ? value
     : SMART_TRAINING_FOCUSES.STANDARD;
@@ -78,11 +78,11 @@ const route = (...lifts) => Object.freeze(lifts);
 // The seven-workout ideal composition repeats across all three phases.
 export const SMART_IDEAL_NORMAL_ROUTE = Object.freeze({
   beginner: Object.freeze({
-    1: route(lift('Squat', H), lift('Bench', L)),
+    1: route(lift('Squat', H), lift('Bench', M)),
     2: route(),
-    3: route(lift('Deadlift', H), lift('Bench', M)),
+    3: route(lift('Deadlift', H), lift('Squat', M)),
     4: route(),
-    5: route(lift('Bench', H), lift('Squat', M)),
+    5: route(lift('Bench', H), lift('Deadlift', M)),
     6: route(),
     7: route(),
   }),
@@ -90,26 +90,35 @@ export const SMART_IDEAL_NORMAL_ROUTE = Object.freeze({
     1: route(lift('Squat', H), lift('Bench', L)),
     2: route(lift('Deadlift', M), lift('Bench', M)),
     3: route(),
-    4: route(lift('Bench', H), lift('Squat', M)),
+    4: route(lift('Bench', H), lift('Squat', M), lift('Deadlift', L)),
     5: route(),
-    6: route(lift('Deadlift', H), lift('Bench', L), lift('Squat', L)),
+    6: route(lift('Deadlift', H), lift('Squat', L)),
     7: route(),
   }),
   advanced: Object.freeze({
     1: route(lift('Squat', H), lift('Bench', L)),
     2: route(lift('Deadlift', M), lift('Bench', M)),
-    3: route(lift('Squat', M), lift('Bench', L)),
-    4: route(lift('Bench', H), lift('Deadlift', L)),
-    5: route(lift('Bench', M), lift('Squat', L)),
+    3: route(lift('Squat', M), lift('Deadlift', L)),
+    4: route(lift('Squat', L), lift('Bench', L)),
+    5: route(lift('Bench', H), lift('Deadlift', L)),
     6: route(lift('Deadlift', H), lift('Squat', L)),
     7: route(),
   }),
   elite: Object.freeze({
     1: route(lift('Squat', H), lift('Bench', L), lift('Deadlift', L)),
-    2: route(lift('Deadlift', M), lift('Bench', M)),
-    3: route(lift('Bench', L), lift('Squat', L)),
+    2: route(lift('Deadlift', M), lift('Bench', M), lift('Squat', M)),
+    3: route(lift('Squat', L)),
+    4: route(lift('Bench', H), lift('Deadlift', L)),
+    5: route(lift('Squat', M), lift('Deadlift', M), lift('Bench', L)),
+    6: route(lift('Deadlift', H), lift('Bench', M), lift('Squat', L)),
+    7: route(),
+  }),
+  superhuman: Object.freeze({
+    1: route(lift('Squat', H), lift('Bench', L), lift('Deadlift', L)),
+    2: route(lift('Deadlift', M), lift('Bench', M), lift('Squat', L)),
+    3: route(lift('Bench', L), lift('Squat', L), lift('Deadlift', L)),
     4: route(lift('Bench', H), lift('Squat', M), lift('Deadlift', L)),
-    5: route(lift('Squat', M), lift('Bench', M)),
+    5: route(lift('Squat', M), lift('Bench', M), lift('Deadlift', M)),
     6: route(lift('Deadlift', H), lift('Bench', L), lift('Squat', L)),
     7: route(),
   }),
@@ -124,13 +133,13 @@ export const SMART_PRACTICAL_NORMAL_ROUTE = Object.freeze({
     2: route(),
     3: route(lift('Squat', M), lift('Bench', M)),
     4: route(),
-    5: route(lift('Bench', L)),
+    5: route(lift('Deadlift', M)),
     6: route(),
     7: route(),
   }),
   intermediate: Object.freeze({
     1: route(lift('Squat', H), lift('Bench', H), lift('Deadlift', H)),
-    2: route(lift('Bench', L)),
+    2: route(lift('Deadlift', L)),
     3: route(),
     4: route(lift('Squat', M), lift('Bench', M), lift('Deadlift', M)),
     5: route(),
@@ -139,18 +148,27 @@ export const SMART_PRACTICAL_NORMAL_ROUTE = Object.freeze({
   }),
   advanced: Object.freeze({
     1: route(lift('Squat', H), lift('Bench', H), lift('Deadlift', H)),
-    2: route(lift('Squat', L), lift('Bench', L)),
+    2: route(lift('Squat', L), lift('Bench', L), lift('Deadlift', L)),
     3: route(),
     4: route(lift('Squat', M), lift('Bench', M), lift('Deadlift', M)),
-    5: route(lift('Bench', M)),
-    6: route(lift('Squat', L), lift('Bench', L), lift('Deadlift', L)),
+    5: route(lift('Bench', L)),
+    6: route(lift('Squat', L), lift('Deadlift', L)),
     7: route(),
   }),
   elite: Object.freeze({
     1: route(lift('Squat', H), lift('Bench', H), lift('Deadlift', H)),
-    2: route(lift('Squat', M), lift('Bench', M)),
-    3: route(lift('Squat', M), lift('Bench', M), lift('Deadlift', M)),
+    2: route(lift('Squat', M), lift('Bench', M), lift('Deadlift', M)),
+    3: route(lift('Squat', L), lift('Deadlift', L)),
     4: route(lift('Bench', L)),
+    5: route(lift('Squat', M), lift('Bench', M), lift('Deadlift', M)),
+    6: route(lift('Squat', L), lift('Bench', L), lift('Deadlift', L)),
+    7: route(),
+  }),
+  superhuman: Object.freeze({
+    1: route(lift('Squat', H), lift('Bench', H), lift('Deadlift', H)),
+    2: route(lift('Squat', M), lift('Bench', M), lift('Deadlift', M)),
+    3: route(lift('Squat', M), lift('Bench', M), lift('Deadlift', M)),
+    4: route(lift('Squat', L), lift('Bench', L), lift('Deadlift', L)),
     5: route(lift('Squat', L), lift('Bench', L), lift('Deadlift', L)),
     6: route(lift('Squat', L), lift('Bench', L), lift('Deadlift', L)),
     7: route(),
@@ -278,7 +296,7 @@ export const SMART_IDEAL_POST_MEET = Object.freeze({
   elite: Object.freeze({ recoveryWorkouts: 1, nextCycleWorkout: 29 }),
 });
 
-export const SMART_IDEAL_ROUTE_VERSION = 4;
+export const SMART_IDEAL_ROUTE_VERSION = 7;
 export const SMART_IDEAL_MEET_WORKOUT_NUMBER = 27;
 
 export function resolveSmartIdealRouteStartCycle({
@@ -445,18 +463,26 @@ const POWERBUILDING_PERCENTAGES = [
 
 // Session numbers follow intensity order, then calendar order within each role.
 // This retains each route's placement and exact per-lift frequency.
-function applyPowerbuildingPrescription(workout, routeTable, rowNumber, phase) {
+function applyLevelTopSets(workout, routeTable, rowNumber, phase, trainingApproach) {
   const order = { heavy: 0, medium: 1, light: 2 };
   const phaseIndex = SMART_IDEAL_NORMAL_PHASES.indexOf(phase);
-  return { ...workout, trainingApproach: 'powerbuilding', lifts: workout.lifts.map(item => {
+  return { ...workout, trainingApproach, lifts: workout.lifts.map(item => {
     const exposures = Object.entries(routeTable).flatMap(([row, lifts]) =>
       lifts.filter(entry => entry.lift === item.lift).map(entry => ({ ...entry, row: Number(row) })))
       .sort((a, b) => order[a.intensityRole] - order[b.intensityRole] || a.row - b.row);
-    const reps = exposures.findIndex(entry => entry.row === rowNumber) + 1;
-    const percentages = POWERBUILDING_PERCENTAGES[reps - 1];
+    const session = exposures.findIndex(entry => entry.row === rowNumber);
+    const powerbuilding = trainingApproach === 'powerbuilding';
+    const progression = powerbuilding ? [1, 5, 3, 4, 2, 6] : [1, 5, 3, 2, 4];
+    const reps = progression.slice(0, exposures.length).sort((a, b) => a - b)[session];
+    if (!reps) return item;
+    const topSet = { reps, pct: POWERBUILDING_PERCENTAGES[reps - 1].top[phaseIndex] / 100 };
+    if (!powerbuilding) {
+      const definition = { ...phase.prescriptions[item.intensityRole], topSet };
+      return { ...item, prescription: buildGridPrescription({ definition, includeTopSet: true }) };
+    }
     const definition = {
-      topSet: { reps, pct: percentages.top[phaseIndex] / 100 },
-      volume: { reps: reps * 2, pct: percentages.volume[phaseIndex] / 100 },
+      topSet,
+      volume: { reps: reps * 2, pct: POWERBUILDING_PERCENTAGES[reps - 1].volume[phaseIndex] / 100 },
     };
     return { ...item, prescription: buildGridPrescription({ definition, includeTopSet: true, powerbuilding: true }) };
   }) };
@@ -516,15 +542,13 @@ export function getSmartIdealRouteWorkout({
 
     if (!lifts.length) return buildRestWorkout(number, 'normal');
     const workout = buildTrainingWorkout({ workoutNumber: number, stage: 'normal', phase, lifts, routeTable });
-    return trainingApproach === 'powerbuilding'
-      ? applyPowerbuildingPrescription(workout, routeTable, rowNumber, phase)
-      : workout;
+    return applyLevelTopSets(workout, routeTable, rowNumber, phase, trainingApproach);
   }
 
   if (number <= 25) {
     const routeTable = squatFocus
       ? BEGINNER_SQUAT_FOCUS_TAPER_ROUTE
-      : SMART_IDEAL_TAPER_ROUTE[level];
+      : SMART_IDEAL_TAPER_ROUTE[level === 'superhuman' ? 'elite' : level];
     const lifts = routeTable[number];
 
     return lifts.length > 0
@@ -542,7 +566,7 @@ export function getSmartIdealRouteWorkout({
   }
 
   if (number === SMART_IDEAL_MEET_WORKOUT_NUMBER) {
-    const postMeet = SMART_IDEAL_POST_MEET[level];
+    const postMeet = SMART_IDEAL_POST_MEET[level === 'superhuman' ? 'elite' : level];
 
     return {
       workoutNumber: number,
@@ -565,7 +589,7 @@ export function getSmartIdealRouteWorkout({
     };
   }
 
-  const postMeet = SMART_IDEAL_POST_MEET[level];
+  const postMeet = SMART_IDEAL_POST_MEET[level === 'superhuman' ? 'elite' : level];
   if (number < postMeet.nextCycleWorkout) {
     return {
       ...buildRestWorkout(number, 'post-meet'),
@@ -598,7 +622,7 @@ export function getSmartIdealRouteWorkout({
 }
 
 export function getSmartIdealNormalPeriodDays({ athleteLevel = 'intermediate' } = {}) {
-  return athleteLevel === 'beginner' ? 6 : 7;
+  return 7;
 }
 
 export function getSmartIdealNormalTrainingDays({
@@ -793,6 +817,18 @@ function findSafestTrainingRemovalIndex(plan) {
   }, -1);
 }
 
+function wouldJoinMoreThanSixTrainingDays(plan, restIndex, completedTrainingDays) {
+  let days = 0;
+  let before = restIndex - 1;
+  while (before >= 0 && plan[before].type === 'training') {
+    days++;
+    before--;
+  }
+  if (before < 0) days += completedTrainingDays;
+  for (let after = restIndex + 1; plan[after]?.type === 'training'; after++) days++;
+  return days > 6;
+}
+
 function findOptionalRestIndex(plan) {
   return plan.findIndex((workout, index) => (
     workout.type === 'rest' &&
@@ -812,9 +848,6 @@ function applyBeginnerCalendar(workouts, hasTrailingCompletedRest, preserveCurre
     const previousIsRest = calendar.length
       ? calendar.at(-1).type === 'rest'
       : hasTrailingCompletedRest;
-    if ([7, 14, 21].includes(workout.workoutNumber) && workout.type === 'rest' && previousIsRest) {
-      continue;
-    }
     if (workout.workoutNumber === 25 && workout.type === 'training' && !previousIsRest &&
       !(preserveCurrentTraining && calendar.length === 0)) {
       calendar.push({
@@ -847,6 +880,7 @@ export function buildAcceleratedSmartIdealRoutePlan({
   meetDayEnabled = true,
   startWorkoutNumber = 1,
   accelerationCredits = 0,
+  completedTrainingDays = 0,
   hasTrailingCompletedRest = false,
   preserveCurrentTraining = false,
 } = {}) {
@@ -884,6 +918,8 @@ export function buildAcceleratedSmartIdealRoutePlan({
     if (workout) workouts.push(workout);
   }
 
+
+
   if (athleteLevel === 'beginner') {
     workouts = applyBeginnerCalendar(workouts, hasTrailingCompletedRest, preserveCurrentTraining);
   }
@@ -893,6 +929,13 @@ export function buildAcceleratedSmartIdealRoutePlan({
   while (appliedCredits < requestedCredits && workouts.length > 1) {
     const optionalRestIndex = findOptionalRestIndex(workouts);
     if (optionalRestIndex >= 0) {
+      if (wouldJoinMoreThanSixTrainingDays(workouts, optionalRestIndex, completedTrainingDays)) {
+        // Record ignored feedback on completion so it cannot shorten a later week.
+        const first = workouts[0];
+        workouts[0] = { ...first, accelerationCreditsConsumed:
+          (first.accelerationCreditsConsumed || 0) + requestedCredits - appliedCredits };
+        break;
+      }
       workouts = removeRoutePlanEntry(
         workouts,
         optionalRestIndex,
@@ -966,6 +1009,7 @@ export function buildAdjustedSmartIdealRoutePlan({
   meetDayEnabled = true,
   startWorkoutNumber = 1,
   accelerationCredits = 0,
+  completedTrainingDays = 0,
   delayCredits = 0,
   hasTrailingCompletedRest = false,
   preserveCurrentTraining = false,
@@ -977,6 +1021,7 @@ export function buildAdjustedSmartIdealRoutePlan({
     meetDayEnabled,
     startWorkoutNumber,
     accelerationCredits,
+    completedTrainingDays,
     hasTrailingCompletedRest,
     preserveCurrentTraining,
   });

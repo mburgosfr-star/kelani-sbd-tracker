@@ -44,6 +44,12 @@ const restCompletedEntry = {
 };
 
 const historyAfterRest = [...intermediateHistory, restCompletedEntry];
+// With three weekly Bench exposures already completed, W32 correctly omits Bench.
+// Replace the standalone W29 Bench session with rest for the under-target scenario.
+const historyBelowTargets = historyAfterRest.map(entry =>
+  entry.cycle === 3 && entry.workoutNumber === 29
+    ? { ...restCompletedEntry, workoutNumber: 29, workoutSnapshot: { ...restCompletedEntry.workoutSnapshot, number: 29 } }
+    : entry);
 
 test('C3W36 safety boundary turns an overloaded light Bench block into a genuinely light dose', () => {
   // Real C3W36 failure: the explicitly light, secondary Bench prescription
@@ -82,7 +88,7 @@ test('C3W36 safety boundary turns an overloaded light Bench block into a genuine
 test("C3W32 scenario (all three lifts under target, clean post-rest readiness) becomes a genuine 3-lift day", () => {
   const workouts = generateWorkoutsForTrainingModel('smart', {
     ...baseArgs,
-    history: historyAfterRest,
+    history: historyBelowTargets,
     currentIndex: 31,
   });
   const w32 = workouts.find(w => w.number === 32);
@@ -104,7 +110,7 @@ test('elevated fatigue blocks the tertiary lift even when the deficit is real', 
     accessoryMode: 'off',
     accessoryPRs: {},
     preparationMode: 'off',
-    history: historyAfterRest,
+    history: historyBelowTargets,
     currentCycle: 3,
   };
 
@@ -141,7 +147,7 @@ test('a tertiary lift that would violate its own frequency cap is excluded, fall
 test('every lift on a 3-lift day fills the 5-column grid exactly (no empty trailing cells), with the primary lift still getting a real top set', () => {
   const workouts = generateWorkoutsForTrainingModel('smart', {
     ...baseArgs,
-    history: historyAfterRest,
+    history: historyBelowTargets,
     currentIndex: 31,
   });
   const w32 = workouts.find(w => w.number === 32);

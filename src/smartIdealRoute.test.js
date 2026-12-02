@@ -15,7 +15,7 @@ import {
   resolveSmartIdealRouteStartCycle,
   summarizeSmartIdealFrequency,
 } from './smartIdealRoute';
-import { SMART_FREQUENCY_SCORE_TARGETS_BY_LEVEL } from './smartTrainingConstants';
+import { getSmartMaxConsecutiveTrainingDays, SMART_FREQUENCY_SCORE_TARGETS_BY_LEVEL } from './smartTrainingConstants';
 
 const signature = workout => workout.type === 'rest'
   ? 'Rust'
@@ -23,42 +23,23 @@ const signature = workout => workout.type === 'rest'
     `${item.lift} ${item.intensityRole[0].toUpperCase()}`
   ).join(' → ');
 
-test('opt-in beginner squat priority exchanges Bench medium for Squat light without changing the calendar', () => {
-  for (const workoutNumber of [3, 10, 17, 24]) {
-    const standard = getSmartIdealRouteWorkout({ athleteLevel: 'beginner', workoutNumber });
-    const focused = getSmartIdealRouteWorkout({
-      athleteLevel: 'beginner',
-      workoutNumber,
-      trainingFocus: SMART_TRAINING_FOCUSES.BEGINNER_SQUAT,
-    });
-    expect(standard.lifts.map(item => [item.lift, item.intensityRole])).toEqual(
-      workoutNumber === 24 ? [['Deadlift', 'heavy']] : [['Deadlift', 'heavy'], ['Bench', 'medium']]
-    );
-    expect(focused.lifts.map(item => [item.lift, item.intensityRole])).toEqual([
-      ['Deadlift', 'heavy'], ['Squat', 'light'],
-    ]);
-    expect(focused.type).toBe(standard.type);
+test.each([['beginner', 2], ['intermediate', 3], ['advanced', 4], ['elite', 5], ['superhuman', 6]])(
+  '%s schedules each lift on %i days in both routes', (level, days) => {
+    for (const focus of ['standard', 'practical']) {
+      const summary = summarizeSmartIdealFrequency(level, focus);
+      for (const lift of ['Squat', 'Bench', 'Deadlift']) expect(summary[lift].days).toBe(days);
+    }
+    expect(summarizeSmartIdealFrequency(level, 'beginnerSquat')).toEqual(summarizeSmartIdealFrequency(level));
   }
-
-  for (const workoutNumber of [22, 23, 25, 26, 27, 28]) {
-    expect(getSmartIdealRouteWorkout({
-      athleteLevel: 'beginner', workoutNumber,
-      trainingFocus: SMART_TRAINING_FOCUSES.BEGINNER_SQUAT,
-    })).toEqual(getSmartIdealRouteWorkout({ athleteLevel: 'beginner', workoutNumber }));
-  }
-  expect(getSmartIdealRouteWorkout({
-    athleteLevel: 'intermediate', workoutNumber: 24,
-    trainingFocus: SMART_TRAINING_FOCUSES.BEGINNER_SQUAT,
-  })).toEqual(getSmartIdealRouteWorkout({ athleteLevel: 'intermediate', workoutNumber: 24 }));
-});
+);
 
 const expectedNormalWeek = {
   beginner: [
-    'Squat H → Bench L',
+    'Squat H → Bench M',
     'Rust',
-    'Deadlift H → Bench M',
+    'Deadlift H → Squat M',
     'Rust',
-    'Bench H → Squat M',
+    'Bench H → Deadlift M',
     'Rust',
     'Rust',
   ],
@@ -66,26 +47,35 @@ const expectedNormalWeek = {
     'Squat H → Bench L',
     'Deadlift M → Bench M',
     'Rust',
-    'Bench H → Squat M',
+    'Bench H → Squat M → Deadlift L',
     'Rust',
-    'Deadlift H → Bench L → Squat L',
+    'Deadlift H → Squat L',
     'Rust',
   ],
   advanced: [
     'Squat H → Bench L',
     'Deadlift M → Bench M',
-    'Squat M → Bench L',
+    'Squat M → Deadlift L',
+    'Squat L → Bench L',
     'Bench H → Deadlift L',
-    'Bench M → Squat L',
     'Deadlift H → Squat L',
     'Rust',
   ],
   elite: [
     'Squat H → Bench L → Deadlift L',
-    'Deadlift M → Bench M',
-    'Bench L → Squat L',
+    'Deadlift M → Bench M → Squat M',
+    'Squat L',
+    'Bench H → Deadlift L',
+    'Squat M → Deadlift M → Bench L',
+    'Deadlift H → Bench M → Squat L',
+    'Rust',
+  ],
+  superhuman: [
+    'Squat H → Bench L → Deadlift L',
+    'Deadlift M → Bench M → Squat L',
+    'Bench L → Squat L → Deadlift L',
     'Bench H → Squat M → Deadlift L',
-    'Squat M → Bench M',
+    'Squat M → Bench M → Deadlift M',
     'Deadlift H → Bench L → Squat L',
     'Rust',
   ],
@@ -97,13 +87,13 @@ const expectedPracticalWeek = {
     'Rust',
     'Squat M → Bench M',
     'Rust',
-    'Bench L',
+    'Deadlift M',
     'Rust',
     'Rust',
   ],
   intermediate: [
     'Squat H → Bench H → Deadlift H',
-    'Bench L',
+    'Deadlift L',
     'Rust',
     'Squat M → Bench M → Deadlift M',
     'Rust',
@@ -112,18 +102,27 @@ const expectedPracticalWeek = {
   ],
   advanced: [
     'Squat H → Bench H → Deadlift H',
-    'Squat L → Bench L',
+    'Squat L → Bench L → Deadlift L',
     'Rust',
     'Squat M → Bench M → Deadlift M',
-    'Bench M',
-    'Squat L → Bench L → Deadlift L',
+    'Bench L',
+    'Squat L → Deadlift L',
     'Rust',
   ],
   elite: [
     'Squat H → Bench H → Deadlift H',
-    'Squat M → Bench M',
     'Squat M → Bench M → Deadlift M',
+    'Squat L → Deadlift L',
     'Bench L',
+    'Squat M → Bench M → Deadlift M',
+    'Squat L → Bench L → Deadlift L',
+    'Rust',
+  ],
+  superhuman: [
+    'Squat H → Bench H → Deadlift H',
+    'Squat M → Bench M → Deadlift M',
+    'Squat M → Bench M → Deadlift M',
+    'Squat L → Bench L → Deadlift L',
     'Squat L → Bench L → Deadlift L',
     'Squat L → Bench L → Deadlift L',
     'Rust',
@@ -274,12 +273,16 @@ test.each([
   })).toBe(expectedDays);
 });
 
-test('the normal ideal route contains no single-lift gym days', () => {
+test('balanced training days have at least two lifts except the light Elite squat day', () => {
   SMART_IDEAL_LEVELS.forEach(level => {
     for (let workoutNumber = 1; workoutNumber <= 21; workoutNumber += 1) {
       const workout = getSmartIdealRouteWorkout({ athleteLevel: level, workoutNumber });
       if (workout.type === 'training') {
-        expect(workout.lifts.length).toBeGreaterThanOrEqual(2);
+        if (level === 'elite' && workoutNumber % 7 === 3) {
+          expect(signature(workout)).toBe('Squat L');
+        } else {
+          expect(workout.lifts.length).toBeGreaterThanOrEqual(2);
+        }
       }
     }
   });
@@ -316,23 +319,34 @@ test('all normal intensity roles use the agreed phase loading', () => {
   });
 });
 
-test('each lift and intensity role gets at most one top set per normal phase', () => {
-  for (const phaseStart of [1, 8, 15]) {
-    const workouts = Array.from({ length: 7 }, (_, index) =>
-    getSmartIdealRouteWorkout({
-      athleteLevel: 'elite',
-      workoutNumber: phaseStart + index,
-    })
-  );
-    const counts = {};
-    workouts.flatMap(workout => workout.lifts).forEach(item => {
-      const key = `${item.lift}-${item.intensityRole}`;
-      counts[key] = (counts[key] || 0) + (item.prescription.topSet ? 1 : 0);
-      if (!item.prescription.topSet) {
-        expect(item.prescription.kind).toBe('work-sets');
+test.each([
+  ['beginner', [1,5], [1,5]],
+  ['intermediate', [1,3,5], [1,3,5]],
+  ['advanced', [1,2,3,5], [1,3,4,5]],
+  ['elite', [1,2,3,4,5], [1,2,3,4,5]],
+  ['superhuman', [1,2,3,4,5], [1,2,3,4,5,6]],
+])('%s uses the approved top sets for every lift', (athleteLevel, pl, pb) => {
+  for (const trainingFocus of ['standard', 'practical']) {
+    for (const [trainingApproach, expected] of [['powerlifting', pl], ['powerbuilding', pb]]) {
+      for (const start of [1, 8, 15]) {
+        const lifts = Array.from({ length: 7 }, (_, index) => getSmartIdealRouteWorkout({
+          athleteLevel, trainingFocus, trainingApproach, workoutNumber: start + index,
+        })).flatMap(day => day.lifts);
+        for (const name of ['Squat', 'Bench', 'Deadlift']) {
+          if (trainingApproach === 'powerbuilding') {
+            for (const { prescription } of lifts.filter(item => item.lift === name)) {
+              const n = prescription.topSet.reps;
+              expect(prescription.backoff).toMatchObject({
+                reps: 2 * n, setCount: n, pct: (95 - 5 * n - 2.5 * ((start - 1) / 7)) / 100,
+              });
+            }
+          }
+          const reps = lifts.filter(item => item.lift === name && item.prescription.topSet)
+            .map(item => item.prescription.topSet.reps).sort((a, b) => a - b);
+          expect(reps).toEqual(expected);
+        }
       }
-    });
-    Object.values(counts).forEach(count => expect(count).toBe(1));
+    }
   }
 });
 
@@ -391,6 +405,7 @@ test('W25 is the single-lift Bench primer for every level', () => {
     'intermediate-25',
     'advanced-25',
     'elite-25',
+    'superhuman-25',
   ]);
 });
 
@@ -435,7 +450,7 @@ test.each(SMART_IDEAL_LEVELS)(
       })
     );
 
-    expect(workouts.map(signature)).toEqual(expectedTaper[level]);
+    expect(workouts.map(signature)).toEqual(expectedTaper[level === 'superhuman' ? 'elite' : level]);
     workouts.forEach(workout => {
       expect(workout.stage).toBe('taper');
       expect(workout.accessoriesAllowed).toBe(false);
@@ -704,8 +719,8 @@ test('TOO HARD never increases an upcoming recovery block beyond two days', () =
 
   expect(plan).toMatchObject({
     requestedDelayCredits: 2,
-    appliedDelayCredits: 1,
-    unappliedDelayCredits: 1,
+    appliedDelayCredits: 0,
+    unappliedDelayCredits: 2,
   });
   expect(plan.workouts.slice(0, 2).every(workout => workout.type === 'rest'))
     .toBe(true);
@@ -785,7 +800,7 @@ test('meet policy uses e1RM attempts without requiring the third attempt to be p
 test.each(SMART_IDEAL_LEVELS)(
   '%s gets the agreed post-meet recovery before the next cycle',
   level => {
-    const plan = SMART_IDEAL_POST_MEET[level];
+    const plan = SMART_IDEAL_POST_MEET[level === 'superhuman' ? 'elite' : level];
     const recovery = Array.from({ length: plan.recoveryWorkouts }, (_, index) =>
       getSmartIdealRouteWorkout({
         athleteLevel: level,
@@ -816,7 +831,7 @@ test('the current athlete level immediately changes the next ideal workout', () 
   }))).toBe('Deadlift M → Bench M');
   expect(signature(getSmartIdealRouteWorkout({
     athleteLevel: 'elite', workoutNumber: 2,
-  }))).toBe('Deadlift M → Bench M');
+  }))).toBe('Deadlift M → Bench M → Squat M');
 });
 
 test('every prescribed lift keeps the full-grid invariant and heavy-medium-light order', () => {
@@ -839,15 +854,16 @@ test('every prescribed lift keeps the full-grid invariant and heavy-medium-light
 
 
 test.each(['standard', 'practical', 'beginnerSquat'])(
-  'beginner %s calendar alternates training and recovery without spending feedback credits',
+  'beginner %s calendar repeats seven-day weeks without spending feedback credits',
   trainingFocus => {
     const plan = buildAdjustedSmartIdealRoutePlan({ athleteLevel: 'beginner', trainingFocus });
     expect(plan.appliedCredits).toBe(0);
-    expect(plan.workouts).toHaveLength(25);
+    expect(plan.workouts).toHaveLength(28);
     expect(plan.workouts.map(row => row.type)).toEqual([
-      ...Array.from({ length: 24 }, (_, i) => i % 2 ? 'rest' : 'training'), 'meet',
+      ...Array(3).fill(['training', 'rest', 'training', 'rest', 'training', 'rest', 'rest']).flat(),
+      'training', 'rest', 'training', 'rest', 'training', 'rest', 'meet',
     ]);
-    expect(plan.workouts.filter(row => row.stage === 'normal')).toHaveLength(18);
+    expect(plan.workouts.filter(row => row.stage === 'normal')).toHaveLength(21);
     expect(plan.workouts.filter(row => row.type === 'training').map(row => row.workoutNumber))
       .toEqual([1, 3, 5, 8, 10, 12, 15, 17, 19, 22, 24, 25]);
   }
@@ -865,19 +881,47 @@ test('beginner taper spacing resumes the same prescription after completing its 
   expect(after.workouts[0]).toEqual(getSmartIdealRouteWorkout({ athleteLevel: 'beginner', workoutNumber: 25 }));
 });
 
-test.each([7, 14, 21])('a saved beginner route at %i removes only a redundant future rest', startWorkoutNumber => {
+test.each([7, 14, 21])('a saved beginner route at %i retains its weekly rest day', startWorkoutNumber => {
   const pending = buildAdjustedSmartIdealRoutePlan({ athleteLevel: 'beginner', startWorkoutNumber });
   expect(pending.workouts[0].type).toBe('rest');
   const recovered = buildAdjustedSmartIdealRoutePlan({
     athleteLevel: 'beginner', startWorkoutNumber, hasTrailingCompletedRest: true,
   });
-  expect(recovered.workouts[0].workoutNumber).toBe(startWorkoutNumber + 1);
-  expect(recovered.workouts[0].type).toBe('training');
+  expect(recovered.workouts[0].workoutNumber).toBe(startWorkoutNumber);
+  expect(recovered.workouts[0].type).toBe('rest');
 });
 
 
-test.each([['beginner', 6], ['intermediate', 7], ['advanced', 7], ['elite', 7]])(
+test.each([['beginner', 7], ['intermediate', 7], ['advanced', 7], ['elite', 7]])(
   'the %s training-day preview uses a %i-day normal period', (athleteLevel, days) => {
     expect(getSmartIdealNormalPeriodDays({ athleteLevel })).toBe(days);
   }
 );
+
+test.each([1, 3])('Superhuman keeps recovery after six training days with %i easy ratings', accelerationCredits => {
+  for (const trainingFocus of ['standard', 'practical']) {
+    for (const completedTrainingDays of [1, 5, 6]) {
+      const options = { athleteLevel: 'superhuman', trainingFocus, meetDayEnabled: false,
+        startWorkoutNumber: completedTrainingDays + 1, completedTrainingDays };
+      const baseline = buildAcceleratedSmartIdealRoutePlan(options);
+      const adjusted = buildAcceleratedSmartIdealRoutePlan({ ...options, accelerationCredits });
+      expect(adjusted.appliedCredits).toBe(0);
+      expect(adjusted.workouts[0].accelerationCreditsConsumed).toBe(accelerationCredits);
+      expect(adjusted.workouts.map(({ type, workoutNumber }) => [type, workoutNumber]))
+        .toEqual(baseline.workouts.map(({ type, workoutNumber }) => [type, workoutNumber]));
+    }
+  }
+});
+
+test.each(SMART_IDEAL_LEVELS)('%s respects per-lift streak limits across normal weeks', athleteLevel => {
+  for (const trainingFocus of ['standard', 'practical']) {
+    const streak = { Squat: 0, Bench: 0, Deadlift: 0 };
+    for (let workoutNumber = 1; workoutNumber <= 14; workoutNumber++) {
+      const { lifts } = getSmartIdealRouteWorkout({ athleteLevel, trainingFocus, workoutNumber });
+      for (const lift of Object.keys(streak)) {
+        streak[lift] = lifts.some(item => item.lift === lift) ? streak[lift] + 1 : 0;
+        expect(streak[lift]).toBeLessThanOrEqual(getSmartMaxConsecutiveTrainingDays(athleteLevel, lift));
+      }
+    }
+  }
+});

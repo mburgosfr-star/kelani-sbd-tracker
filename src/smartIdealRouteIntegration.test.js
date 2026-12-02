@@ -99,7 +99,7 @@ test.each(SMART_IDEAL_LEVELS)(
   }
 );
 
-test('beginner squat priority reaches generated training and taper workouts without changing the default', () => {
+test('retired beginner squat priority uses the balanced training and taper calendar', () => {
   const focused = generateWorkoutsForTrainingModel(TRAINING_MODELS.SMART, {
     ...baseOptions,
     athleteLevel: 'beginner',
@@ -110,16 +110,7 @@ test('beginner squat priority reaches generated training and taper workouts with
     athleteLevel: 'beginner',
   });
 
-  for (const number of [3, 9, 15, 21]) {
-    expect(focused[number - 1].lifts.map(block => block.lift)).toEqual(['Deadlift', 'Squat']);
-    expect(standard[number - 1].lifts.map(block => block.lift))
-      .toEqual(number === 21 ? ['Deadlift'] : ['Deadlift', 'Bench']);
-    expect(focused[number - 1].lifts[1].sets.length).toBeGreaterThanOrEqual(1);
-    expect(focused[number - 1].lifts[1].sets.every(set => set.pct >= 0.6)).toBe(true);
-  }
-  expect(focused.slice(0, 28).map(workout => workout.type)).toEqual(
-    standard.slice(0, 28).map(workout => workout.type)
-  );
+  expect(focused.map(w => [w.type, w.lifts])).toEqual(standard.map(w => [w.type, w.lifts]));
 });
 
 test('Classic generation remains separate and never receives Smart route metadata', () => {
@@ -505,16 +496,16 @@ test('the live ideal route starts with the exact intermediate W1 prescription', 
 
   const bench = workout.lifts[1];
   expect(bench.sets[0]).toMatchObject({
-    labelKey: 'topTriple',
-    reps: 3,
-    precisePct: 0.875,
-    weight: 87.5,
+    labelKey: 'topSet',
+    reps: 5,
+    precisePct: 0.825,
+    weight: 82.5,
   });
   expect(bench.sets.slice(1).every(set => (
     set.labelKey === 'backoff' &&
     set.reps === 5 &&
     set.precisePct === 0.825 &&
-    set.weight === 82.5
+    set.weight === 82
   ))).toBe(true);
   expectLiftSetCounts(workout);
 });
@@ -538,6 +529,7 @@ test('GOOD completion advances to W2 and the current level changes the route imm
     .toEqual([
       ['Deadlift', 'medium'],
       ['Bench', 'medium'],
+      ['Squat', 'medium'],
     ]);
   expectLiftSetCounts(eliteW2);
 });
@@ -988,9 +980,9 @@ test('a beginner with only Squat evidence starts at the first unresolved Deadlif
       );
       expect(workout.smartDecisionSummary?.readiness?.meetProjection).toMatchObject({
         currentWorkoutNumber: 34,
-        minimumWorkoutNumber: 56,
-        maximumWorkoutNumber: 56,
-        minimumWorkoutsBeforeMeet: 22,
+        minimumWorkoutNumber: 59,
+        maximumWorkoutNumber: 59,
+        minimumWorkoutsBeforeMeet: 25,
         projectedByIdealRoute: true,
       });
       expect(
@@ -1011,9 +1003,9 @@ test('a beginner with only Squat evidence starts at the first unresolved Deadlif
     history = completeWorkout(history, workout, 'good');
   }
 
-  expect(new Set(projectedMeetLabels)).toEqual(new Set(['C1W56']));
+  expect(new Set(projectedMeetLabels)).toEqual(new Set(['C1W59']));
   expect(meet).toBeTruthy();
-  expect(meet.number).toBe(56);
+  expect(meet.number).toBe(59);
   expect(meet.smartIdealRoute).toMatchObject({
     workoutNumber: 27,
     stage: 'meet',
@@ -1090,7 +1082,7 @@ test('a legacy beginner inserts one rest after HARD and then resumes the ideal r
       expect(workout.lifts.map(block => [block.lift, block.intensityRole]))
         .toEqual([
           ['Squat', 'heavy'],
-          ['Bench', 'light'],
+          ['Bench', 'medium'],
         ]);
       expect(workout.smartIdealRoute.transitionPending).toBeUndefined();
       expect(workout.smartTrainingSelectionSummary?.reasonFlags).not.toContain(
@@ -1099,7 +1091,7 @@ test('a legacy beginner inserts one rest after HARD and then resumes the ideal r
       expect(workout.smartDecisionSummary?.readiness).toMatchObject({
         meetPlanWeakestLift: 'Deadlift',
         meetPlanWeakestPhase: 'second-attempt',
-        meetProjection: { label: 'C1W47' },
+        meetProjection: { label: 'C1W48' },
       });
     }
 
@@ -1116,14 +1108,14 @@ test('a legacy beginner inserts one rest after HARD and then resumes the ideal r
   }
 
   expect(deliveredRouteNumbers).toEqual([
-    15, 16, 16, 17, 18, 19, 20, 22, 23, 24, 25, 25, 26, 27,
+    15, 16, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 25, 26, 27,
   ]);
   expect(deliveredWorkoutTypes).toEqual([
     'training', 'rest', 'rest', 'training', 'rest', 'training',
-    'rest', 'training', 'rest', 'training', 'rest', 'training', 'rest', 'meet',
+    'rest', 'rest', 'training', 'rest', 'training', 'rest', 'training', 'rest', 'meet',
   ]);
   expect(meet).toBeTruthy();
-  expect(meet.number).toBe(48);
+  expect(meet.number).toBe(49);
   expect(meet.smartIdealRoute).toMatchObject({
     workoutNumber: 27,
     stage: 'meet',
@@ -1804,17 +1796,22 @@ test('W27 remains the meet when readiness diagnostics are incomplete', () => {
 });
 
 
+function beginnerMeetCycleDay(index) {
+  if (index < 21) return [0, 2, 4].includes(index % 7) ? 'training' : 'rest';
+  return ['training', 'rest', 'training', 'rest', 'training', 'rest', 'meet', 'rest'][index - 21];
+}
+
 test.each(['standard', 'practical', 'beginnerSquat'])(
   'beginner %s completes the new calendar across save/reload boundaries', trainingFocus => {
     let history = [];
-    for (let currentIndex = 0; currentIndex < 26; currentIndex += 1) {
+    for (let currentIndex = 0; currentIndex < 29; currentIndex += 1) {
       const workout = generateCurrent({ history: JSON.parse(JSON.stringify(history)), currentIndex,
         athleteLevel: 'beginner', options: { trainingFocus } });
       expect(workout.number).toBe(currentIndex + 1);
-      expect(workout.type).toBe(currentIndex === 24 ? 'meet' : currentIndex % 2 ? 'rest' : 'training');
+      expect(workout.type).toBe(beginnerMeetCycleDay(currentIndex));
       if (workout.type === 'training') expectLiftSetCounts(workout);
       history = completeWorkout(history, workout);
-      expect(isSmartCycleCompleteAfterHistory(history, 1)).toBe(currentIndex === 25);
+      expect(isSmartCycleCompleteAfterHistory(history, 1)).toBe(currentIndex === 28);
     }
   }
 );
@@ -1845,10 +1842,10 @@ test.each(['standard', 'practical', 'beginnerSquat'])(
     expect(JSON.stringify(history)).toBe(historyBefore);
     expect(merged.slice(0, 14)).toEqual(history.filter(entry => entry.completionOnly || entry.lift === entry.workoutSnapshot.lifts[0]?.lift).map(entry => entry.workoutSnapshot));
     history = completeWorkout(history, merged[14]);
-    for (let currentIndex = 15; currentIndex < 28; currentIndex += 1) {
+    for (let currentIndex = 15; currentIndex < 29; currentIndex += 1) {
       const workout = generateCurrent({ history, currentIndex, athleteLevel: 'beginner', options: { trainingFocus } });
       expect(workout.number).toBe(currentIndex + 1);
-      expect(workout.type).toBe(currentIndex === 26 ? 'meet' : currentIndex % 2 ? 'rest' : 'training');
+      expect(workout.type).toBe(beginnerMeetCycleDay(currentIndex));
       history = completeWorkout(history, workout);
     }
     expect(isSmartCycleCompleteAfterHistory(history, 1)).toBe(true);
@@ -1871,12 +1868,10 @@ test('a started older beginner taper session is never duplicated by the new spac
 });
 
 
-test('the beginner calendar forecast uses the same alternating 26-day next cycle without changing history', () => {
+test('the beginner calendar forecast uses the same 29-day meet cycle without changing history', () => {
   const history = [];
   const forecast = projectNextSmartCalendarCycle({ ...baseOptions, athleteLevel: 'beginner', history, currentIndex: 0 });
-  expect(forecast).toHaveLength(26);
-  expect(forecast[24]).toMatchObject({ number: 25, type: 'meet' });
-  expect(forecast[25]).toMatchObject({ number: 26, type: 'rest' });
+  expect(forecast.map(workout => workout.type)).toEqual(Array.from({ length: 29 }, (_, index) => beginnerMeetCycleDay(index)));
   expect(history).toEqual([]);
 });
 
@@ -2015,4 +2010,14 @@ test('80% of a 104 kg training basis is 83 kg, and regeneration preserves existi
   expect(mergeGeneratedWorkoutStructure([started], [fresh], [], 1)[0].lifts[0].sets[0].weight).toBe(82.5);
   const completed = { ...old, completed: true };
   expect(mergeGeneratedWorkoutStructure([completed], [fresh], [], 1)[0]).toBe(completed);
+});
+
+test('repeated easy ratings keep Superhuman recovery on days seven and fourteen after reload', () => {
+  let history = [];
+  for (let currentIndex = 0; currentIndex < 15; currentIndex++) {
+    const workout = generateCurrent({ history, currentIndex, athleteLevel: 'superhuman' });
+    expect(workout.type).toBe((currentIndex + 1) % 7 === 0 ? 'rest' : 'training');
+    expect(workout.smartIdealRoute.workoutNumber).toBe(currentIndex + 1);
+    history = JSON.parse(JSON.stringify(completeWorkout(history, workout, 'easy')));
+  }
 });

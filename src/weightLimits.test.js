@@ -1,4 +1,4 @@
-import { createWorkoutWeightLimiter, applyWorkoutWeightLimits, getLiftWeightLimit, normalizeWeightLimits } from './weightLimits';
+import { setWorkoutWeightLimitDisabled, createWorkoutWeightLimiter, applyWorkoutWeightLimits, getLiftWeightLimit, normalizeWeightLimits } from './weightLimits';
 import { changeOpenWorkoutSetWeight, restoreOpenWorkoutSetWeight } from './workoutSetActions';
 import { generateWorkoutsForTrainingModel, projectSmartPlanningHorizon } from './smartTrainingEngine';
 import { formatSetPercentDisplay } from './workoutHistoryStats';
@@ -132,4 +132,15 @@ test('editing one workout reuses other prescriptions and keeps the new set state
   expect(next[0].sets.every(set => set.done)).toBe(true);
   expect(next[1]).toBe(first[1]);
   expect(createWorkoutWeightLimiter({ Squat: 100 }, [], policy)(original)[1].sets[0].weight).toBe(100);
+});
+
+test('a set-specific limit exception survives reload and can be reversed independently', () => {
+  const limits = { Squat: 140 };
+  const apply = workout => applyWorkoutWeightLimits(workout, limits, null, policy);
+  const capped = apply(training());
+  const exception = apply(setWorkoutWeightLimitDisabled(capped, null, 0, true));
+  const reopened = apply(JSON.parse(JSON.stringify(exception)));
+  expect(reopened.sets[0]).toMatchObject({ weight: 180, reps: 1, weightLimitDisabled: true });
+  expect(reopened.sets[1]).toEqual(capped.sets[1]);
+  expect(apply(setWorkoutWeightLimitDisabled(reopened, null, 0, false)).sets).toEqual(capped.sets);
 });

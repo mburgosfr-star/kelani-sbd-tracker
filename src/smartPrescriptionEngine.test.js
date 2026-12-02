@@ -781,10 +781,8 @@ test('exposure targets are decoupled from programProfile and vary by athleteLeve
   const defaulted = rankSmartLiftPriorities(states)
     .find(item => item.lift === 'Deadlift');
 
-  // Intermediate target is 2 - one completed exposure still leaves a deficit.
-  expect(intermediate.exposureDeficit).toBeGreaterThan(0);
-  // Beginner target is 1 (always heavy) - already met, no deficit.
-  expect(beginner.exposureDeficit).toBe(0);
+  expect(intermediate.exposureDeficit).toBe(2);
+  expect(beginner.exposureDeficit).toBe(1);
   // No athleteLevel specified defaults to intermediate.
   expect(defaulted.exposureDeficit).toBe(intermediate.exposureDeficit);
 });

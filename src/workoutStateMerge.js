@@ -14,6 +14,7 @@ export function setHasUserState(set) {
     set.adjustedWeight != null ||
     set.adjustedFromFailedSet ||
     set.adjustedFromOriginal ||
+    set.weightLimitDisabled ||
     set.effort ||
     Number(set.weight) !== Number(set.originalWeight ?? set.weight)
   );

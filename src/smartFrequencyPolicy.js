@@ -20,141 +20,26 @@ const LIFTS = Object.freeze(['Squat', 'Bench', 'Deadlift']);
 export const SMART_FREQUENCY_WINDOW_SIZE = 7;
 export const SMART_FREQUENCY_MAX_LIFTS_PER_WORKOUT = 2;
 
-// Per-lift frequency caps, keyed by athlete experience level (auto-derived
-// from eStrength - see classifyAthleteLevel in workoutHistoryStats.js).
-// "intermediate" is the default fallback and is intentionally decoupled
-// from the legacy Classic programProfile - Smart Training owns its own
-// frequency targets.
-// maxHeavy/maxLight below are kept in sync with SMART_FREQUENCY_SCORE_
-// TARGETS_BY_LEVEL's defaultMix in smartTrainingConstants.js (maxHeavy =
-// mix.heavy, maxLight = mix.medium + mix.light, since this older policy is
-// binary heavy/light with no medium tier) - this table predates that newer
-// weighted-intensity design and had drifted out of sync with it (real
-// report: Bench's stale maxLight:2 here blocked a 3rd light Bench session
-// that the newer table's 1H+1M+2L mix explicitly allows, while every
-// maxHeavy above 1 here allowed a 2nd+ heavy session per week that the
-// newer table's "1 heavy exposure/week at every level" design no longer
-// intends). Only maxHeavy/maxLight are reconciled here - noConsecutive/
-// noConsecutiveHeavy are a separate, coarser mechanism than the newer
-// table's consecutiveAllowancePerWeek and are deliberately left alone.
-export const SMART_FREQUENCY_POLICY_BY_LEVEL = Object.freeze({
-  beginner: Object.freeze({
-    Squat: Object.freeze({
-      maxTotal: 2,
-      targetTotal: 2,
-      maxHeavy: 1,
-      maxLight: 1,
-      noConsecutive: true,
-      noConsecutiveHeavy: false,
-    }),
-    Bench: Object.freeze({
-      maxTotal: 3,
-      targetTotal: 3,
-      maxHeavy: 1,
-      maxLight: 2,
-      noConsecutive: false,
-      noConsecutiveHeavy: true,
-    }),
-    Deadlift: Object.freeze({
-      maxTotal: 1,
-      targetTotal: 1,
-      maxHeavy: 1,
-      maxLight: 0,
-      noConsecutive: true,
-      noConsecutiveHeavy: false,
-    }),
-  }),
-  intermediate: Object.freeze({
-    Squat: Object.freeze({
-      maxTotal: 3,
-      targetTotal: 3,
-      maxHeavy: 1,
-      maxLight: 2,
-      noConsecutive: true,
-      noConsecutiveHeavy: false,
-    }),
-    Bench: Object.freeze({
-      maxTotal: 4,
-      targetTotal: 4,
-      maxHeavy: 1,
-      maxLight: 3,
-      noConsecutive: false,
-      noConsecutiveHeavy: true,
-    }),
-    Deadlift: Object.freeze({
-      maxTotal: 2,
-      targetTotal: 2,
-      maxHeavy: 1,
-      maxLight: 1,
-      noConsecutive: true,
-      noConsecutiveHeavy: false,
-    }),
-  }),
-  advanced: Object.freeze({
-    Squat: Object.freeze({
-      maxTotal: 4,
-      targetTotal: 4,
-      maxHeavy: 1,
-      maxLight: 3,
-      noConsecutive: true,
-      noConsecutiveHeavy: false,
-    }),
-    Bench: Object.freeze({
-      maxTotal: 5,
-      targetTotal: 5,
-      maxHeavy: 1,
-      maxLight: 4,
-      noConsecutive: false,
-      noConsecutiveHeavy: true,
-    }),
-    Deadlift: Object.freeze({
-      maxTotal: 3,
-      targetTotal: 3,
-      maxHeavy: 1,
-      maxLight: 2,
-      noConsecutive: true,
-      noConsecutiveHeavy: false,
-    }),
-  }),
-  elite: Object.freeze({
-    Squat: Object.freeze({
-      maxTotal: 5,
-      targetTotal: 5,
-      maxHeavy: 1,
-      maxLight: 4,
-      noConsecutive: true,
-      noConsecutiveHeavy: false,
-    }),
-    Bench: Object.freeze({
-      maxTotal: 6,
-      targetTotal: 6,
-      maxHeavy: 1,
-      maxLight: 5,
-      noConsecutive: false,
-      noConsecutiveHeavy: true,
-    }),
-    Deadlift: Object.freeze({
-      maxTotal: 4,
-      targetTotal: 4,
-      maxHeavy: 1,
-      maxLight: 3,
-      noConsecutive: true,
-      noConsecutiveHeavy: false,
-    }),
-  }),
-});
-
-const VALID_ATHLETE_LEVELS = new Set(['beginner', 'intermediate', 'advanced', 'elite']);
+// The rolling window uses the same exposure counts as the planned week.
+export const SMART_FREQUENCY_POLICY_BY_LEVEL = Object.freeze(Object.fromEntries(
+  Object.entries(SMART_FREQUENCY_SCORE_TARGETS_BY_LEVEL).map(([level, targets]) => [
+    level, Object.fromEntries(LIFTS.map(lift => {
+      const { days, defaultMix } = targets[lift];
+      return [lift, Object.freeze({
+        maxTotal: days, targetTotal: days, maxHeavy: defaultMix.heavy,
+        maxLight: defaultMix.medium + defaultMix.light,
+        noConsecutive: days <= 2, noConsecutiveHeavy: true,
+      })];
+    })),
+  ]),
+));
 
 export function normalizeAthleteLevel(athleteLevel) {
-  return VALID_ATHLETE_LEVELS.has(athleteLevel) ? athleteLevel : 'intermediate';
+  return Object.hasOwn(SMART_FREQUENCY_POLICY_BY_LEVEL, athleteLevel) ? athleteLevel : 'intermediate';
 }
 
-export function getSmartFrequencyPolicy(athleteLevel = 'intermediate') {
-  return (
-    SMART_FREQUENCY_POLICY_BY_LEVEL[athleteLevel] ||
-    SMART_FREQUENCY_POLICY_BY_LEVEL.intermediate
-  );
+export function getSmartFrequencyPolicy(athleteLevel) {
+  return SMART_FREQUENCY_POLICY_BY_LEVEL[normalizeAthleteLevel(athleteLevel)];
 }
 
 // Back-compat alias for any direct consumers of the old flat shape.

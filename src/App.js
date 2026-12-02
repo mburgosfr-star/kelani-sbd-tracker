@@ -1,6 +1,7 @@
 import restDayImage from './assets/rest-day.webp';
 import WeightLimitsEditor from './WeightLimitsEditor';
-import { createWorkoutWeightLimiter, EMPTY_WEIGHT_LIMITS, normalizeWeightLimits, isValidWeightLimits } from './weightLimits';
+import { applyWorkoutWeightLimits, createWorkoutWeightLimiter, EMPTY_WEIGHT_LIMITS, latestLimitBodyWeight,
+  normalizeWeightLimits, isValidWeightLimits, setWorkoutWeightLimitDisabled } from './weightLimits';
 import { buildProgramTimeline, getProgramForecastWindow } from './programTimeline';
 import AdaptiveDialogPanel from './AdaptiveDialogPanel';
 import { DEFAULT_WEIGHT_ROUNDING, normalizeWeightRounding, uniformWeightRounding, resolveStoredWeightRounding, isValidWeightRounding } from './weightRounding';
@@ -1328,7 +1329,7 @@ export function validateImportedBackup(backup) {
     const { athleteLevelThresholdVersion, athleteLevelFloor } = data.strengthRatioMaxes;
     if (athleteLevelThresholdVersion !== undefined || athleteLevelFloor !== undefined) {
       if (!Number.isInteger(athleteLevelThresholdVersion) || athleteLevelThresholdVersion < 2 ||
-        !['beginner', 'intermediate', 'advanced', 'elite'].includes(athleteLevelFloor)) return false;
+        !['beginner', 'intermediate', 'advanced', 'elite', 'superhuman'].includes(athleteLevelFloor)) return false;
     }
   }
   if (data.strengthPrecisionVersion !== undefined && (
@@ -2115,7 +2116,6 @@ export function CompletedScreenHeader({ title, message, compact = false }) {
       {compact ? (
         <div className="rest-completion-photo">
           <img src={restDayImage} alt="" />
-          <span aria-hidden="true">✓</span>
         </div>
       ) : <div style={{ fontSize: responsiveFontSize(40), marginBottom: 6, textAlign: 'center' }}>🎉</div>}
 
@@ -2732,6 +2732,8 @@ function WorkoutWeightCalculatorTrigger({
   onShowPlateCalculator,
   weightKg,
   adjustmentNote,
+  onToggleWeightLimit,
+  weightLimitDisabled = false,
   label,
 }) {
   if (!onShowPlateCalculator) return children;
@@ -2745,7 +2747,8 @@ function WorkoutWeightCalculatorTrigger({
       aria-label={label}
       onClick={event => {
         event.stopPropagation();
-        if (adjustmentNote) onShowPlateCalculator(weightKg, adjustmentNote);
+        if (onToggleWeightLimit) onShowPlateCalculator(weightKg, adjustmentNote, onToggleWeightLimit, weightLimitDisabled);
+        else if (adjustmentNote) onShowPlateCalculator(weightKg, adjustmentNote);
         else onShowPlateCalculator(weightKg);
       }}
       style={{
@@ -3276,7 +3279,7 @@ export function formatWorkoutSetPercentDisplay(set = {}) {
     : formatSetPercentDisplay(displayPct);
 }
 
-export function SetRow({ set, index, label, isWarmup = false, compactGrid = false, gridSpan = null, gridPosition = null, phaseTag = null, onToggle, onWeightChange, onMarkFailed, onRestoreWeight, isActive, isReadOnly, t, weightUnit = WEIGHT_UNITS.KG, lift, benchPressVariant = 'standard' , onShowPlateCalculator }) {
+export function SetRow({ set, index, label, isWarmup = false, compactGrid = false, gridSpan = null, gridPosition = null, phaseTag = null, onToggle, onWeightChange, onMarkFailed, onRestoreWeight, isActive, isReadOnly, t, weightUnit = WEIGHT_UNITS.KG, lift, benchPressVariant = 'standard' , onShowPlateCalculator, onToggleWeightLimit }) {
   const labelColor = getWorkoutSetLabelColor(set);
   const displayPct = formatWorkoutSetPercentDisplay(set);
   const effortLabel = getSetEffortLabel(set.effort, t);
@@ -3327,6 +3330,8 @@ export function SetRow({ set, index, label, isWarmup = false, compactGrid = fals
       onShowPlateCalculator={canShowPlateCalculator ? onShowPlateCalculator : null}
       weightKg={set.weight}
       adjustmentNote={set.weightLimitPrescription && t.weightLimitAdjusted}
+      onToggleWeightLimit={set.weightLimitPrescription || set.weightLimitDisabled ? onToggleWeightLimit : null}
+      weightLimitDisabled={Boolean(set.weightLimitDisabled)}
       label={plateCalculatorLabel}
     >
       <WorkoutWeightPercentLabel
@@ -3493,86 +3498,25 @@ export function SetRow({ set, index, label, isWarmup = false, compactGrid = fals
   );
 }
 
-export function SettingsListRow({ label, description, value, valueColor = THEME.text, actionLabel, onAction, actionContent, danger = false, compact = false, compactAction = false, valueFontSize = RESPONSIVE_SETTINGS_UI.valueFontSize }) {
-  const descriptionId = React.useId();
+export function SettingsCard({ label, detail, onAction, tone, wide = false }) {
+  const titleId = React.useId();
+  const detailId = React.useId();
   return (
-    <div style={{
-      display: 'grid',
-      gridTemplateColumns: compactAction
-        ? 'minmax(0, 1fr) fit-content(48%)'
-        : 'minmax(0, 1fr) min(42%, var(--kelani-button-width))',
-      alignItems: 'center',
-      gap: RESPONSIVE_SETTINGS_UI.rowGap,
-      padding: compact ? '4px 0' : RESPONSIVE_SETTINGS_UI.rowPadding,
-      borderBottom: 'none'
-    }}>
-      <div style={{
-        minWidth: 0
-      }}>
-        <div style={{
-          color: danger ? THEME.red : THEME.text,
-          fontSize: RESPONSIVE_SETTINGS_UI.labelFontSize,
-          fontWeight: 800,
-          lineHeight: 1.2,
-          overflowWrap: 'anywhere',
-        }}>
-          {label}
-        </div>
-
-        {description && (
-          <div id={descriptionId} style={{
-            color: '#cfbfb1',
-            fontSize: RESPONSIVE_SETTINGS_UI.descriptionFontSize,
-            fontWeight: 500,
-            lineHeight: 1.35,
-            overflowWrap: 'anywhere',
-            marginTop: 3
-          }}>
-            {description}
-          </div>
-        )}
-      </div>
-
-      <div style={{
-        minWidth: 0,
-        overflowWrap: 'anywhere',
-        color: valueColor,
-        fontSize: valueFontSize,
-        fontWeight: 800,
-        textAlign: 'center',
-        width: '100%'
-      }}>
-        {actionContent || (
-          actionLabel ? (
-            <button
-              type="button"
-              onClick={onAction}
-              className="kelani-settings-action"
-              aria-label={description ? `${actionLabel} (${label})` : undefined}
-              aria-describedby={description ? descriptionId : undefined}
-              style={{
-                width: '100%',
-                minHeight: RESPONSIVE_SETTINGS_UI.buttonMinHeight,
-                padding: '8px 9px',
-                fontSize: RESPONSIVE_SETTINGS_UI.buttonFontSize,
-                fontWeight: 800,
-                ...(danger ? actionButtonColors('danger') : {}),
-                cursor: 'pointer',
-                whiteSpace: 'normal',
-                overflowWrap: 'anywhere',
-                lineHeight: 1.15,
-              }}
-            >
-              <span>{actionLabel}</span>
-            </button>
-          ) : (
-            <span>
-              {value || '-'}
-            </span>
-          )
-        )}
-      </div>
-    </div>
+    <button
+      type="button"
+      className="kelani-settings-card"
+      data-kelani-button-layout="selection"
+      data-tone={tone}
+      data-wide={wide || undefined}
+      aria-labelledby={titleId}
+      aria-describedby={detail ? detailId : undefined}
+      onClick={onAction}
+    >
+      <span className="kelani-settings-card-copy">
+        <strong id={titleId}>{label}</strong>
+        {detail && <span id={detailId}>{detail}</span>}
+      </span>
+    </button>
   );
 }
 
@@ -3599,8 +3543,9 @@ export function settingsModalPanelStyle() {
 export function regularSettingsClusterStyle() {
   return {
     display: 'grid',
-    gap: 4,
-    alignContent: 'space-between',
+    gridTemplateColumns: 'var(--kelani-settings-columns, repeat(2, minmax(0, 1fr)))',
+    gap: 'clamp(7px, 1.8vw, 12px)',
+    alignContent: 'stretch',
     minHeight: 0,
   };
 }
@@ -3862,8 +3807,9 @@ export function WhatsNewModal({
   onClose,
 }) {
   const items = [
-    t.whatsNewCalendarRepairItem,
-    t.whatsNewMissedSetsItem,
+    t.whatsNewLiftFrequencyItem,
+    t.whatsNewLevelTopSetsItem,
+    t.whatsNewSettingsLimitsItem,
   ];
 
   return (
@@ -4443,35 +4389,10 @@ export function DataSection({ t, importOnly = false, triggerOnly = false, onRese
           {t.importBackupAction}
         </button>
       ) : importOnly ? (
-        <SettingsListRow
-          label={t.migrationImportBackup}
-          compact={true}
-          compactAction={true}
-          actionContent={(
-            <button
-              type="button"
-              onClick={() => importInputRef.current?.click()}
-              style={{
-                width: 86,
-                minHeight: RESPONSIVE_SETTINGS_UI.buttonMinHeight,
-                padding: '8px 12px',
-                fontSize: RESPONSIVE_SETTINGS_UI.buttonFontSize,
-                fontWeight: 800,
-                borderRadius: 8,
-                cursor: 'pointer',
-                whiteSpace: 'normal',
-                overflowWrap: 'anywhere',
-                lineHeight: 1.15,
-              }}
-            >
-              {t.importDataShort || t.importData}
-            </button>
-          )}
-        />
+        <SettingsCard label={t.migrationImportBackup} onAction={() => importInputRef.current?.click()} />
       ) : (
-        <SettingsListRow
-          label={t.dataManagement}
-          actionLabel={t.dataManagementAction}
+        <SettingsCard
+          label={t.dataManagement} tone="data"
           onAction={() => {
             setNotice('');
             setShowDataManager(true);
@@ -4763,7 +4684,7 @@ export function MilestoneCelebrationModal({
     beginner: t.athleteLevelBeginner,
     intermediate: t.athleteLevelIntermediate,
     advanced: t.athleteLevelAdvanced,
-    elite: t.athleteLevelElite,
+    superhuman: t.athleteLevelSuperhuman, elite: t.athleteLevelElite,
   };
 
   function achievementLabel(achievement) {
@@ -5022,9 +4943,9 @@ export function WeightUnitSection({ weightUnit, setWeightUnit, weightRounding, s
 
   return (
     <>
-      <SettingsListRow
-        label={t.weightsSettingsTitle}
-        actionLabel={`${unitLabel} · ${roundingLabel}`}
+      <SettingsCard
+        label={t.weightsSettingsTitle} tone="training"
+        detail={`${unitLabel} · ${roundingLabel}`}
         onAction={() => setIsEditing(true)}
       />
 
@@ -5189,7 +5110,7 @@ export function BodyDataSection({ bodyData, onSave, t, weightUnit = WEIGHT_UNITS
     <>
       <Toast message={saveNotice} />
 
-      <SettingsListRow label={t.updateBodyData} actionLabel={t.editBodyData || t.edit} onAction={openEdit} />
+      <SettingsCard label={t.updateBodyData} tone="data" onAction={openEdit} />
 
       {isEditing && (
         <SettingsModal
@@ -5272,7 +5193,7 @@ export function DesktopRestTimeSection({ t }) {
   }
   return (
     <>
-      <SettingsListRow label={t.restTimerAlerts} actionLabel={t.check} onAction={() => setOpen(true)} />
+      <SettingsCard label={t.restTimerAlerts} onAction={() => setOpen(true)} />
       {open && <SettingsModal title={t.restTimerAlerts} onClose={() => setOpen(false)}>
         <p style={{ textAlign: 'center', lineHeight: 1.4 }}>{t.desktopTimerHelp}</p>
         <p role="status" style={{ textAlign: 'center' }}>{status}</p>
@@ -5397,9 +5318,8 @@ function MobileRestTimeSection({ t }) {
 
   return (
     <>
-      <SettingsListRow
+      <SettingsCard
         label={t.restTimerAlerts}
-        actionLabel={t.check}
         onAction={handleCheckAlerts}
       />
 
@@ -5608,9 +5528,9 @@ function LanguageSection({ language, setLanguage, t }) {
 
   return (
     <>
-      <SettingsListRow
+      <SettingsCard
         label={t.language}
-        actionLabel={languageNames[language]}
+        detail={languageNames[language]}
         onAction={() => setIsEditing(true)}
       />
 
@@ -5653,9 +5573,9 @@ function ModelSection({ trainingModel, switchToSmart, switchBlocked, t }) {
 
   return (
     <>
-      <SettingsListRow
-        label={t.trainingModelLabel}
-        actionLabel={getTrainingModelShortLabel(currentModel)}
+      <SettingsCard
+        label={t.trainingModelLabel} tone="training" wide
+        detail={getTrainingModelShortLabel(currentModel)}
         onAction={() => setIsEditing(true)}
       />
 
@@ -5804,7 +5724,7 @@ function hasActionAfterMainLift(workout, liftIndex) {
       ['done', 'failed', 'skipped'].some(key => (accessory[key] || []).some(Boolean)));
 }
 
-export function BackoffGroup({ entries, workSetPosition, activeIndex, isReadOnly, compactGrid = false, showPhaseTags = false, onToggle, onEditAll, onRestoreAll, onMarkFailed, renderTimer, t, weightUnit = WEIGHT_UNITS.KG, lift, benchPressVariant = 'standard' , onShowPlateCalculator, isLastGroupOfWorkout = false, workoutCompleted = false, hasLaterSetAction = false }) {
+export function BackoffGroup({ entries, workSetPosition, activeIndex, isReadOnly, compactGrid = false, showPhaseTags = false, onToggle, onEditAll, onRestoreAll, onMarkFailed, renderTimer, t, weightUnit = WEIGHT_UNITS.KG, lift, benchPressVariant = 'standard' , onShowPlateCalculator, onToggleWeightLimit, isLastGroupOfWorkout = false, workoutCompleted = false, hasLaterSetAction = false }) {
   const [editing, setEditing] = useState(false);
   const firstSet = entries?.[0]?.set || {};
   const firstOpenEntry = entries.find(({ set }) => !set.done && !set.skipped) || entries[0];
@@ -5995,11 +5915,15 @@ export function BackoffGroup({ entries, workSetPosition, activeIndex, isReadOnly
           const weightLimitNote = set.weightLimitPrescription && !set.weightLimitUnavailable
             ? t.weightLimitAdjusted : null;
           const plateCalculatorLabel = `${t.plateCalculatorTitle}: ${setWeightText}${weightLimitNote ? `. ${weightLimitNote}` : ''}`;
+          const toggleWeightLimit = (set.weightLimitPrescription || set.weightLimitDisabled) && !isReadOnly
+            ? onToggleWeightLimit ? () => onToggleWeightLimit(index) : null : null;
           const setDescription = (
             <WorkoutWeightCalculatorTrigger
               onShowPlateCalculator={canShowPlateCalculator ? onShowPlateCalculator : null}
               weightKg={set.weight}
               adjustmentNote={weightLimitNote}
+              onToggleWeightLimit={toggleWeightLimit}
+              weightLimitDisabled={Boolean(set.weightLimitDisabled)}
               label={plateCalculatorLabel}
             >
               <WorkoutWeightPercentLabel
@@ -7366,7 +7290,7 @@ function WorkoutWeightLimitNotice({ workout, t }) {
 }
 
 export function CurrentWorkout({
-  trainingModel = TRAINING_MODELS.CLASSIC, workout, currentCycle, totalWorkouts, onTogglePrepItem, onToggleWarmup, onToggleSet, onMarkSetFailed, onRestoreSetWeight, onToggleAccessorySet, onMarkAccessorySetFailed, onRestoreAccessoryWeight, onToggleCooldownItem, onToggleMeetWarmup, onToggleMeetSet, onMarkLiftBlockSetFailed, onRestoreLiftBlockSetWeight, onLiftBlockWeightChange, onWeightChange, onAccessoryWeightChange, onComplete, onViewAll, onActivateWorkout, onChooseReturnTraining, daysSinceLastWorkout = null, canChangeReturnTraining = false, showNewCycle, newCyclePRs, onStartNewCycle, isReadOnly, t, weightUnit = WEIGHT_UNITS.KG, benchPressVariant = 'standard', preparationMode = 'basicFirst', workoutSetup = null, timer, setTimer, startTimer , onShowPlateCalculator, athleteLevel, eStrengthRatio, eStrengthMax, latestBodyWeight, currentE1RMs = {}, meetProjectionDateLabel = '', scheduledDateKey = '', scheduleToday = new Date(), language = 'en' }) {
+  trainingModel = TRAINING_MODELS.CLASSIC, workout, currentCycle, totalWorkouts, onTogglePrepItem, onToggleWarmup, onToggleSet, onMarkSetFailed, onRestoreSetWeight, onToggleAccessorySet, onMarkAccessorySetFailed, onRestoreAccessoryWeight, onToggleCooldownItem, onToggleMeetWarmup, onToggleMeetSet, onMarkLiftBlockSetFailed, onRestoreLiftBlockSetWeight, onLiftBlockWeightChange, onWeightChange, onAccessoryWeightChange, onToggleWeightLimit, onComplete, onViewAll, onActivateWorkout, onChooseReturnTraining, daysSinceLastWorkout = null, canChangeReturnTraining = false, showNewCycle, newCyclePRs, onStartNewCycle, isReadOnly, t, weightUnit = WEIGHT_UNITS.KG, benchPressVariant = 'standard', preparationMode = 'basicFirst', workoutSetup = null, timer, setTimer, startTimer , onShowPlateCalculator, athleteLevel, eStrengthRatio, eStrengthMax, latestBodyWeight, currentE1RMs = {}, meetProjectionDateLabel = '', scheduledDateKey = '', scheduleToday = new Date(), language = 'en' }) {
   const smartModel = isSmartTrainingModel(trainingModel);
   const effectiveBenchPressVariant = workout?.type === 'meet' ? 'standard' : benchPressVariant;
   const [showActivateConfirm, setShowActivateConfirm] = useState(false);
@@ -7510,6 +7434,18 @@ export function CurrentWorkout({
     );
   }
 
+  if (workout.type === 'rest' && workout.completed) {
+    return (
+      <div style={completedWorkoutScreenStyle()}>
+        <div data-testid="screen-scroll-content" style={scrollableScreenContentStyle(restDayCompletedScreenStyle())}>
+          <div style={restDayCompletedContentStyle()}>
+            <CompletedScreenHeader compact title={t.restDayCompleted} message={t.restDayCompletedSaved} />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   if (workout.type === 'rest') {
     const scheduledLabel = formatWorkoutScheduleDate(scheduledDateKey, {
       language, today: scheduleToday, todayLabel: t.today, tomorrowLabel: t.tomorrow,
@@ -7568,7 +7504,7 @@ export function CurrentWorkout({
               restDay: true,
             })}
           >
-            {workout.completed ? t.restDayCompleted : isReadOnly
+            {isReadOnly
               ? t.previewNotCompletable
               : t.completeRestDay}
           </WorkoutCompletionButton>
@@ -7688,15 +7624,22 @@ export function CurrentWorkout({
           const firstIncompleteWarmup = (liftBlock.warmups || []).findIndex(w => !w.done);
           const firstIncompleteSet = (liftBlock.sets || []).findIndex(s => !s.done);
           const allWarmupsDone = (liftBlock.warmups || []).every(w => w.done);
-          const separateSetRows = isMeetDay || Boolean(liftBlock.smartPrescription?.idealRouteStage);
+          const sets = liftBlock.sets || [];
+          const splitTopSet = !isMeetDay && sets.length > WORKOUT_GRID_COLUMNS &&
+            isTopSetLabel(sets[0].labelKey) && sets.slice(1).every(set => set.labelKey === 'backoff');
+          const separateSetRows = splitTopSet || isMeetDay || Boolean(liftBlock.smartPrescription?.idealRouteStage);
           const warmupCount = liftBlock.warmups?.length || 0;
-          const totalSets = warmupCount + (liftBlock.sets?.length || 0);
+          const totalSets = warmupCount + sets.length;
           const sharedRow = !isMeetDay && totalSets <= WORKOUT_GRID_COLUMNS;
-          const workSetPosition = index => sharedRow
-            ? centeredMeetItemStyle(totalSets, warmupCount + index)
-            : separateSetRows ? centeredMeetItemStyle(
-              liftBlock.sets.length, index, Math.ceil((liftBlock.warmups || []).length / WORKOUT_GRID_COLUMNS) + 1
-            ) : undefined;
+          const firstWorkRow = Math.ceil(warmupCount / WORKOUT_GRID_COLUMNS) + 1;
+          const workSetPosition = index => {
+            if (sharedRow) return centeredMeetItemStyle(totalSets, warmupCount + index);
+            if (!separateSetRows) return undefined;
+            if (splitTopSet) return index === 0
+              ? centeredMeetItemStyle(1, 0, firstWorkRow)
+              : centeredMeetItemStyle(sets.length - 1, index - 1, firstWorkRow + 1);
+            return centeredMeetItemStyle(sets.length, index, firstWorkRow);
+          };
           const hasActionInLaterLift = hasActionAfterMainLift(workout, li);
 
           return (
@@ -7832,6 +7775,7 @@ export function CurrentWorkout({
                         entries={secondarySetEntries}
                         workSetPosition={workSetPosition}
                         onShowPlateCalculator={onShowPlateCalculator}
+                        onToggleWeightLimit={index => onToggleWeightLimit?.(li, index)}
                         activeIndex={
                           !isReadOnly &&
                           activeStep?.type === 'set' &&
@@ -7872,6 +7816,7 @@ export function CurrentWorkout({
                         entries={groupedSetEntries}
                         workSetPosition={workSetPosition}
                         onShowPlateCalculator={onShowPlateCalculator}
+                        onToggleWeightLimit={index => onToggleWeightLimit?.(li, index)}
                         activeIndex={
                           !isReadOnly &&
                           activeStep?.type === 'set' &&
@@ -7982,6 +7927,8 @@ export function CurrentWorkout({
                     onMarkFailed={() => handleToggle(() => onMarkLiftBlockSetFailed(li, si))}
                     onRestoreWeight={() => handleToggle(() => onRestoreLiftBlockSetWeight(li, si))}
                     onWeightChange={val => onLiftBlockWeightChange(li, si, val)}
+                    onToggleWeightLimit={!isReadOnly && (set.weightLimitPrescription || set.weightLimitDisabled)
+                      ? () => onToggleWeightLimit?.(li, si) : null}
                     t={t}
                     weightUnit={weightUnit}
                     lift={liftBlock.lift}
@@ -8303,6 +8250,8 @@ export function CurrentWorkout({
                 onMarkFailed={() => handleToggle(() => onMarkSetFailed(i))}
                 onRestoreWeight={() => handleToggle(() => onRestoreSetWeight(i))}
                 onWeightChange={val => onWeightChange('set', i, val)}
+                onToggleWeightLimit={!isReadOnly && (set.weightLimitPrescription || set.weightLimitDisabled)
+                  ? () => onToggleWeightLimit?.(null, i) : null}
                 t={t}
                 weightUnit={weightUnit}
                 lift={workout.lift}
@@ -8826,7 +8775,7 @@ function WorkoutSetupSection({ workoutSetup, onSave, t, trainingModel = TRAINING
   }
 
   return <>
-    <SettingsListRow label={t.workoutSetup} actionLabel={t.adjust} onAction={openModal} />
+    <SettingsCard label={t.workoutSetup} tone="training" onAction={openModal} />
     {open && <SettingsModal title={t.workoutSetup} onClose={() => setOpen(false)}>
       {isSmartTrainingModel(trainingModel) && <MeetDayOption enabled={draft.meetDayEnabled}
         onChange={meetDayEnabled => setDraft(current => ({ ...current, meetDayEnabled }))} t={t} />}
@@ -8871,10 +8820,9 @@ function TrainingFocusSection({ trainingFocus, onChange, athleteLevel, t, traini
   const activeContent = focusContent[activeFocus];
 
   return <>
-    <SettingsListRow
-      label={t.trainingFocus}
-      description={trainingApproach === 'powerbuilding' ? `${activeContent.label} · ${t.powerbuildingApproach}` : activeContent.label}
-      actionLabel={t.adjust}
+    <SettingsCard
+      label={t.trainingFocus} tone="training" wide
+      detail={trainingApproach === 'powerbuilding' ? `${activeContent.label} · ${t.powerbuildingApproach}` : activeContent.label}
       onAction={() => setOpen(true)}
     />
     {open && <SettingsModal title={t.trainingFocus} onClose={() => setOpen(false)}>
@@ -8887,7 +8835,6 @@ function TrainingFocusSection({ trainingFocus, onChange, athleteLevel, t, traini
       {[
         [SMART_TRAINING_FOCUSES.STANDARD, t.trainingFocusBalanced],
         [SMART_TRAINING_FOCUSES.PRACTICAL, t.trainingFocusPractical],
-        [SMART_TRAINING_FOCUSES.BEGINNER_SQUAT, beginner ? t.trainingFocusSquat : `${t.trainingFocusSquat} (${t.trainingFocusBeginnerOnlyShort})`],
       ].map(([value, label], index) => <button
         type="button"
         key={value}
@@ -9143,8 +9090,8 @@ export function StartNewCycleSection({ onStartNewCycle, t, hasProgress = false, 
 
   return (
     <>
-      <div ref={triggerRef} data-testid="new-cycle-settings-row">
-        <SettingsListRow label={t.newCycleLabel} actionLabel={t.startCycleAction} onAction={onOpen} />
+      <div ref={triggerRef} className="kelani-settings-wide" data-testid="new-cycle-settings-row">
+        <SettingsCard label={t.newCycleLabel} tone="training" onAction={onOpen} />
       </div>
       {isOpen && (
         <SettingsModal title={t.startNewCycleConfirmTitle} onClose={close}>
@@ -9605,13 +9552,15 @@ const ATHLETE_LEVEL_LABEL_KEYS = {
   intermediate: 'athleteLevelIntermediate',
   advanced: 'athleteLevelAdvanced',
   elite: 'athleteLevelElite',
+  superhuman: 'athleteLevelSuperhuman',
 };
 
 const ATHLETE_LEVEL_NEXT = {
   beginner: 'intermediate',
   intermediate: 'advanced',
   advanced: 'elite',
-  elite: null,
+  elite: 'superhuman',
+  superhuman: null,
 };
 
 // Small static "i" marker for text labels that open a modal with more
@@ -10560,7 +10509,6 @@ function Onboarding({ onStart, t }) {
             {[
               [SMART_TRAINING_FOCUSES.STANDARD, t.onboardingGeneralStrength, t.onboardingGeneralStrengthDescription],
               [SMART_TRAINING_FOCUSES.PRACTICAL, t.trainingFocusPractical, t.onboardingPracticalRouteDescription],
-              [SMART_TRAINING_FOCUSES.BEGINNER_SQUAT, t.onboardingSquatGoal, t.onboardingSquatGoalDescription],
             ].map(([focus, label, description]) => {
               const available = focus !== SMART_TRAINING_FOCUSES.BEGINNER_SQUAT || startingProfile.athleteLevel === 'beginner';
               const selected = available && selectedTrainingFocus === focus;
@@ -10579,22 +10527,18 @@ function Onboarding({ onStart, t }) {
             })}
           </div>
           <MeetDayOption enabled={onboardingMeetDayEnabled} onChange={setOnboardingMeetDayEnabled} t={t} />
-          <div className="onboarding-route-summary">
-          <dl style={{ display: 'grid', gap: 8, margin: '6px 0 0' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>
-              <dt style={{ color: THEME.muted, fontWeight: 700 }}>{t.onboardingCalculatedLevel}</dt>
-              <dd style={{ margin: 0, color: THEME.primary, fontWeight: 900 }}>
+          <dl className="onboarding-route-summary">
+            <div>
+              <dt>{t.onboardingCalculatedLevel}</dt>
+              <dd>
                 {t[`athleteLevel${startingProfile.athleteLevel[0].toUpperCase()}${startingProfile.athleteLevel.slice(1)}`]}
               </dd>
             </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>
-              <dt style={{ color: THEME.muted, fontWeight: 700 }}>{t.onboardingPlannedDays}</dt>
-              <dd style={{ margin: 0, color: THEME.primary, fontWeight: 900 }}>
-                {startingProfile.trainingDays} / {startingProfile.periodDays}
-              </dd>
+            <div>
+              <dt>{t.onboardingPlannedDays}</dt>
+              <dd>{startingProfile.trainingDays} / {startingProfile.periodDays}</dd>
             </div>
           </dl>
-          </div>
         </section>}
 
         {step === 3 && <section className="onboarding-guide">
@@ -12890,6 +12834,21 @@ function changeWeight(type, index, val) {
       return w;
     })
   );
+}
+
+function toggleCurrentSetWeightLimit(liftIndex, setIndex) {
+  setWorkouts(prev => prev.map((workout, index) => {
+    if (index !== selectedIndex) return workout;
+    const currentSet = Number.isInteger(liftIndex)
+      ? workout.lifts?.[liftIndex]?.sets?.[setIndex]
+      : workout.sets?.[setIndex];
+    if (!currentSet) return workout;
+    const disable = !currentSet.weightLimitDisabled;
+    const updated = setWorkoutWeightLimitDisabled(workout, liftIndex, setIndex, disable);
+    return disable ? updated : applyWorkoutWeightLimits(
+      updated, weightLimits, latestLimitBodyWeight(bodyWeights), weightRounding
+    );
+  }));
 }
 
 function hasMoreWorkAfterLiftWarmup(workout, liftIndex, warmupIndex) {
@@ -15425,7 +15384,8 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
           currentCycle={programPreview?.cycle || currentCycle}
           totalWorkouts={workouts.length}
           isReadOnly={Boolean(programPreview) || selectedIndex > currentIndex || Boolean(workouts[selectedIndex]?.completed)}
-          onShowPlateCalculator={(weightKg, adjustmentNote) => setPlateCalculator({ weightKg, adjustmentNote })}
+          onShowPlateCalculator={(weightKg, adjustmentNote, onToggleWeightLimit, weightLimitDisabled) =>
+            setPlateCalculator({ weightKg, adjustmentNote, onToggleWeightLimit, weightLimitDisabled })}
           onTogglePrepItem={togglePrepItem}
           onToggleWarmup={toggleWarmup}
           onToggleSet={toggleSet}
@@ -15436,6 +15396,7 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
           onRestoreAccessoryWeight={restoreAccessoryWeight}
           onToggleCooldownItem={toggleCooldownItem}
           onWeightChange={changeWeight}
+          onToggleWeightLimit={toggleCurrentSetWeightLimit}
           onAccessoryWeightChange={changeAccessoryWeight}
           onComplete={completeWorkout}
           onViewAll={() => setScreen('all')}
@@ -15886,6 +15847,7 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
   <div data-testid="screen-scroll-content" style={settingsContentLayoutStyle()}>
     <HiddenScreenTitle title={t.settings} />
     <div
+      className="kelani-settings-cluster"
       data-testid="regular-settings-cluster"
       style={regularSettingsClusterStyle()}
     >
@@ -15947,13 +15909,12 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
       />
 
 
-      <SettingsListRow
-        label={t.calendarTitle}
-        actionLabel={t.calendarOpen}
+      <SettingsCard
+        label={t.calendarTitle} tone="data"
         onAction={openCalendarSettings}
       />
 
-      <SettingsListRow label={t.aboutAndUpdates} actionLabel={t.view} onAction={() => {
+      <SettingsCard label={t.aboutAndUpdates} onAction={() => {
         setShowProjectVerification(false);
         prepareUpdatesSettings();
         setShowAboutUpdates(true);
@@ -16533,6 +16494,11 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
     <PlateCalculator
       weightKg={plateCalculator.weightKg}
       adjustmentNote={plateCalculator.adjustmentNote}
+      weightLimitDisabled={plateCalculator.weightLimitDisabled}
+      onToggleWeightLimit={plateCalculator.onToggleWeightLimit ? () => {
+        plateCalculator.onToggleWeightLimit();
+        setPlateCalculator(null);
+      } : null}
       incrementKg={normalizeWeightRounding(weightRounding)[(programPreview?.workout || workouts[selectedIndex])?.type === 'meet' ? 'meet' : 'training']}
       onClose={() => setPlateCalculator(null)}
       theme={THEME}

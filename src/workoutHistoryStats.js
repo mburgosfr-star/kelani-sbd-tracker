@@ -547,10 +547,11 @@ export const ATHLETE_LEVEL_THRESHOLDS = Object.freeze({
   beginner: { min: 0, max: 3 },
   intermediate: { min: 3, max: 6 },
   advanced: { min: 6, max: 9 },
-  elite: { min: 9, max: Infinity },
+  elite: { min: 9, max: 12 },
+  superhuman: { min: 12, max: Infinity },
 });
 
-const ATHLETE_LEVEL_ORDER = ['beginner', 'intermediate', 'advanced', 'elite'];
+const ATHLETE_LEVEL_ORDER = ['beginner', 'intermediate', 'advanced', 'elite', 'superhuman'];
 const ATHLETE_LEVEL_THRESHOLD_VERSION = 3;
 
 // Only persisted profiles go through legacy migration. Fresh profiles must be
@@ -575,6 +576,7 @@ export function initializeAthleteLevelPolicy(records = {}, { legacy = false } = 
 export function classifyAthleteLevel(eStrengthRatio) {
   const ratio = Number(eStrengthRatio) || 0;
 
+  if (ratio >= ATHLETE_LEVEL_THRESHOLDS.superhuman.min) return 'superhuman';
   if (ratio >= ATHLETE_LEVEL_THRESHOLDS.elite.min) return 'elite';
   if (ratio >= ATHLETE_LEVEL_THRESHOLDS.advanced.min) return 'advanced';
   if (ratio >= ATHLETE_LEVEL_THRESHOLDS.intermediate.min) return 'intermediate';
@@ -949,7 +951,7 @@ function normalizeBodyRatioRecord(record) {
   const eStrengthMaxGain = normalizedGain(record.eStrengthMaxGain);
   if (!(strengthMaxGain > 0 || eStrengthMaxGain > 0)) return null;
 
-  const validLevels = new Set(['beginner', 'intermediate', 'advanced', 'elite']);
+  const validLevels = new Set(['beginner', 'intermediate', 'advanced', 'elite', 'superhuman']);
   const previousLevel = validLevels.has(record.levelChange?.previous)
     ? record.levelChange.previous
     : null;

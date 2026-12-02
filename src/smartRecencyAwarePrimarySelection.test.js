@@ -64,7 +64,7 @@ test('neither lift becomes primary/heavy when both have already used their ideal
   });
   const w36 = w36Workouts.find(w => Number(w.number) === 36);
 
-  expect(w36.lifts.map(({ lift }) => lift).sort()).toEqual(['Bench', 'Squat']);
+  expect(w36.lifts.map(({ lift }) => lift).sort()).toEqual(['Bench', 'Deadlift', 'Squat']);
 
   const benchBlock = w36.lifts.find(({ lift }) => lift === 'Bench');
   const squatBlock = w36.lifts.find(({ lift }) => lift === 'Squat');
