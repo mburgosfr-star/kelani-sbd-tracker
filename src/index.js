@@ -4,6 +4,12 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import './index.css';
 import App from './App';
+import { createProfileSyncService } from './profileSyncService';
+
+const syncService = createProfileSyncService(
+  import.meta.env.VITE_KELANI_SYNC_URL,
+  import.meta.env.VITE_KELANI_SYNC_PUBLIC_KEY,
+);
 
 // Keep system bars readable. Capacitor reserves their actual space on Android,
 // including enforced edge-to-edge on Android 15 and newer.
@@ -18,7 +24,7 @@ if (Capacitor.isNativePlatform()) {
 const root = ReactDOM.createRoot(document.getElementById('root'));
 root.render(
   <React.StrictMode>
-    <App />
+    <App syncService={syncService} />
   </React.StrictMode>
 );
 

@@ -2,17 +2,13 @@
 // the smaller in-progress record. Imports and new checkpoints invalidate old edits.
 export const PROFILE_KEY = 'kel-powerlifting-user-data-v1';
 const progressKey = PROFILE_KEY + ':progress';
+export const PROFILE_SYNC_BASE_KEY = 'kelani-profile-sync-base-v1';
 
 // A multi-lift completion records the same snapshot on several history
 // entries. Keep the portable backup format intact. If a local checkpoint
 // exceeds the quota, reference only byte-identical snapshots within it.
-function writeCheckpoint(storage, profile) {
-  try {
-    storage.setItem(PROFILE_KEY, JSON.stringify(profile));
-    return;
-  } catch (error) {
-    if (error.name !== 'QuotaExceededError' || !Array.isArray(profile.history)) throw error;
-  }
+export function packProfileSnapshots(profile) {
+  if (!Array.isArray(profile?.history) || Array.isArray(profile.snapshotLinks)) return profile;
   const originals = new Map();
   const snapshotLinks = [];
   const history = profile.history.map((entry, index) => {
@@ -26,17 +22,36 @@ function writeCheckpoint(storage, profile) {
     const { workoutSnapshot, ...rest } = entry;
     return rest;
   });
-  storage.setItem(PROFILE_KEY, JSON.stringify({ ...profile, history, snapshotLinks }));
+  return snapshotLinks.length ? { ...profile, history, snapshotLinks } : profile;
+}
+
+export function unpackProfileSnapshots(profile) {
+  if (Array.isArray(profile?.snapshotLinks)) {
+    for (const [index, source] of profile.snapshotLinks) {
+      profile.history[index].workoutSnapshot = profile.history[source].workoutSnapshot;
+    }
+    delete profile.snapshotLinks;
+  }
+  return profile;
+}
+
+export function compactProfileCheckpoint(storage) {
+  const original = JSON.parse(storage.getItem(PROFILE_KEY));
+  const compact = packProfileSnapshots(original);
+  if (compact !== original) storage.setItem(PROFILE_KEY, JSON.stringify(compact));
+}
+
+function writeCheckpoint(storage, profile) {
+  try {
+    storage.setItem(PROFILE_KEY, JSON.stringify(profile));
+  } catch (error) {
+    if (error.name !== 'QuotaExceededError' || !Array.isArray(profile.history)) throw error;
+    storage.setItem(PROFILE_KEY, JSON.stringify(packProfileSnapshots(profile)));
+  }
 }
 
 export function readProfile(storage) {
-  const base = JSON.parse(storage.getItem(PROFILE_KEY));
-  if (Array.isArray(base?.snapshotLinks)) {
-    for (const [index, source] of base.snapshotLinks) {
-      base.history[index].workoutSnapshot = base.history[source].workoutSnapshot;
-    }
-    delete base.snapshotLinks;
-  }
+  const base = unpackProfileSnapshots(JSON.parse(storage.getItem(PROFILE_KEY)));
   if (!base || !base.progressRevision) return base;
   const { progressRevision, ...data } = base;
   const progress = JSON.parse(storage.getItem(progressKey));
@@ -82,6 +97,7 @@ export function saveProfile(storage, data, previous) {
 }
 
 export function clearProfile(storage) {
+  storage.removeItem(PROFILE_SYNC_BASE_KEY);
   storage.removeItem(PROFILE_KEY);
   storage.removeItem(progressKey);
 }

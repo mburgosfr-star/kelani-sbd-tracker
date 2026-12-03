@@ -16,6 +16,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(CalendarIntegrationPlugin.class);
         registerPlugin(DistributionChannelPlugin.class);
         registerPlugin(BackupDocumentPlugin.class);
+        registerPlugin(ProfileSyncCredentialPlugin.class);
         super.onCreate(savedInstanceState);
 
         Window window = getWindow();

@@ -1,0 +1,841 @@
+import { webcrypto } from 'node:crypto';
+import React from 'react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import App, { storeImportedBackup, validateImportedBackup } from './App';
+import ProfileSyncSection from './ProfileSyncSection';
+import { translations } from './translations';
+import { applyInitialProfileBasis, readProfileSyncRecovery, resolveProfileSyncRecords, synchronizeInitialProfile } from './initialProfileSync';
+import { PROFILE_KEY, PROFILE_SYNC_BASE_KEY, readProfile, replaceProfile } from './workoutPersistence';
+import { calculatePrsFromHistory, getCompletedWorkoutCount } from './workoutHistoryStats';
+
+if (!globalThis.crypto.subtle) {
+  Object.defineProperty(globalThis.crypto, 'subtle', { configurable: true, value: webcrypto.subtle });
+}
+
+const fixtureEmail = 'kelani-pilot@example.test';
+const maxes = { Squat: 100, Bench: 75, Deadlift: 125 };
+const date = '25-11-2026';
+const workoutSnapshot = {
+  type: 'training', number: 1, completed: true, lifts: [
+    { lift: 'Squat', sets: [{ reps: 3, weight: 60, done: true }] },
+    { lift: 'Bench', sets: [{ reps: 3, weight: 50, done: true }] },
+  ],
+};
+
+const fixture = {
+  version: 1,
+  trainingModel: 'smart',
+  currentCycle: 1,
+  prs: maxes,
+  oneRMs: maxes,
+  history: workoutSnapshot.lifts.map(({ lift }) => ({
+    date, cycle: 1, workoutNumber: 1, lift, workoutSnapshot,
+  })),
+  bodyWeights: [{ date, cycle: 1, workoutNumber: 1, bodyWeight: 80.2 }],
+  restTimeSeconds: 480,
+  showWhatsNewAfterUpdates: false,
+};
+
+const validateProfile = profile => validateImportedBackup({ storageKey: PROFILE_KEY, data: profile });
+
+function startedService() {
+  let snapshot = null;
+  let tokenCounter = 0;
+  const accounts = new Map();
+  function ensureSession(session) {
+    if (accounts.get(session.token) !== session.account) throw new Error('Invalid session');
+  }
+  return {
+    requestRegistrationCode: vi.fn(async email => { expect(email).toBe(fixtureEmail); }),
+    requestCode: vi.fn(async email => { expect(email).toBe(fixtureEmail); }),
+    verifyCode: vi.fn(async (email, code) => {
+      expect(email).toBe(fixtureEmail);
+      expect(code).toBe('123456');
+      const session = { account: 'fixture-account', token: 'fixture-token-' + (++tokenCounter) };
+      accounts.set(session.token, session.account);
+      return session;
+    }),
+    seedInitialProfile: vi.fn(async (session, value) => {
+      ensureSession(session);
+      snapshot ??= JSON.parse(JSON.stringify(value));
+      // Server serialization may change the order of named fields.
+      return { profile: Object.fromEntries(Object.entries(snapshot.profile).reverse()), formatVersion: 1 };
+    }),
+    readInitialProfile: vi.fn(async session => {
+      ensureSession(session);
+      return snapshot;
+    }),
+  };
+}
+
+async function signIn(dialog, action = 'Send sign-in code') {
+  const enable = within(dialog).getByRole('checkbox', { name: 'Enable sync' });
+  if (!enable.checked) fireEvent.click(enable);
+  await within(dialog).findByLabelText('Email address');
+  fireEvent.change(within(dialog).getByLabelText('Email address'), { target: { value: fixtureEmail } });
+  fireEvent.click(within(dialog).getByRole('button', { name: action }));
+  fireEvent.change(await within(dialog).findByLabelText('One-time code'), { target: { value: '123456' } });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Sign in' }));
+  return within(dialog).findByRole('button', { name: 'Sync your profile' });
+}
+
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+});
+
+test('the ordinary App transfers an existing profile into empty onboarding after separate opt-ins', async () => {
+  const service = startedService();
+  localStorage.clear();
+  localStorage.setItem('language', 'en');
+  replaceProfile(localStorage, fixture);
+  const source = render(<App syncService={service} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Settings' }, { timeout: 3500 }));
+  fireEvent.click(screen.getByRole('button', { name: 'Kelani Account' }));
+  let sourceDialog = screen.getByRole('dialog', { name: 'Kelani Account' });
+
+  expect(within(sourceDialog).getByRole('checkbox', { name: 'Enable sync' })).not.toBeChecked();
+  expect(within(sourceDialog).queryByLabelText('Email address')).not.toBeInTheDocument();
+  expect(service.requestCode).not.toHaveBeenCalled();
+  expect(service.readInitialProfile).not.toHaveBeenCalled();
+
+  const before = readProfile(localStorage);
+  const sourceSync = await signIn(sourceDialog, 'Create account');
+  expect(service.requestRegistrationCode).toHaveBeenCalledWith(fixtureEmail);
+  expect(service.requestCode).not.toHaveBeenCalled();
+  expect(service.readInitialProfile).not.toHaveBeenCalled();
+  expect(service.seedInitialProfile).not.toHaveBeenCalled();
+  expect(readProfile(localStorage)).toEqual(before);
+  fireEvent.click(sourceSync);
+  await within(sourceDialog).findByText('Your profile is ready to restore on a new installation.');
+  expect(readProfile(localStorage)).toEqual(before);
+  expect(service.seedInitialProfile.mock.calls[0][1].profile).toMatchObject({
+    history: fixture.history,
+    bodyWeights: [{ bodyWeight: 80.2 }],
+  });
+  for (const key of ['inProgress', 'restTimeSeconds', 'calendarIntegration']) {
+    expect(service.seedInitialProfile.mock.calls[0][1].profile).not.toHaveProperty(key);
+  }
+  fireEvent.click(within(sourceDialog).getByRole('button', { name: 'Close' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Dashboard' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Kelani Account' }));
+  sourceDialog = screen.getByRole('dialog', { name: 'Kelani Account' });
+  fireEvent.click(within(sourceDialog).getByRole('button', { name: 'Sync your profile' }));
+  await within(sourceDialog).findByText('Your profile is ready to restore on a new installation.');
+  expect(service.requestRegistrationCode).toHaveBeenCalledTimes(1);
+  expect(service.seedInitialProfile).toHaveBeenCalledTimes(1);
+  fireEvent.click(within(sourceDialog).getByRole('checkbox', { name: 'Enable sync' }));
+  expect(within(sourceDialog).queryByRole('button', { name: 'Sync your profile' })).not.toBeInTheDocument();
+  expect(service.seedInitialProfile).toHaveBeenCalledTimes(1);
+  expect(readProfile(localStorage)).toEqual(before);
+
+  source.unmount();
+  const readsBeforeRestart = service.readInitialProfile.mock.calls.length;
+  const restarted = render(<App syncService={service} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Settings' }, { timeout: 3500 }));
+  fireEvent.click(screen.getByRole('button', { name: 'Kelani Account' }));
+  const restartedDialog = screen.getByRole('dialog', { name: 'Kelani Account' });
+  expect(within(restartedDialog).getByRole('checkbox', { name: 'Enable sync' })).not.toBeChecked();
+  expect(service.readInitialProfile).toHaveBeenCalledTimes(readsBeforeRestart);
+  expect(service.seedInitialProfile).toHaveBeenCalledTimes(1);
+  expect(readProfile(localStorage)).toMatchObject({
+    history: before.history, bodyWeights: before.bodyWeights, oneRMs: before.oneRMs,
+    prs: before.prs, restTimeSeconds: before.restTimeSeconds,
+  });
+  restarted.unmount();
+  localStorage.clear();
+  localStorage.setItem('language', 'en');
+  render(<App syncService={service} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Kelani Account' }, { timeout: 3500 }));
+  const targetDialog = screen.getByRole('dialog', { name: 'Kelani Account' });
+  expect(readProfile(localStorage)).toBeNull();
+  expect(within(targetDialog).getByRole('checkbox', { name: 'Enable sync' })).not.toBeChecked();
+
+  fireEvent.click(await signIn(targetDialog));
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Kelani Account' })).not.toBeInTheDocument());
+  await screen.findByRole('button', { name: 'Settings' });
+  const restored = readProfile(localStorage);
+  expect(getCompletedWorkoutCount(restored.history, 1)).toBe(1);
+  expect(restored.history.map(row => row.lift)).toEqual(['Squat', 'Bench']);
+  expect(restored.bodyWeights).toMatchObject([{ bodyWeight: 80.2 }]);
+  expect(restored.restTimeSeconds).not.toBe(fixture.restTimeSeconds);
+  expect(service.readInitialProfile.mock.calls.at(-1)[0].token).not.toBe(service.seedInitialProfile.mock.calls[0][0].token);
+  expect(Object.values(localStorage).join(' ')).not.toMatch(/fixture-token/);
+}, 12000);
+
+test('a profile which appeared locally during the download is kept', async () => {
+  localStorage.clear();
+  const service = {
+    async readInitialProfile() {
+      replaceProfile(localStorage, fixture);
+      return { formatVersion: 1, profile: { ...fixture, history: [] } };
+    },
+  };
+  await expect(synchronizeInitialProfile({ storage: localStorage, session: {}, service, validateProfile }))
+    .resolves.toBe('conflict');
+  expect(readProfile(localStorage)).toEqual(fixture);
+});
+
+test('a malformed download or a conflicting remote profile preserves local storage', async () => {
+  localStorage.clear();
+  const service = {
+    readInitialProfile: vi.fn()
+      .mockResolvedValueOnce({ formatVersion: 2, profile: fixture })
+      .mockResolvedValueOnce({ formatVersion: 1, profile: { ...fixture, history: [] } }),
+    seedInitialProfile: vi.fn(),
+  };
+  const options = { storage: localStorage, session: {}, service, validateProfile };
+  await expect(synchronizeInitialProfile(options)).rejects.toThrow(/Invalid initial sync profile/);
+  expect(readProfile(localStorage)).toBeNull();
+  replaceProfile(localStorage, fixture);
+  await expect(synchronizeInitialProfile(options)).resolves.toBe('conflict');
+  expect(service.seedInitialProfile).not.toHaveBeenCalled();
+  expect(readProfile(localStorage)).toEqual(fixture);
+});
+
+test('an account created on another device during seeding is offered for comparison', async () => {
+  replaceProfile(localStorage, fixture);
+  const onConflict = vi.fn();
+  const service = {
+    readInitialProfile: vi.fn(async () => null),
+    seedInitialProfile: vi.fn(async () => ({
+      formatVersion: 1, profile: { ...fixture, currentCycle: 2, history: [] },
+    })),
+  };
+  const options = { storage: localStorage, session: {}, service, validateProfile, onConflict };
+
+  await expect(synchronizeInitialProfile(options)).resolves.toBe('conflict');
+  expect(onConflict).toHaveBeenCalledWith(expect.objectContaining({
+    requiresBasisChoice: true,
+    profiles: {
+      account: { cycle: 2, workouts: 0, weighings: 1, lastWorkoutDate: null },
+      device: { cycle: 1, workouts: 1, weighings: 1, lastWorkoutDate: '2026-11-25' },
+    },
+  }), expect.objectContaining({ local: fixture }));
+  expect(readProfile(localStorage)).toEqual(fixture);
+});
+
+test('two populated profiles can be reviewed and a basis selected without changing either copy', async () => {
+  const service = startedService();
+  const cloud = { ...fixture, currentCycle: 5 };
+  const localDate = '12-9-2025';
+  const device = {
+    ...fixture, currentCycle: 3,
+    history: fixture.history.map(row => ({ ...row, date: localDate, cycle: 3 })),
+    bodyWeights: [{ date: localDate, cycle: 3, workoutNumber: 1, bodyWeight: 76 }],
+  };
+  const session = await service.verifyCode(fixtureEmail, '123456');
+  const cloudSnapshot = await service.seedInitialProfile(session, { formatVersion: 1, profile: cloud });
+  service.seedInitialProfile.mockClear();
+
+  localStorage.setItem('language', 'en');
+  replaceProfile(localStorage, device);
+  render(<App syncService={service} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Settings' }, { timeout: 3500 }));
+  fireEvent.click(screen.getByRole('button', { name: 'Kelani Account' }));
+  const dialog = screen.getByRole('dialog', { name: 'Kelani Account' });
+
+  const sync = await signIn(dialog);
+  const localBefore = readProfile(localStorage);
+  fireEvent.click(sync);
+  const review = await within(dialog).findByRole('region', { name: 'Compare Your Profiles' });
+  expect(within(review).getByText(/Cycle 5 · Workouts: 1 · Weigh-ins: 1.*Last workout: Nov 25, 2026/)).toBeInTheDocument();
+  expect(within(review).getByText(/Cycle 3 · Workouts: 1 · Weigh-ins: 1.*Last workout: Sep 12, 2025/)).toBeInTheDocument();
+
+  const accountChoice = within(review).getByRole('radio', { name: /Account profile/ });
+  const deviceChoice = within(review).getByRole('radio', { name: /Profile on this device/ });
+  expect(accountChoice).not.toBeChecked();
+  expect(deviceChoice).not.toBeChecked();
+  fireEvent.click(accountChoice);
+  expect(accountChoice).toBeChecked();
+  fireEvent.click(deviceChoice);
+  expect(deviceChoice).toBeChecked();
+  expect(accountChoice).not.toBeChecked();
+
+  expect(service.seedInitialProfile).not.toHaveBeenCalled();
+  expect(readProfile(localStorage)).toEqual(localBefore);
+  expect(await service.readInitialProfile(session)).toEqual(cloudSnapshot);
+}, 12000);
+
+test('the App only replaces the account after an explicit second confirmation', async () => {
+  localStorage.setItem('language', 'en');
+  replaceProfile(localStorage, fixture);
+  const service = startedService();
+  let account = { formatVersion: 1, profile: { ...fixture, currentCycle: 7 } };
+  service.readInitialProfile.mockImplementation(async () => account);
+  service.replaceInitialProfile = vi.fn(async (_session, { expected, replacement }) => {
+    expect(expected).toEqual(account);
+    account = replacement;
+    return { applied: true, snapshot: account };
+  });
+
+  render(<App syncService={service} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Settings' }, { timeout: 3500 }));
+  fireEvent.click(screen.getByRole('button', { name: 'Kelani Account' }));
+  const dialog = screen.getByRole('dialog', { name: 'Kelani Account' });
+  fireEvent.click(await signIn(dialog));
+
+  const review = await within(dialog).findByRole('region', { name: 'Compare Your Profiles' });
+  const reviewButton = within(review).getByRole('button', { name: 'Review your choice' });
+  expect(reviewButton).toBeDisabled();
+  fireEvent.click(within(review).getByRole('radio', { name: /Account profile/ }));
+  fireEvent.click(reviewButton);
+  expect(within(review).getByText(/account profile will become active/)).toBeInTheDocument();
+  fireEvent.click(within(review).getByRole('button', { name: 'Cancel' }));
+  expect(service.replaceInitialProfile).not.toHaveBeenCalled();
+  expect(within(review).getByRole('radio', { name: /Account profile/ })).not.toBeChecked();
+
+  fireEvent.click(within(review).getByRole('radio', { name: /Profile on this device/ }));
+  fireEvent.click(within(review).getByRole('button', { name: 'Review your choice' }));
+  expect(service.replaceInitialProfile).not.toHaveBeenCalled();
+  fireEvent.click(within(review).getByRole('button', { name: 'Confirm your choice' }));
+
+  await within(dialog).findByText('This device’s profile is now in your account.');
+  expect(service.replaceInitialProfile).toHaveBeenCalledTimes(1);
+  expect(account.profile.currentCycle).toBe(1);
+  expect(within(dialog).getByRole('button', { name: /Download Account profile/ })).toBeInTheDocument();
+}, 12000);
+
+test('the App loads the chosen account profile and exports the former local profile as a restorable backup', async () => {
+  localStorage.setItem('language', 'en');
+  replaceProfile(localStorage, fixture);
+  const service = startedService();
+  const account = { formatVersion: 1, profile: { ...fixture, currentCycle: 7 } };
+  service.readInitialProfile.mockResolvedValue(account);
+  service.replaceInitialProfile = vi.fn();
+
+  render(<App syncService={service} />);
+  const openAccount = async () => {
+    fireEvent.click(await screen.findByRole('button', { name: 'Settings' }, { timeout: 3500 }));
+    fireEvent.click(screen.getByRole('button', { name: 'Kelani Account' }));
+    return screen.getByRole('dialog', { name: 'Kelani Account' });
+  };
+  const dialog = await openAccount();
+  const sync = await signIn(dialog);
+  const before = readProfile(localStorage);
+  fireEvent.click(sync);
+  const review = await within(dialog).findByRole('region', { name: 'Compare Your Profiles' });
+  fireEvent.click(within(review).getByRole('radio', { name: /Account profile/ }));
+  fireEvent.click(within(review).getByRole('button', { name: 'Review your choice' }));
+  fireEvent.click(within(review).getByRole('button', { name: 'Confirm your choice' }));
+
+  await waitFor(() => expect(readProfile(localStorage).currentCycle).toBe(7));
+  expect(readProfile(localStorage).restTimeSeconds).toBe(before.restTimeSeconds);
+  expect(service.replaceInitialProfile).not.toHaveBeenCalled();
+  expect(readProfileSyncRecovery(localStorage, 'fixture-account')).toEqual([
+    expect.objectContaining({ side: 'device', profile: before }),
+  ]);
+
+  const recoveryDialog = screen.queryByRole('dialog', { name: 'Kelani Account' }) ?? await openAccount();
+  if (!within(recoveryDialog).queryByRole('button', { name: /Download Profile on this device/ })) {
+    await signIn(recoveryDialog);
+  }
+  const exportButton = await within(recoveryDialog).findByRole('button', { name: /Download Profile on this device/ });
+  const originalCreate = URL.createObjectURL;
+  const originalRevoke = URL.revokeObjectURL;
+  const create = vi.fn(() => 'blob:recovery-test');
+  const revoke = vi.fn();
+  URL.createObjectURL = create;
+  URL.revokeObjectURL = revoke;
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+  try {
+    fireEvent.click(exportButton);
+    expect(click).toHaveBeenCalledTimes(1);
+    const backup = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(JSON.parse(reader.result));
+      reader.onerror = reject;
+      reader.readAsText(create.mock.calls[0][0]);
+    });
+    expect(validateImportedBackup(backup)).toBe(true);
+    const other = new Map();
+    const storage = {
+      getItem: key => other.get(key) ?? null,
+      setItem: (key, value) => other.set(key, value),
+      removeItem: key => other.delete(key),
+    };
+    storeImportedBackup(storage, backup.data);
+    expect(readProfile(storage)).toEqual(before);
+    await waitFor(() => expect(revoke).toHaveBeenCalledWith('blob:recovery-test'), { timeout: 1800 });
+  } finally {
+    click.mockRestore();
+    URL.createObjectURL = originalCreate;
+    URL.revokeObjectURL = originalRevoke;
+  }
+}, 12000);
+
+test('a rate-limited code request tells the user to wait and allows a later attempt', async () => {
+  localStorage.setItem('language', 'en');
+  const service = startedService();
+  service.requestCode.mockRejectedValueOnce(Object.assign(new Error(), { status: 429 }));
+  render(<App syncService={service} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Kelani Account' }, { timeout: 3500 }));
+  const dialog = screen.getByRole('dialog', { name: 'Kelani Account' });
+  fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Enable sync' }));
+  const email = within(dialog).getByLabelText('Email address');
+  await waitFor(() => expect(email).toBeEnabled());
+  fireEvent.change(email, { target: { value: fixtureEmail } });
+  const actionRow = within(dialog).getByRole('button', { name: 'Create account' }).parentElement;
+  expect(actionRow).toHaveClass('kelani-button-grid');
+  expect(within(actionRow).getAllByRole('button').map(button => button.textContent)).toEqual([
+    'Send sign-in code', 'Create account', 'Close',
+  ]);
+  service.requestRegistrationCode.mockRejectedValueOnce(Object.assign(new Error(), { code: 'signup_disabled' }));
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Create account' }));
+  expect(await within(dialog).findByRole('alert')).toHaveTextContent('Registration is currently closed.');
+  expect(within(dialog).queryByLabelText('One-time code')).not.toBeInTheDocument();
+  const send = within(dialog).getByRole('button', { name: 'Send sign-in code' });
+  fireEvent.click(send);
+  expect(await within(dialog).findByRole('alert')).toHaveTextContent('Wait before requesting another code.');
+  expect(within(dialog).queryByLabelText('One-time code')).not.toBeInTheDocument();
+  fireEvent.click(send);
+  expect(await within(dialog).findByLabelText('One-time code')).toBeEnabled();
+  expect(service.requestCode).toHaveBeenCalledTimes(2);
+});
+
+function sharedSyncService() {
+  let snapshot = null;
+  return {
+    ...startedService(),
+    readInitialProfile: vi.fn(async () => snapshot),
+    seedInitialProfile: vi.fn(async (_session, initial) => {
+      snapshot ??= { ...initial, revision: 1 };
+      return snapshot;
+    }),
+    replaceInitialProfile: vi.fn(async (_session, { expected, replacement, isLocalCurrent }) => {
+      if (snapshot.revision !== expected.revision || !isLocalCurrent()) return { applied: false, snapshot };
+      snapshot = { ...replacement, revision: snapshot.revision + 1 };
+      return { applied: true, snapshot };
+    }),
+  };
+}
+
+function newDevice(service, index) {
+  const values = new Map();
+  const storage = {
+    getItem: key => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, value),
+    removeItem: key => values.delete(key),
+  };
+  const session = { account: 'fixture-shared-account', token: `fixture-device-${index}` };
+  const options = { storage, session, service, validateProfile };
+  return {
+    options,
+    read: () => readProfile(storage),
+    save: changes => replaceProfile(storage, { ...readProfile(storage), ...changes }),
+    sync: overrides => synchronizeInitialProfile({ ...options, ...overrides }),
+  };
+}
+
+function completedRows(number, lifts) {
+  const snapshot = {
+    ...workoutSnapshot, number,
+    completedAt: `2026-11-${20 + number}T10:00:00.000Z`,
+    lifts: workoutSnapshot.lifts.filter(row => lifts.includes(row.lift)),
+  };
+  return snapshot.lifts.map(({ lift }) => ({
+    date: `${20 + number}-11-2026`, cycle: 1, workoutNumber: number, lift, workoutSnapshot: snapshot,
+  }));
+}
+
+async function connectThreeDevices() {
+  const service = sharedSyncService();
+  const devices = [0, 1, 2].map(index => newDevice(service, index));
+  replaceProfile(devices[0].options.storage, fixture);
+  expect(await devices[0].sync()).toBe('uploaded');
+  for (const device of devices.slice(1)) expect(await device.sync()).toBe('restored');
+  return { service, devices };
+}
+
+test.each([[0, 1, 2], [2, 0, 1]])(
+  'three offline installations converge with reconnect order %j, %j, %j',
+  async (first, second, third) => {
+    const { service, devices } = await connectThreeDevices();
+    for (const [index, device] of devices.entries()) {
+      const profile = device.read();
+      device.save({
+        restTimeSeconds: 240 + index,
+        history: [...profile.history, ...completedRows(index + 2, ['Squat', 'Bench'])],
+        bodyWeights: [...profile.bodyWeights, {
+          date: `${26 + index}-11-2026`, cycle: 1, workoutNumber: index + 2, bodyWeight: 79 + index,
+        }],
+      });
+    }
+    const ordered = [first, second, third].map(index => devices[index]);
+    const write = service.replaceInitialProfile.getMockImplementation();
+    service.replaceInitialProfile.mockImplementationOnce(async (...args) => {
+      expect((await write(...args)).applied).toBe(true);
+      throw new Error('Response lost');
+    });
+    const unchanged = ordered[0].read();
+    await expect(ordered[0].sync()).rejects.toThrow('Response lost');
+    expect(ordered[0].read()).toEqual(unchanged);
+    for (const device of ordered.slice(1)) expect(await device.sync()).toBe('received');
+    expect(await service.readInitialProfile()).toHaveProperty('revision', 4);
+    for (const device of devices) {
+      await device.sync();
+      const { history, bodyWeights, restTimeSeconds } = device.read();
+      expect(getCompletedWorkoutCount(history, 1)).toBe(4);
+      expect(history.filter(row => row.workoutNumber === 2).map(row => row.lift)).toEqual(['Squat', 'Bench']);
+      expect(bodyWeights.map(row => row.bodyWeight)).toEqual([80.2, 79, 80, 81]);
+      expect(restTimeSeconds).toBe(240 + devices.indexOf(device));
+    }
+    expect(await service.readInitialProfile()).toHaveProperty('revision', 4);
+  },
+);
+
+test('a dated weigh-in conflict is resolved only against the reviewed copies and reaches a third device', async () => {
+  const { service, devices: [a, b, c] } = await connectThreeDevices();
+  const corrected = weight => [{ ...fixture.bodyWeights[0], bodyWeight: weight }];
+  a.save({ bodyWeights: corrected(79.5) });
+  b.save({ bodyWeights: corrected(81) });
+  expect(await a.sync()).toBe('synced');
+  const review = vi.fn();
+  expect(await b.sync({ onMergeConflict: review })).toBe('merge-conflict');
+  const [[comparison, expected]] = review.mock.calls;
+  expect(comparison.weighingConflicts[0]).toMatchObject({
+    key: '2026-11-25', account: [{ bodyWeight: 79.5 }], device: [{ bodyWeight: 81 }],
+  });
+  expect(b.read().bodyWeights[0].bodyWeight).toBe(81);
+
+  c.save({ history: [...c.read().history, ...completedRows(2, ['Squat'])] });
+  expect(await c.sync()).toBe('received');
+  const choices = { weighings: { '2026-11-25': 'device' } };
+  await expect(resolveProfileSyncRecords({ ...b.options, expected, choices })).resolves.toBe('changed');
+  expect((await service.readInitialProfile()).profile.bodyWeights[0].bodyWeight).toBe(79.5);
+  expect(await b.sync({ onMergeConflict: review })).toBe('merge-conflict');
+  await expect(resolveProfileSyncRecords({
+    ...b.options, expected: review.mock.lastCall[1], choices,
+  })).resolves.toBe('received');
+  expect(readProfileSyncRecovery(b.options.storage, b.options.session.account)).toMatchObject([
+    { side: 'account', profile: { bodyWeights: [{ bodyWeight: 79.5 }] } },
+  ]);
+  for (const device of [a, b, c]) {
+    await device.sync();
+    expect(device.read().bodyWeights[0].bodyWeight).toBe(81);
+    expect(getCompletedWorkoutCount(device.read().history, 1)).toBe(2);
+  }
+});
+
+test('a started workout and separately completed versions of the same slot are kept intact', async () => {
+  const { service, devices: [a, b, c] } = await connectThreeDevices();
+  a.save({ history: [...a.read().history, ...completedRows(2, ['Squat'])] });
+  expect(await a.sync()).toBe('synced');
+  b.save({ inProgress: { currentCycle: 1, workouts: [{
+    number: 2, sets: [{ done: true, weight: 60, reps: 3 }],
+  }] } });
+  c.save({ history: [...c.read().history, ...completedRows(2, ['Bench'])] });
+  const savedB = b.read();
+  const savedC = c.read();
+  expect(await b.sync()).toBe('started-workout');
+  expect(await c.sync()).toBe('merge-conflict');
+  expect(b.read()).toEqual(savedB);
+  expect(c.read()).toEqual(savedC);
+  expect(await service.readInitialProfile()).toHaveProperty('revision', 2);
+});
+
+test('importing a backup removes its link to the previous sync baseline', async () => {
+  const { devices: [a] } = await connectThreeDevices();
+  const { storage } = a.options;
+  expect(storage.getItem(PROFILE_SYNC_BASE_KEY)).not.toBeNull();
+  storeImportedBackup(storage, { ...fixture, history: [] });
+  expect(storage.getItem(PROFILE_SYNC_BASE_KEY)).toBeNull();
+  expect(await a.sync()).toBe('conflict');
+});
+
+test('the normal App reviews a conflicting offline weighing and loads the chosen weight and incoming workout', async () => {
+  localStorage.setItem('language', 'en');
+  replaceProfile(localStorage, fixture);
+  const service = sharedSyncService();
+  render(<App syncService={service} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Settings' }, { timeout: 3500 }));
+  fireEvent.click(screen.getByRole('button', { name: 'Kelani Account' }));
+  const dialog = screen.getByRole('dialog', { name: 'Kelani Account' });
+  const sync = await signIn(dialog);
+  fireEvent.click(sync);
+  await within(dialog).findByText('Your profile is ready to restore on a new installation.');
+
+  const common = await service.readInitialProfile();
+  const local = readProfile(localStorage);
+  const weighIn = (profile, bodyWeight) => [{ ...profile.bodyWeights[0], bodyWeight }];
+  replaceProfile(localStorage, { ...local, bodyWeights: weighIn(local, 81) });
+  await service.replaceInitialProfile({}, {
+    expected: common, isLocalCurrent: () => true,
+    replacement: { formatVersion: 1, profile: {
+      ...common.profile,
+      history: [...common.profile.history, ...completedRows(2, ['Squat'])],
+      bodyWeights: weighIn(common.profile, 79.5),
+    } },
+  });
+  fireEvent.click(sync);
+
+  const review = await within(dialog).findByRole('region', { name: 'Review Weigh-Ins' });
+  const confirm = within(review).getByRole('button', { name: 'Confirm weigh-ins' });
+  expect(confirm).toBeDisabled();
+  expect(within(review).getByRole('radio', { name: /Profile on this device.*81 kg/ })).not.toBeChecked();
+  fireEvent.click(within(review).getByRole('radio', { name: /Account profile.*79[.,]5 kg/ }));
+  fireEvent.click(confirm);
+  await waitFor(() => {
+    const saved = readProfile(localStorage);
+    expect(saved.bodyWeights[0].bodyWeight).toBe(79.5);
+    expect(getCompletedWorkoutCount(saved.history, 1)).toBe(2);
+    expect(saved.restTimeSeconds).toBe(local.restTimeSeconds);
+    expect(saved.inProgress.workouts.find(workout => workout.number === 2)?.completed).toBe(true);
+  });
+  expect(readProfileSyncRecovery(localStorage, 'fixture-account')).toMatchObject([
+    { side: 'device', profile: { bodyWeights: [{ bodyWeight: 81 }] } },
+  ]);
+}, 12000);
+
+function conflictingSquat(number, weight, { completion = '00', previous = null, failedWeight = null } = {}) {
+  const rows = completedRows(number, ['Squat']);
+  const [row] = rows;
+  const sets = [{ label: 'TOP', reps: 1, weight, done: true }];
+  if (failedWeight) sets.push({ label: 'TOP', reps: 1, weight: failedWeight, done: false, failed: true });
+  const summary = { lift: 'Squat', oneRMToday: weight, e1RMToday: weight };
+  if (previous) Object.assign(summary, {
+    previousBest1RM: previous, previousBestE1RM: previous, best1RM: previous, bestE1RM: previous,
+  });
+  return {
+    ...row, topWeight: weight, topReps: 1, e1rm: weight, oneRMToday: weight,
+    workoutSnapshot: {
+      ...row.workoutSnapshot,
+      completedAt: row.workoutSnapshot.completedAt.replace('10:00:00.000Z', `10:00:${completion}.000Z`),
+      lifts: [{ lift: 'Squat', sets }],
+      completedSummary: { ...summary, results: [{ ...summary }] },
+    },
+  };
+}
+
+test('a failed connection preserves both workout edits until reconnect and conflict resolution', async () => {
+  const { service, devices: [a, b] } = await connectThreeDevices();
+  const remoteWorkout = conflictingSquat(2, 150);
+  const localWorkout = conflictingSquat(2, 110, { completion: '01' });
+  const networkError = new TypeError('Failed to fetch');
+  const before = await service.readInitialProfile();
+
+  const restDay = completedAt => ({
+    cycle: 1, workoutNumber: 3, date: '23-11-2026', restDay: true,
+    workoutSnapshot: { number: 3, type: 'rest', completed: true, completedAt },
+  });
+  const accountRest = restDay('2026-11-23T09:00:00Z');
+  a.save({ history: [...a.read().history, remoteWorkout, accountRest] });
+  b.save({ history: [...b.read().history, localWorkout, restDay('2026-11-23T09:15:00Z')] });
+  service.readInitialProfile.mockRejectedValueOnce(networkError).mockRejectedValueOnce(networkError);
+
+  await expect(a.sync()).rejects.toBe(networkError);
+  await expect(b.sync()).rejects.toBe(networkError);
+  expect(a.read().history).toContainEqual(remoteWorkout);
+  expect(b.read().history).toContainEqual(localWorkout);
+  expect(await service.readInitialProfile()).toEqual(before);
+
+  expect(await a.sync()).toBe('synced');
+  const review = vi.fn();
+  expect(await b.sync({ onMergeConflict: review })).toBe('merge-conflict');
+  expect(review.mock.lastCall[0].workoutConflicts.map(workout => workout.key)).toEqual(['1:2']);
+  await expect(resolveProfileSyncRecords({
+    ...b.options,
+    choices: { workouts: { '1:2': 'device' } },
+    expected: review.mock.lastCall[1],
+  })).resolves.toBe('received');
+  expect(await a.sync()).toBe('received');
+  expect(a.read().history).toEqual(b.read().history);
+  expect(b.read().history.filter(row => row.restDay)).toEqual([accountRest]);
+  expect(b.read().history).toContainEqual(localWorkout);
+  expect(readProfileSyncRecovery(b.options.storage, b.options.session.account)[0].profile.history)
+    .toContainEqual(remoteWorkout);
+});
+
+test('choosing a workout removes the rejected PR and converges on three devices, including a stale confirmation', async () => {
+  const { service, devices: [a, b, c] } = await connectThreeDevices();
+  const rejected = conflictingSquat(2, 150);
+  const selected = conflictingSquat(2, 110, { completion: '01', failedWeight: 190 });
+  const later = conflictingSquat(3, 95, { previous: 150 });
+  a.save({ history: [...a.read().history, rejected], prs: { ...maxes, Squat: 150 },
+    oneRMs: { ...maxes, Squat: 150 }, restTimeSeconds: 240 });
+  b.save({ history: [...b.read().history, selected], prs: { ...maxes, Squat: 110 },
+    oneRMs: { ...maxes, Squat: 110 } });
+  expect(await a.sync()).toBe('synced');
+  expect(await c.sync()).toBe('received');
+  const review = vi.fn();
+  expect(await b.sync({ onMergeConflict: review })).toBe('merge-conflict');
+  const initialExpected = review.mock.lastCall[1];
+
+  c.save({ history: [...c.read().history, later], prs: { ...maxes, Squat: 150 },
+    oneRMs: { ...maxes, Squat: 150 }, restTimeSeconds: 420 });
+  expect(await c.sync()).toBe('synced');
+  const choices = { workouts: { '1:2': 'device' } };
+  await expect(resolveProfileSyncRecords({
+    ...b.options, choices, expected: initialExpected,
+  })).resolves.toBe('changed');
+  expect((await service.readInitialProfile()).profile.history.find(row => row.workoutNumber === 2)).toEqual(rejected);
+
+  expect(await b.sync({ onMergeConflict: review })).toBe('merge-conflict');
+  await expect(resolveProfileSyncRecords({
+    ...b.options, choices, expected: review.mock.lastCall[1],
+  })).resolves.toBe('received');
+  expect(readProfileSyncRecovery(b.options.storage, b.options.session.account)[0].profile.history).toContainEqual(rejected);
+
+  for (const device of [a, c]) expect(await device.sync()).toBe('received');
+  for (const [index, device] of [a, b, c].entries()) {
+    const synced = device.read();
+    expect(synced.history.filter(row => row.workoutNumber === 2)).toEqual([selected]);
+    expect(synced.history.find(row => row.workoutNumber === 3).workoutSnapshot.completedSummary).not.toHaveProperty('previousBest1RM');
+    expect(calculatePrsFromHistory(synced.history).Squat).toBe(110);
+    expect(synced.prs.Squat).toBe(110);
+    expect(synced.oneRMs.Squat).toBe(110);
+    expect(synced.restTimeSeconds).toBe([240, undefined, 420][index]);
+  }
+  expect(readProfileSyncRecovery(c.options.storage, c.options.session.account)[0].profile.history).toContainEqual(rejected);
+  expect((await service.readInitialProfile()).profile.history.filter(row => row.workoutNumber === 2)).toEqual([selected]);
+});
+
+test('a previously unseen workout from a third device still requires review', async () => {
+  const { devices: [a, b, c] } = await connectThreeDevices();
+  const [first, second, unseen] = [120, 110, 130].map((weight, index) =>
+    conflictingSquat(2, weight, { completion: `0${index}` }));
+  for (const [index, device] of [a, b, c].entries()) {
+    device.save({ history: [...device.read().history, [first, second, unseen][index]] });
+  }
+  expect(await a.sync()).toBe('synced');
+  const review = vi.fn();
+  expect(await b.sync({ onMergeConflict: review })).toBe('merge-conflict');
+  await expect(resolveProfileSyncRecords({
+    ...b.options, choices: { workouts: { '1:2': 'account' } }, expected: review.mock.lastCall[1],
+  })).resolves.toBe('received');
+  expect(await c.sync({ onMergeConflict: review })).toBe('merge-conflict');
+  expect(review.mock.lastCall[0].workoutConflicts).toMatchObject([{ account: [first], device: [unseen] }]);
+});
+
+test('the normal App displays both sets and confirms the workout choice before replacing it', async () => {
+  localStorage.setItem('language', 'en');
+  replaceProfile(localStorage, fixture);
+  const service = sharedSyncService();
+  render(<App syncService={service} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Settings' }, { timeout: 3500 }));
+  fireEvent.click(screen.getByRole('button', { name: 'Kelani Account' }));
+  const dialog = screen.getByRole('dialog', { name: 'Kelani Account' });
+  const sync = await signIn(dialog);
+  fireEvent.click(sync);
+  await within(dialog).findByText('Your profile is ready to restore on a new installation.');
+
+  const common = await service.readInitialProfile();
+  const local = readProfile(localStorage);
+  const winner = conflictingSquat(2, 110, { failedWeight: 190 });
+  const discarded = conflictingSquat(2, 150, { completion: '01' });
+  replaceProfile(localStorage, {
+    ...local, history: [...local.history, discarded],
+    prs: { ...local.prs, Squat: 150 }, oneRMs: { ...local.oneRMs, Squat: 150 },
+  });
+  await service.replaceInitialProfile({}, { expected: common, isLocalCurrent: () => true,
+    replacement: { formatVersion: 1, profile: {
+      ...common.profile, history: [...common.profile.history, winner],
+    } } });
+  fireEvent.click(sync);
+
+  const review = await within(dialog).findByRole('region', { name: 'Review Workouts' });
+  const confirm = within(review).getByRole('button', { name: 'Confirm your choices' });
+  expect(confirm).toBeDisabled();
+  expect(within(review).getByText('1 × 110 kg')).toBeInTheDocument();
+  expect(within(review).getByText('1 × 150 kg')).toBeInTheDocument();
+  expect(within(review).getByText(/1 × 190 kg.*Set not completed/)).toBeInTheDocument();
+  fireEvent.click(within(review).getByRole('radio', { name: 'Account profile' }));
+  expect(readProfile(localStorage).history).toContainEqual(discarded);
+  fireEvent.click(confirm);
+  await waitFor(() => {
+    const saved = readProfile(localStorage);
+    expect(saved.history.filter(row => row.workoutNumber === 2)).toEqual([winner]);
+    expect(saved.prs.Squat).toBe(110);
+    expect(saved.oneRMs.Squat).toBe(110);
+    expect(saved.inProgress.workouts.find(workout => workout.number === 2)?.lifts?.[0].sets[0].weight).toBe(110);
+  });
+  expect(readProfileSyncRecovery(localStorage, 'fixture-account')[0].profile.history).toContainEqual(discarded);
+}, 12000);
+
+
+test('Android account restores the remembered session and signing out clears it before revocation', async () => {
+  const account = 'fixture-account';
+  let saved = JSON.stringify({ account, email: fixtureEmail, refreshToken: 'first-refresh' });
+  const credentialStore = {
+    loadCredential: vi.fn(async () => ({ credential: saved })),
+    saveCredential: vi.fn(async ({ credential }) => { saved = credential; }),
+    clearCredential: vi.fn(async () => { saved = undefined; }),
+  };
+  localStorage.setItem('kelani-profile-sync-v1', JSON.stringify({ enabled: true, account }));
+  const service = {
+    refreshSession: vi.fn(async () => ({ account, token: 'new-access', refreshToken: 'new-refresh' })),
+    signOutDevice: vi.fn(async () => { expect(saved).toBeUndefined(); }),
+  };
+
+  function TestAccount() {
+    const [session, setSession] = React.useState(null);
+    return <ProfileSyncSection session={session} setSession={setSession} t={translations.en}
+      service={service} storage={localStorage} credentialStore={credentialStore}
+      trigger={open => <button onClick={open}>Account</button>}
+      Modal={({ children }) => children} buttonStyle={() => ({})} />;
+  }
+
+  render(<TestAccount />);
+  expect(service.refreshSession).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Account' }));
+  const signOut = await screen.findByRole('button', { name: 'Sign out on this device' });
+  expect(service.refreshSession).toHaveBeenCalledWith('first-refresh');
+  expect(JSON.parse(saved).refreshToken).toBe('new-refresh');
+  fireEvent.click(signOut);
+  await screen.findByRole('button', { name: 'Send sign-in code' });
+  expect(credentialStore.clearCredential).toHaveBeenCalledOnce();
+  expect(service.signOutDevice).toHaveBeenCalledWith('new-access');
+});
+
+test('Android secure-storage availability responses skip recovery when unavailable', async () => {
+  localStorage.setItem('kelani-profile-sync-v1', JSON.stringify({ enabled: true, account: 'fixture-account' }));
+  const service = { refreshSession: vi.fn() };
+  const credentialStore = {
+    available: vi.fn(async () => ({ available: false })),
+    loadCredential: vi.fn(),
+  };
+
+  function TestAccount() {
+    const [session, setSession] = React.useState(null);
+    return <ProfileSyncSection session={session} setSession={setSession} t={translations.en}
+      service={service} storage={localStorage} credentialStore={credentialStore}
+      trigger={open => <button onClick={open}>Account</button>}
+      Modal={({ children }) => children} buttonStyle={() => ({})} />;
+  }
+
+  render(<TestAccount />);
+  fireEvent.click(screen.getByRole('button', { name: 'Account' }));
+  await screen.findByRole('textbox', { name: 'Email address' });
+  expect(credentialStore.available).toHaveBeenCalledOnce();
+  expect(credentialStore.loadCredential).not.toHaveBeenCalled();
+  expect(service.refreshSession).not.toHaveBeenCalled();
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
+
+test.each([PROFILE_KEY, PROFILE_SYNC_BASE_KEY])('account takeover survives interruption before writing %s', async interruptedKey => {
+  const local = { ...fixture, currentCycle: 2 };
+  const remote = { formatVersion: 1, profile: { ...fixture, currentCycle: 7 } };
+  replaceProfile(localStorage, local);
+  const service = { readInitialProfile: vi.fn(async () => remote), replaceInitialProfile: vi.fn() };
+  const options = { storage: localStorage, session: { account: 'retry-test' }, service, validateProfile };
+  const expected = { local: readProfile(localStorage), snapshot: remote };
+  const interruptedStorage = {
+    getItem: key => localStorage.getItem(key),
+    removeItem: key => localStorage.removeItem(key),
+    setItem(key, value) {
+      if (key === interruptedKey) throw new Error('interrupted');
+      localStorage.setItem(key, value);
+    },
+  };
+  await expect(applyInitialProfileBasis({ ...options, storage: interruptedStorage, basis: 'account', expected }))
+    .rejects.toThrow('interrupted');
+  if (interruptedKey === PROFILE_KEY) {
+    expect(readProfile(localStorage)).toEqual(expected.local);
+    expect(await applyInitialProfileBasis({ ...options, basis: 'account', expected })).toBe('restored');
+  }
+  expect(await synchronizeInitialProfile(options)).toBe('uploaded');
+  expect(readProfile(localStorage)).toMatchObject({ currentCycle: 7, history: fixture.history });
+  expect(readProfileSyncRecovery(localStorage, 'retry-test').map(entry => entry.profile)).toEqual([expected.local]);
+  expect(service.replaceInitialProfile).not.toHaveBeenCalled();
+});

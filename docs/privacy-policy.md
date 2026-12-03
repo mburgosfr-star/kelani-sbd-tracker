@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Last updated: 2026-11-07
+Last updated: 2026-12-03
 
 Kelani SBD Tracker is an offline-first powerlifting tracker for Squat, Bench Press and Deadlift training.
 
@@ -20,7 +20,7 @@ The app stores your training data locally on your device. This may include:
 - App settings such as language, rest time, training approach, meet-day preference and equipment weight limits
 - Optional calendar settings and links to calendar events created by Kelani
 
-This app data stays on your device unless you choose to export or share it. The optional Android calendar integration described below also writes brief workout events to the calendar you select.
+This app data stays on your device unless you choose to export, share or synchronize it. The optional Android calendar integration described below also writes brief workout events to the calendar you select.
 
 ## Local automatic backup history
 
@@ -50,7 +50,7 @@ Kelani stores the selected calendar's ID, name, account name and account type, t
 
 ## Accounts
 
-Kelani SBD Tracker does not use accounts. You do not need to sign in, register or provide an email address.
+Local training requires no account or email address. In versions that offer **Kelani Account**, profile sync is off by default. Requesting a sign-in code sends your email address to the configured Supabase service. Its email delivery provider processes your email address to deliver the code. If you choose to stay signed in on Android, Kelani encrypts the session credential using Android Keystore and excludes it from app backups. Choosing **Sync your profile** transfers completed workout history, records, weigh-ins, training model and cycle to your account so other signed-in devices can retrieve them. Device settings and in-progress workouts stay local. Turning sync off or clearing one device leaves the account copy in place. For questions about your account data or to request its removal, use the contact address below.
 
 If you choose a calendar linked to an external account, that account is managed by the calendar provider, not by Kelani.
 
@@ -90,7 +90,7 @@ Your app data is kept locally on your device. Events added to a selected calenda
 
 You can delete your local training data through **Settings → Data & backups → Manage → Delete all data**, after a separate confirmation. You can also clear the app data, uninstall the app, or replace the local record with an imported backup. Resetting the app does not delete separate backup files or events already written to a calendar.
 
-Because Kelani SBD Tracker does not use accounts or an app server, the developer does not hold a server-side copy of your local app data. If you voluntarily send an email or other message, that message and its contents may remain in the developer's mailbox until deleted.
+If you train locally, Kelani holds no server-side copy of your profile. If you choose profile sync, your account holds the synchronized data described above. If you voluntarily send an email or other message, that message and its contents may remain in the developer's mailbox until deleted.
 
 ## Security
 

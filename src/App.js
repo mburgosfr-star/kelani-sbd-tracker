@@ -9,6 +9,9 @@ import { adaptiveFontSize, fitScreenContent, screenFontCandidates, scrollRegions
 import { createBackupHistory, backupDay } from './backupHistory';
 import { getBackupHistoryIO, writeVerifiedNativeBackup } from './backupHistoryStorage';
 import BackupHistoryModal from './BackupHistoryModal';
+import ProfileSyncSection from './ProfileSyncSection';
+import { PROFILE_SYNC_PREFERENCE_KEY } from './profileSyncSession';
+import { PROFILE_SYNC_RECOVERY_KEY } from './initialProfileSync';
 import { responsiveFontSize } from './responsiveTypography';
 import { getDesktopBridge, isDesktopRuntime, DESKTOP_AUTOMATIC_BACKUP_PATH } from './desktopRuntime';
 import { BOTTOM_NAV_SPACE, APP_HEADER_SPACE, NAV_DIVIDER_INSET, screenContentPadding } from './appChromeLayout';
@@ -227,7 +230,7 @@ import StatsScreen from './StatsScreen';
 
 const PlateCalculator = React.lazy(() => import('./PlateCalculator'));
 
-import { PROFILE_KEY as STORAGE_KEY, readProfile, replaceProfile, saveProfile, clearProfile } from './workoutPersistence';
+import { PROFILE_KEY as STORAGE_KEY, PROFILE_SYNC_BASE_KEY, readProfile, replaceProfile, saveProfile, clearProfile } from './workoutPersistence';
 const WORKOUT_EFFORT_OPTIONS = ['easy', 'good', 'hard'];
 export const AUTO_BACKUP_PATH = 'Kelani SBD Tracker/Automatic Backups/kelani-sbd-tracker-v2-autosave.json';
 const AUTO_BACKUP_STATUS_KEY = 'kelani-sbd-tracker-auto-backup-status';
@@ -246,6 +249,7 @@ const RESTORABLE_APP_SCREENS = new Set(['dashboard', 'all', 'current', 'stats', 
 const DeviceAlertStatus = registerPlugin('DeviceAlertStatus');
 const RestTimerAlarm = registerPlugin('RestTimerAlarm');
 const BackupDocument = registerPlugin('BackupDocument');
+const ProfileSyncCredential = registerPlugin('ProfileSyncCredential');
 
 export function normalizePersistedRestTimerState(value, now = Date.now()) {
   let parsed = value;
@@ -1383,6 +1387,7 @@ export function isVerifiedManualBackupStatus(status) {
 }
 
 export function storeImportedBackup(storage, data) {
+  storage.removeItem(PROFILE_SYNC_BASE_KEY);
   replaceProfile(storage, data);
   storage.removeItem(AUTO_BACKUP_STATUS_KEY);
 }
@@ -3807,9 +3812,9 @@ export function WhatsNewModal({
   onClose,
 }) {
   const items = [
-    t.whatsNewLiftFrequencyItem,
-    t.whatsNewLevelTopSetsItem,
-    t.whatsNewSettingsLimitsItem,
+    t.whatsNewSyncAccessItem,
+    t.whatsNewSyncChoiceItem,
+    t.whatsNewSyncOfflineItem,
   ];
 
   return (
@@ -10137,7 +10142,7 @@ export function AllWorkouts({ workouts, timeline = null, planningUnavailable = f
   );
 }
 
-function Onboarding({ onStart, t }) {
+function Onboarding({ onStart, t, syncEntry }) {
   const [step, setStep] = useState(1);
   const [onboardingError, setOnboardingError] = useState('');
   const [selectedTrainingFocus, setSelectedTrainingFocus] = useState(SMART_TRAINING_FOCUSES.STANDARD);
@@ -10560,10 +10565,12 @@ function Onboarding({ onStart, t }) {
 
         <div style={{
           display: 'flex',
+          flexWrap: syncEntry ? 'wrap' : undefined,
           justifyContent: 'center',
           gap: 8,
           margin: 0,
         }}>
+          {step === 1 && syncEntry}
           {step === 1
             ? <DataSection t={t} importOnly={true} triggerOnly={true} />
             : <button type="button" onClick={() => setStep(current => Math.max(current - 1, 1))} style={{ width: 'var(--kelani-button-width)', minHeight: 'var(--kelani-button-height)', fontWeight: 700 }}>{t.onboardingBack}</button>}
@@ -10767,7 +10774,11 @@ export function BottomNav({ screen, onChange, t }) {
 
 
 export default
-function App() {
+function App({ syncService = null } = {}) {
+  const [syncSession, setSyncSession] = useState(null);
+  const credentialStore = Capacitor.getPlatform() === 'android' && Capacitor.isPluginAvailable('ProfileSyncCredential')
+    ? ProfileSyncCredential : globalThis.kelaniDesktop?.profileSyncCredential;
+  const [profileLoadRevision, setProfileLoadRevision] = useState(0);
   const [showLaunchSplash, setShowLaunchSplash] = useState(true);
 
   useEffect(() => {
@@ -11093,6 +11104,8 @@ function App() {
   const [meetPlannerAttempts, setMeetPlannerAttempts] = useState({});
   const [meetPrepChecklist, setMeetPrepChecklist] = useState({});
   const [showResetConfirm, setShowResetConfirm] = useState(false);
+  const [resetCredentialError, setResetCredentialError] = useState(false);
+  const resetting = useRef(false);
   const [showStartCycleConfirm, setShowStartCycleConfirm] = useState(false);
   const [plateCalculator, setPlateCalculator] = useState(null);
   const automaticBackupKeyRef = useRef(null);
@@ -11883,7 +11896,7 @@ function App() {
       console.error('Kon opgeslagen user data niet laden', e);
       setScreen('profileLoadError');
     }
-  }, []);
+  }, [profileLoadRevision]);
 
   const persistedProfile = useRef(null);
   const [profileSaveFailed, setProfileSaveFailed] = useState(false);
@@ -12444,7 +12457,23 @@ function switchClassicToSmart() {
   setSelectedIndex(safeIndex);
 }
 
-function handleResetApp() {
+async function handleResetApp() {
+  if (resetting.current) return;
+  setResetCredentialError(false);
+  if (syncService && credentialStore) {
+    resetting.current = true;
+    try {
+      await credentialStore.clearCredential();
+    } catch {
+      setResetCredentialError(true);
+      return;
+    } finally {
+      resetting.current = false;
+    }
+  }
+  setSyncSession(null);
+  localStorage.removeItem(PROFILE_SYNC_PREFERENCE_KEY);
+  localStorage.removeItem(PROFILE_SYNC_RECOVERY_KEY);
   setShowResetConfirm(false);
   setShowStartCycleConfirm(false);
   stopTimer();
@@ -15005,8 +15034,39 @@ if (screen === 'profileLoadError') return (
   </main>
 );
 
+function profileSyncEntry(onboarding = false) {
+  if (!syncService) return null;
+  return <ProfileSyncSection
+    session={syncSession} setSession={setSyncSession}
+    credentialStore={credentialStore}
+    t={t}
+    language={language}
+    weightUnit={weightUnit}
+    service={syncService}
+    storage={localStorage}
+    validateProfile={data => validateImportedBackup({ storageKey: STORAGE_KEY, data })}
+    onRestored={() => setProfileLoadRevision(revision => revision + 1)}
+    exportRecovery={(data, savedAt) => {
+      const now = new Date(savedAt);
+      const backup = buildBackupPayload(data, { now, appName: t.appName });
+      if (!validateImportedBackup(backup) || !validateBackupPayload(backup, data)) {
+        throw new Error('Profile recovery backup verification failed');
+      }
+      downloadJson(buildManualBackupFilename(now), JSON.stringify(backup, null, 2));
+    }}
+    trigger={open => onboarding
+      ? <button type="button" onClick={open} style={compactModalActionButtonStyle('secondary', 0)}>
+        {t.profileSyncTitle}
+      </button>
+      : <SettingsCard label={t.profileSyncTitle} tone="data" wide onAction={open} />}
+    Modal={SettingsModal}
+    buttonStyle={compactModalActionButtonStyle}
+    inputStyle={modalInputStyle()}
+  />;
+}
+
 if (screen === 'onboarding') {
-  return <Onboarding onStart={handleStart} t={t} />;
+  return <Onboarding onStart={handleStart} t={t} syncEntry={profileSyncEntry(true)} />;
 }
 
 if (screen !== 'onboarding' && !workouts.length) {
@@ -15905,9 +15965,10 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
       <DataSection
         t={t}
         profileForExport={hasLoadedData ? storedData : undefined}
-        onReset={() => setShowResetConfirm(true)}
+        onReset={() => { setResetCredentialError(false); setShowResetConfirm(true); }}
       />
 
+      {profileSyncEntry()}
 
       <SettingsCard
         label={t.calendarTitle} tone="data"
@@ -16533,6 +16594,7 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
       <p style={{ margin: '0 0 18px', color: THEME.muted, fontSize: 14, lineHeight: 1.45 }}>
         {t.resetConfirmText}
       </p>
+      {resetCredentialError && <p role="alert">{t.profileSyncRememberError}</p>}
 
       <div className="kelani-button-grid">
         <button

@@ -154,6 +154,12 @@ Calculated estimates, totals, ratios, gains and unit conversions retain their nu
 
 Older backups may contain estimates rounded to 2.5 kg and ratios rounded to two decimal places. When the original successful sets and bodyweight evidence are available, Kelani reconstructs those derived values on load and saves the corrected values in subsequent backups. Explicit seed/manual values and records whose original evidence is unavailable are not guessed. Your established level is protected, even if correcting an old estimate lowers a ratio. Recorded sets, outcomes, dates, settings, manual attempts and started workouts are preserved.
 
+## Optional Profile Sync
+
+If your build offers **Kelani Account**, you can continue training offline or enable sync in Settings. Existing profiles carry over when you update. Use the same approved email address on each device, enter the emailed code, then choose **Sync your profile**. On Android, **Stay signed in on this device** lets you synchronize again after restarting without requesting another code.
+
+Completed workouts, weigh-ins and starting values are shared. If two profiles have no common training history, review the counts before choosing a base. Choosing the account profile replaces the local profile, including any active workout; Kelani makes the previous profile available under recovery copies. Wait for the operation to finish. If interrupted, reopen the account screen and synchronize again. Signing out leaves your local training available.
+
 ## Optional Calendar and Sharing
 
 After granting Android calendar access, select a calendar and start the first sync manually. Kelani then keeps its workout events up to date. Program and Calendar use one shared plan covering the entire remaining cycle and at least 28 days ahead, extending into later cycles when necessary. Dates and future prescriptions can change after completed workouts or settings changes. Calendar events cover the planned lifting days, not rest days. Event titles use **C5W21 Kelani**. The description retains the technical Kelani identification marker. Generated titles are updated while custom titles are preserved. Title-only updates preserve manually moved event times; existing reminders remain unchanged.

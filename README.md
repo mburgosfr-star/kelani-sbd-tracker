@@ -58,7 +58,7 @@ Version 2.0.63, with fictional demo data.
 
 ## Privacy
 
-Core training works offline. Kelani has no automatic analytics or cloud sync. Optional calendar events may sync through your selected calendar provider; optional update checks contact GitHub. You choose whether to export or share data. Read the [privacy policy](docs/privacy-policy.md).
+Core training works offline. On builds that offer Kelani Account, you can optionally synchronize your profile. Kelani has no automatic analytics. Optional calendar events may sync through your selected calendar provider; optional update checks contact GitHub. You choose whether to export or share data. Read the [privacy policy](docs/privacy-policy.md).
 
 ## Help and Contribute
 

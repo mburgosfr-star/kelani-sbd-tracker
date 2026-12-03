@@ -1,0 +1,47 @@
+export const PROFILE_SYNC_PREFERENCE_KEY = 'kelani-profile-sync-v1';
+
+const invalidRefreshCodes = new Set([
+  'refresh_token_not_found', 'refresh_token_already_used', 'session_not_found', 'session_expired',
+]);
+
+export function isInvalidProfileSyncSession(error) {
+  return invalidRefreshCodes.has(error?.code);
+}
+
+export async function saveProfileSyncSession(store, session, issuer) {
+  if (!store || !session.refreshToken) throw new Error('Secure sign-in storage unavailable');
+  await store.saveCredential({
+    credential: JSON.stringify({
+      account: session.account, email: session.email, refreshToken: session.refreshToken, issuer,
+    }),
+  });
+}
+
+export async function refreshProfileSyncSession({ store, service, session, force = false }) {
+  if (!force && !(session.expiresAt <= Date.now() + 30000)) return session;
+  if (!session.refreshToken || typeof service.refreshSession !== 'function') return session;
+  const refreshed = await service.refreshSession(session.refreshToken);
+  if (refreshed.account !== session.account) throw new Error('Unexpected refreshed account');
+  const next = { ...refreshed, email: session.email, remembered: session.remembered };
+  if (next.remembered) await saveProfileSyncSession(store, next, service.sessionIssuer);
+  return next;
+}
+
+export async function restoreProfileSyncSession({ store, service, account }) {
+  const { credential } = await store.loadCredential();
+  if (!credential) return null;
+  let saved;
+  try {
+    saved = JSON.parse(credential);
+  } catch {
+    saved = null;
+  }
+  if (!saved || saved.account !== account || saved.issuer !== service.sessionIssuer ||
+      typeof saved.refreshToken !== 'string' || !saved.refreshToken || typeof saved.email !== 'string') {
+    await store.clearCredential();
+    return null;
+  }
+  return refreshProfileSyncSession({
+    store, service, session: { ...saved, remembered: true }, force: true,
+  });
+}
