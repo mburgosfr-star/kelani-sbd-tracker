@@ -122,7 +122,13 @@ jobs:
       # This command installs dependencies and repeats tests in its own clean
       # clone, without signing secrets or Gradle build/configuration caches.
       - name: Run isolated Izzy and NeoStore build
-        run: npm run android:izzy-test
+        env:
+          VITE_KELANI_SYNC_URL: ${{ vars.VITE_KELANI_SYNC_URL }}
+          VITE_KELANI_SYNC_PUBLIC_KEY: ${{ vars.VITE_KELANI_SYNC_PUBLIC_KEY }}
+        run: |
+          : "${VITE_KELANI_SYNC_URL:?Missing public sync URL for the Android candidate}"
+          : "${VITE_KELANI_SYNC_PUBLIC_KEY:?Missing publishable sync key for the Android candidate}"
+          npm run android:izzy-test
 
   release-sanity:
     name: Test app and isolated Android release build
