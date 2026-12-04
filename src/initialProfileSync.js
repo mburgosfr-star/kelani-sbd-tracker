@@ -2,6 +2,7 @@ import {
   compactProfileCheckpoint, packProfileSnapshots, PROFILE_SYNC_BASE_KEY, readProfile, replaceProfile,
   unpackProfileSnapshots,
 } from './workoutPersistence';
+import { workoutHasUserProgress } from './workoutStateMerge';
 import { normalizeBodyWeights } from './workoutHistoryStats';
 import { compareFullProfiles, sameValue } from './profileSyncComparison';
 import {
@@ -10,18 +11,20 @@ import {
 import { compareSyncWeighings, compareSyncWorkouts } from './profileSyncRecords';
 import { applyWorkoutResolutions, readWorkoutResolutions } from './profileSyncWorkoutResolution';
 
-// The first copy contains training history and the starting values needed to
-// open it on a new installation. Device settings and active work stay local.
-const profileFields = [
-  'version', 'prs', 'oneRMs', 'oneRMStateVersion', 'strengthPrecisionVersion',
-  'trainingModel', 'currentCycle',
+// Calendar access and active sets belong to the installation.
+const deviceSettings = ['calendarIntegration', 'restTimeSeconds'];
+const sharedFields = [
+  'weightUnit', 'programProfile', 'accessoryMode', 'preparationMode', 'workoutSetup',
+  'weightRounding', 'weightLimits', 'trainingFocus', 'cooldownMode', 'squatVariant',
+  'deadliftVariant', 'benchPressVariant', 'showWhatsNewAfterUpdates', 'checkForUpdatesAutomatically',
+  'smartIdealRouteStartCycle', 'meetPlannerAttempts', 'meetPrepChecklist',
+  'strengthRatioMaxes', 'accessoryPRs', 'prs', 'oneRMs', 'currentCycle', 'trainingModel',
 ];
-const deviceSettings = [
-  'weightUnit', 'restTimeSeconds', 'programProfile', 'accessoryMode', 'preparationMode',
-  'workoutSetup', 'weightRounding', 'weightLimits', 'trainingFocus', 'cooldownMode',
-  'squatVariant', 'deadliftVariant', 'benchPressVariant', 'showWhatsNewAfterUpdates',
-  'checkForUpdatesAutomatically', 'calendarIntegration',
-];
+const profileFields = ['version', 'oneRMStateVersion', 'strengthPrecisionVersion', ...sharedFields];
+function sharedValues(profile) {
+  return Object.fromEntries(sharedFields.filter(key => profile[key] !== undefined)
+    .map(key => [key, profile[key]]));
+}
 export const PROFILE_SYNC_RECOVERY_KEY = 'kelani-profile-sync-recovery-v1';
 
 function projectProfile(profile) {
@@ -46,7 +49,7 @@ function readSnapshot(snapshot, validateProfile) {
 
 function rememberBase(storage, session, profile) {
   storage.setItem(PROFILE_SYNC_BASE_KEY, JSON.stringify({
-    account: session.account, baseline: createSyncBase(profile),
+    account: session.account, baseline: { ...createSyncBase(profile), shared: sharedValues(profile) },
   }));
 }
 
@@ -118,7 +121,7 @@ export async function applyInitialProfileBasis({
 
   if (basis === 'account') {
     const settings = Object.fromEntries(
-      deviceSettings.filter(key => Object.hasOwn(local, key)).map(key => [key, local[key]]),
+      [...sharedFields, ...deviceSettings].filter(key => Object.hasOwn(local, key)).map(key => [key, local[key]]),
     );
     replaceProfile(storage, { ...settings, ...projectProfile(account) });
     rememberBase(storage, session, account);
@@ -153,8 +156,22 @@ async function reconcileProfiles({
   const repaired = workoutSelections.length
     ? await applyWorkoutResolutions({ base, account, local, history, selections: workoutSelections })
     : { history };
-  const updatedAccount = { ...account, ...repaired.account, history: repaired.history, bodyWeights };
-  const updatedLocal = { ...local, ...repaired.local, history: repaired.history, bodyWeights };
+  const shared = {};
+  let recoverLocal = false;
+  for (const key of sharedFields) {
+    const remote = account[key];
+    const device = local[key];
+    const previous = base.shared?.[key] ?? base[key];
+    if (remote === undefined && device === undefined) continue;
+    if (remote === undefined || sameValue(remote, previous)) shared[key] = device ?? remote;
+    else {
+      shared[key] = remote;
+      if (!Object.hasOwn(repaired.local ?? {}, key) && device !== undefined &&
+          !sameValue(device, previous) && !sameValue(device, remote)) recoverLocal = true;
+    }
+  }
+  const updatedAccount = { ...account, ...shared, ...repaired.account, history: repaired.history, bodyWeights };
+  const updatedLocal = { ...local, ...shared, ...repaired.local, history: repaired.history, bodyWeights };
   if (!validateProfile(updatedAccount) || !validateProfile(updatedLocal)) {
     throw new Error('Conflict resolution produced an invalid profile');
   }
@@ -163,6 +180,7 @@ async function reconcileProfiles({
 
   const keptSides = [...Object.values(choices.weighings ?? {}), ...workoutSelections.map(selection => selection.side)];
   const rejected = new Set(keptSides.map(side => side === 'account' ? 'device' : 'account'));
+  if (recoverLocal) rejected.add('device');
   for (const side of rejected) {
     saveRecovery(storage, {
       account: session.account, side, profile: side === 'device' ? local : snapshot.profile,
@@ -183,9 +201,17 @@ async function reconcileProfiles({
   const localChanged = !sameValue(repaired.history, local.history) ||
     !sameValue(bodyWeights, normalizeBodyWeights(local)) ||
     (repaired.local && Object.keys(repaired.local).some(key => !sameValue(repaired.local[key], local[key])));
-  if (localChanged) replaceProfile(storage, updatedLocal);
+  const settingsChanged = !sameValue(sharedValues(updatedLocal), sharedValues(local));
+  if (localChanged || settingsChanged) {
+    // Regenerate untouched prescriptions from the merged settings and history.
+    // Keep an active workout on this device until it has been finished.
+    if (!local.inProgress?.workouts?.some(workout => !workout?.completed && workoutHasUserProgress(workout))) {
+      delete updatedLocal.inProgress;
+    }
+    replaceProfile(storage, updatedLocal);
+  }
   rememberBase(storage, session, updatedAccount);
-  return localChanged ? 'received' : 'synced';
+  return localChanged || settingsChanged ? 'received' : 'synced';
 }
 
 export async function resolveProfileSyncRecords({

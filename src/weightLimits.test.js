@@ -52,11 +52,11 @@ test('a 30 kg capped top set takes one empty-bar warmup and three backoffs in Sm
   expect(limited.smartPrescription.gridItemCount).toBe(5);
 });
 
-test('no rep ceiling; every over-limit work set gets its own conversion', () => {
+test('no rep ceiling; a lighter capped backoff matches the capped top set reps', () => {
   const limited = applyWorkoutWeightLimits(training(), { Squat: 70 }, null, policy);
-  expect(limited.sets.map(set => set.weight)).toEqual([70, 70]);
+  expect(limited.sets.map(set => set.weight)).toEqual([70, 65]);
   expect(limited.sets.every(set => set.reps > 10)).toBe(true);
-  expect(limited.sets[0].reps).not.toBe(limited.sets[1].reps);
+  expect(limited.sets[0].reps).toBe(limited.sets[1].reps);
 });
 
 test('completed records and meet days are unchanged, including warmups and attempts', () => {
@@ -134,6 +134,20 @@ test('editing one workout reuses other prescriptions and keeps the new set state
   expect(createWorkoutWeightLimiter({ Squat: 100 }, [], policy)(original)[1].sets[0].weight).toBe(100);
 });
 
+test('a capped deadlift four converts the double using its own equivalent strength', () => {
+  const workout = { type: 'training', lift: 'Deadlift', sets: [
+    { labelKey: 'topSingle', weight: 184, reps: 1, pct: 1 },
+    { labelKey: 'backoff', weight: 156.5, reps: 2, pct: 0.85 },
+  ] };
+  const rounding = { training: 0.5, meet: 2.5 };
+  const apply = w => applyWorkoutWeightLimits(w, { Deadlift: 170 }, null, rounding);
+  const result = apply(workout);
+  expect(result.sets[0]).toMatchObject({ weight: 170, reps: 4 });
+  expect(result.sets[1]).toMatchObject({ weight: 147.5, reps: 4, weightLimitPrescription: { weight: 156.5, reps: 2 } });
+  expect(apply(result)).toBe(result);
+  expect(applyWorkoutWeightLimits(result, {}, null, rounding).sets[1]).toMatchObject(workout.sets[1]);
+});
+
 test('a set-specific limit exception survives reload and can be reversed independently', () => {
   const limits = { Squat: 140 };
   const apply = workout => applyWorkoutWeightLimits(workout, limits, null, policy);
@@ -141,6 +155,6 @@ test('a set-specific limit exception survives reload and can be reversed indepen
   const exception = apply(setWorkoutWeightLimitDisabled(capped, null, 0, true));
   const reopened = apply(JSON.parse(JSON.stringify(exception)));
   expect(reopened.sets[0]).toMatchObject({ weight: 180, reps: 1, weightLimitDisabled: true });
-  expect(reopened.sets[1]).toEqual(capped.sets[1]);
+  expect(reopened.sets[1]).toMatchObject({ weight: 140, reps: 8 });
   expect(apply(setWorkoutWeightLimitDisabled(reopened, null, 0, false)).sets).toEqual(capped.sets);
 });

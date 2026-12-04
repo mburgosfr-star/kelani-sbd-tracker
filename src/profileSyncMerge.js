@@ -10,7 +10,9 @@ const measurements = ['bodyWeight', 'bodyFat', 'bodyWater', 'visceralFat', 'lean
 function sameMeasurements(left, right) {
   if (sameValue(left, right)) return true;
   return left.length === 1 && right.length === 1 &&
-    measurements.every(field => left[0][field] === right[0][field]);
+    measurements.every(field => left[0][field] === right[0][field]) &&
+    left[0].bodyRatioEvaluationVersion === right[0].bodyRatioEvaluationVersion &&
+    sameValue(left[0].bodyRatioRecord, right[0].bodyRatioRecord);
 }
 
 function sameWorkoutCompletion(left, right) {

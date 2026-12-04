@@ -3485,3 +3485,22 @@ test('Program opens earlier and next-cycle workouts read-only without replacing 
   expect(screen.queryByTestId('complete-rest-day-button')).not.toBeInTheDocument();
   expect(JSON.parse(localStorage.getItem(key)).history).toEqual(before.history);
 }, 15000);
+
+test.each([[1, [4, 6]], [2, [3, 5, 7]], [3, [2, 4, 6, 8]], [4, [1, 3, 5, 7, 9]]])(
+  '%i warmups and the top set share a centered row above five backoffs', (count, columns) => {
+  const block = {
+    lift: 'Bench',
+    warmups: Array.from({ length: count }, () => ({ weight: 20, reps: 5 })),
+    sets: [
+      { labelKey: 'topSet', weight: 40, reps: 5 },
+      ...Array.from({ length: 5 }, () => ({ labelKey: 'backoff', weight: 30, reps: 10 })),
+    ],
+  };
+  render(<CurrentWorkout workout={{ number: 1, type: 'training', lifts: [block] }}
+    trainingModel="smart" currentCycle={1} totalWorkouts={28} isReadOnly t={translations.en} />);
+  const cells = screen.getByTestId('workout-lift-grid-0').querySelectorAll('[data-workout-circle-item="true"]');
+  expect(Array.from(cells, cell => [cell.style.gridRow, cell.style.gridColumn])).toEqual([
+    ...columns.map(column => ['1', column + ' / span 2']),
+    ...[1, 3, 5, 7, 9].map(column => ['2', column + ' / span 2']),
+  ]);
+});

@@ -839,3 +839,18 @@ test.each([PROFILE_KEY, PROFILE_SYNC_BASE_KEY])('account takeover survives inter
   expect(readProfileSyncRecovery(localStorage, 'retry-test').map(entry => entry.profile)).toEqual([expected.local]);
   expect(service.replaceInitialProfile).not.toHaveBeenCalled();
 });
+
+test('completed work, strength peaks and changed training preferences reach an already linked installation', async () => {
+  const { devices: [phone, web] } = await connectThreeDevices();
+  const preferences = {
+    workoutSetup: { trainingApproach: 'powerbuilding', meetDayEnabled: false },
+    weightLimits: { Deadlift: 140 }, weightRounding: { training: 0.5, meet: 0.5 },
+    strengthRatioMaxes: { strengthMax: 4, eStrengthMax: 4.2 },
+    checkForUpdatesAutomatically: true,
+  };
+  phone.save({ ...preferences, history: [...phone.read().history, ...completedRows(2, ['Deadlift', 'Squat'])] });
+  await phone.sync();
+  expect(await web.sync()).toBe('received');
+  expect(web.read()).toMatchObject(preferences);
+  expect(getCompletedWorkoutCount(web.read().history, 1)).toBe(2);
+});

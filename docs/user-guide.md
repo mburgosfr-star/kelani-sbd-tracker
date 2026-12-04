@@ -158,7 +158,7 @@ Older backups may contain estimates rounded to 2.5 kg and ratios rounded to two 
 
 If your build offers **Kelani Account**, you can continue training offline or enable sync in Settings. Existing profiles carry over when you update. Use the same approved email address on each device, enter the emailed code, then choose **Sync your profile**. On Android, **Stay signed in on this device** lets you synchronize again after restarting without requesting another code.
 
-Completed workouts, weigh-ins and starting values are shared. If two profiles have no common training history, review the counts before choosing a base. Choosing the account profile replaces the local profile, including any active workout; Kelani makes the previous profile available under recovery copies. Wait for the operation to finish. If interrupted, reopen the account screen and synchronize again. Signing out leaves your local training available.
+Completed workouts, weigh-ins, strength peaks, training settings and update preferences are shared. Sync the device you trained on first, then sync the receiving device. Older versions transfer fewer settings. When a capped top set exceeds the planned backoff repetitions, the backoff gains repetitions at a lighter equivalent load. For five backoffs, warm-ups and the top set share a row when they fit. If two profiles have no common training history, review the counts before choosing a base. Choosing the account profile replaces the local profile, including any active workout; Kelani makes the previous profile available under recovery copies. Wait for the operation to finish. If interrupted, reopen the account screen and synchronize again. Signing out leaves your local training available.
 
 ## Optional Calendar and Sharing
 

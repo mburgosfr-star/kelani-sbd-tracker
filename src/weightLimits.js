@@ -74,21 +74,30 @@ export function applyWorkoutWeightLimits(workout, limits, bodyWeight, rounding) 
     const trainingMax = Number(workout.smartLoadMaxes?.[lift]) || 0;
     const cappedWeight = Math.floor(maximum / step) * step;
     let blockChanged = false;
-    let sets = (block.sets || []).map(set => {
+    const applyLimit = (set, minimumReps = 0) => {
       if (finalized(set) || set.weightLimitDisabled) return set;
       const unavailable = maximum < 20;
       const metadata = Number.isFinite(maximum) ? maximum : undefined;
-      if (Number(set.weight) <= maximum && !set.weightLimitUnavailable) {
+      const source = set.weightLimitPrescription || { weight: set.weight, reps: set.reps, pct: set.pct };
+      const matchTop = minimumReps > Number(source.reps) && !setHasUserState(set);
+      if (!matchTop && Number(set.weight) <= maximum && !set.weightLimitUnavailable &&
+          (!set.weightLimitPrescription || setHasUserState(set))) {
         if (set.equipmentMaxWeight === metadata) return set;
         blockChanged = true;
         return { ...set, equipmentMaxWeight: metadata };
       }
       // Store the original prescription, not a repeatedly rounded conversion.
-      const source = set.weightLimitPrescription || { weight: set.weight, reps: set.reps, pct: set.pct };
-      const target = unavailable ? 0 : Math.min(Number(source.weight), cappedWeight);
+      if (!unavailable && !matchTop && Number(source.weight) <= maximum && set.weightLimitPrescription) {
+        const { weightLimitPrescription, weightLimitUnavailable, ...rest } = set;
+        blockChanged = true;
+        return { ...rest, ...source, originalWeight: source.weight, originalPct: source.pct, equipmentMaxWeight: metadata };
+      }
+      const equivalent = matchTop ? Number(source.weight) * (30 + Number(source.reps)) / (30 + minimumReps) : Number(source.weight);
+      const target = unavailable ? 0 : Math.min(cappedWeight, matchTop ? Math.max(20, Math.round(equivalent / step) * step) : equivalent);
       // Same Epley load/repetition relationship used for prescription changes.
       // This approximates effort, not heavy-load specificity. No repetition cap.
-      const reps = target > 0 ? Math.max(Number(source.reps), Math.round(
+      const reps = matchTop && !unavailable && equivalent <= cappedWeight ? minimumReps
+        : target > 0 ? Math.max(minimumReps, Number(source.reps), Math.round(
         30 * (Number(source.weight) * (1 + Number(source.reps) / 30) / target - 1)
       )) : Number(source.reps);
       const pct = target > 0 && trainingMax > 0 ? target / trainingMax
@@ -99,7 +108,14 @@ export function applyWorkoutWeightLimits(workout, limits, bodyWeight, rounding) 
       return { ...set, weight: target, reps, pct, originalWeight: target, originalPct: pct,
         equipmentMaxWeight: metadata, weightLimitUnavailable: unavailable,
         weightLimitPrescription: source };
-    });
+    };
+    const originalSets = block.sets || [];
+    const topIndex = originalSets.findIndex(set => isTopSetLabel(set.labelKey));
+    const top = topIndex >= 0 ? applyLimit(originalSets[topIndex]) : null;
+    const minimumBackoffReps = top?.weightLimitPrescription && !top.weightLimitUnavailable &&
+      top.reps > top.weightLimitPrescription.reps ? top.reps : 0;
+    let sets = originalSets.map((set, index) => index === topIndex ? top :
+      applyLimit(set, index > topIndex && set.labelKey === 'backoff' ? minimumBackoffReps : 0));
     const firstWork = sets.find(set => isTopSetLabel(set.labelKey)) || sets[0];
     const previousWarmups = block.warmups || [];
     let warmups = previousWarmups;

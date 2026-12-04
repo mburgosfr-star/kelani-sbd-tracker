@@ -3812,9 +3812,9 @@ export function WhatsNewModal({
   onClose,
 }) {
   const items = [
-    t.whatsNewSyncAccessItem,
-    t.whatsNewSyncChoiceItem,
-    t.whatsNewSyncOfflineItem,
+    t.whatsNewSyncSettingsItem,
+    t.whatsNewWorkoutRowItem,
+    t.whatsNewLimitedBackoffItem,
   ];
 
   return (
@@ -7634,11 +7634,15 @@ export function CurrentWorkout({
             isTopSetLabel(sets[0].labelKey) && sets.slice(1).every(set => set.labelKey === 'backoff');
           const separateSetRows = splitTopSet || isMeetDay || Boolean(liftBlock.smartPrescription?.idealRouteStage);
           const warmupCount = liftBlock.warmups?.length || 0;
+          const groupWarmupsAndTop = splitTopSet && warmupCount < WORKOUT_GRID_COLUMNS;
           const totalSets = warmupCount + sets.length;
           const sharedRow = !isMeetDay && totalSets <= WORKOUT_GRID_COLUMNS;
           const firstWorkRow = Math.ceil(warmupCount / WORKOUT_GRID_COLUMNS) + 1;
           const workSetPosition = index => {
             if (sharedRow) return centeredMeetItemStyle(totalSets, warmupCount + index);
+            if (groupWarmupsAndTop) return index === 0
+              ? centeredMeetItemStyle(warmupCount + 1, warmupCount)
+              : centeredMeetItemStyle(sets.length - 1, index - 1, 2);
             if (!separateSetRows) return undefined;
             if (splitTopSet) return index === 0
               ? centeredMeetItemStyle(1, 0, firstWorkRow)
@@ -7731,7 +7735,7 @@ export function CurrentWorkout({
                   showPhaseTags
                   warmups={liftBlock.warmups || []}
                   centeredMeetRow={sharedRow || separateSetRows}
-                  rowItemCount={sharedRow ? totalSets : warmupCount}
+                  rowItemCount={sharedRow ? totalSets : groupWarmupsAndTop ? warmupCount + 1 : warmupCount}
                   gridSpan={null}
                   referenceSets={liftBlock.sets || []}
                   onShowPlateCalculator={onShowPlateCalculator}
