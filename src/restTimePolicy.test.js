@@ -30,12 +30,12 @@ test.each(['opener', 'secondAttempt', 'thirdAttempt'])('attempt rest remains eig
   expect(restFor({ multi: true, label })).toBe(480);
 });
 
-test('rest before ordinary work and already-completed top sets retains its existing policy', () => {
+test('rest before ordinary work and already-completed top sets uses the displayed first-set default', () => {
   const sets = [{ labelKey: 'topSingle', done: true }, { labelKey: 'backoff', done: false }];
-  expect(restFor({ label: 'workSets' })).toBe(90);
-  expect(restFor({ multi: true, label: 'workSets', fallbackSeconds: 180 })).toBe(180);
-  expect(restFor({ sets })).toBe(90);
-  expect(restFor({ multi: true, sets })).toBe(90);
+  expect(restFor({ label: 'workSets' })).toBe(300);
+  expect(restFor({ multi: true, label: 'workSets', fallbackSeconds: 180 })).toBe(300);
+  expect(restFor({ sets })).toBe(300);
+  expect(restFor({ multi: true, sets })).toBe(300);
 });
 
 test('rest after training sets and failed work keeps the existing durations', () => {
@@ -44,4 +44,18 @@ test('rest after training sets and failed work keeps the existing durations', ()
   expect(read(0)).toBe(300);
   expect(read(1)).toBe(180);
   expect(read(1, true)).toBe(300);
+});
+
+test('separate duration choices apply only to the matching recovery situation', () => {
+  const block = { number: 1, warmups: [{}], sets: [{ labelKey: 'topSet' }, { labelKey: 'backoff' }] };
+  const durations = { beforeFirst: 210, afterTop: 240, work: 150, failed: 330, attempt: 510, accessory: 60 };
+  const read = (type, index, failed = false, workout = block) => getRecommendedRestTimeSeconds({
+    workouts: [workout], placement: { workoutNumber: 1, type, index, failed }, durations,
+  });
+  expect(read('warmup', 0)).toBe(210);
+  expect(read('main', 0)).toBe(240);
+  expect(read('main', 1)).toBe(150);
+  expect(read('main', 1, true)).toBe(330);
+  expect(read('accessory', 0, true)).toBe(60);
+  expect(read('warmup', 0, false, { ...block, type: 'meet' })).toBe(510);
 });

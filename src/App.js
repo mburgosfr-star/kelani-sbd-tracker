@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import restDayImage from './assets/rest-day.webp';
 import WeightLimitsEditor from './WeightLimitsEditor';
 import { applyWorkoutWeightLimits, createWorkoutWeightLimiter, EMPTY_WEIGHT_LIMITS, latestLimitBodyWeight,
@@ -52,7 +53,7 @@ import {
   getTopWeightFromSets,
   buildCompletedWorkoutLiftSummaries,
   isFlatLegacyTrainingWorkout,
-  getRecommendedRestTimeSeconds,
+  getRecommendedRestTimeSeconds, REST_DURATION_DEFAULTS, REST_DURATION_CHOICES, normalizeRestDurations,
   isTopSetLabel,
   isAttemptSetLabel,
   getHistoryMaxCandidates,
@@ -3574,8 +3575,8 @@ export function settingsContentLayoutStyle() {
   };
 }
 
-function SettingsModal({ title, onClose, children, zIndex = 650, inactive = false, nested = false }) {
-  return (
+function SettingsModal({ title, onClose, children, zIndex = 650, inactive = false, nested = false, portal = false }) {
+  const dialog = (
     <div aria-hidden={inactive} inert={inactive} style={{
       position: 'fixed',
       top: 0,
@@ -3597,6 +3598,7 @@ function SettingsModal({ title, onClose, children, zIndex = 650, inactive = fals
       </AdaptiveDialogPanel>
     </div>
   );
+  return portal ? createPortal(dialog, document.body) : dialog;
 }
 
 export function CalendarSettingsModal({ t, settings, onChange, onSync, syncStatus, syncing, pickerOpen, onPickerOpenChange, onClose }) {
@@ -3812,9 +3814,9 @@ export function WhatsNewModal({
   onClose,
 }) {
   const items = [
-    t.whatsNewSyncSettingsItem,
-    t.whatsNewWorkoutRowItem,
-    t.whatsNewLimitedBackoffItem,
+    t.whatsNewRestDurationItem,
+    t.whatsNewLanguageRestItem,
+    t.whatsNewCompactRecoveryItem,
   ];
 
   return (
@@ -5181,6 +5183,26 @@ export function BodyDataSection({ bodyData, onSave, t, weightUnit = WEIGHT_UNITS
   );
 }
 
+function RestDurationSection({ t, values, onChange }) {
+  const [open, setOpen] = useState(false);
+  return <>
+    <SettingsCard label={t.restTimerSettings} onAction={() => setOpen(true)} />
+    {open && <SettingsModal title={t.restTimerSettings} onClose={() => setOpen(false)}>
+      <h4>{t.restDurationTitle}</h4>
+      {Object.keys(REST_DURATION_DEFAULTS).map(key => <label key={key} style={{display:'flex', alignItems:'center', justifyContent:'space-between', gap:8, marginBottom:6}}>
+        {t['restDuration_' + key]}
+        <select value={values[key] ?? REST_DURATION_DEFAULTS[key]} onChange={event => {
+          const value = Number(event.target.value);
+          onChange(previous => normalizeRestDurations({...previous, [key]:value}));
+        }}>
+          {REST_DURATION_CHOICES.map(n => <option value={n} key={n}>{Math.floor(n / 60)}:{String(n % 60).padStart(2, '0')}</option>)}
+        </select>
+      </label>)}
+      <div className="kelani-button-grid"><RestTimeSection t={t} /><button type="button" onClick={() => setOpen(false)}>{t.close}</button></div>
+    </SettingsModal>}
+  </>;
+}
+
 function RestTimeSection({ t }) {
   return isDesktopRuntime() ? <DesktopRestTimeSection t={t} /> : <MobileRestTimeSection t={t} />;
 }
@@ -5199,7 +5221,7 @@ export function DesktopRestTimeSection({ t }) {
   return (
     <>
       <SettingsCard label={t.restTimerAlerts} onAction={() => setOpen(true)} />
-      {open && <SettingsModal title={t.restTimerAlerts} onClose={() => setOpen(false)}>
+      {open && <SettingsModal portal zIndex={660} title={t.restTimerAlerts} onClose={() => setOpen(false)}>
         <p style={{ textAlign: 'center', lineHeight: 1.4 }}>{t.desktopTimerHelp}</p>
         <p role="status" style={{ textAlign: 'center' }}>{status}</p>
         <div className="kelani-button-grid">
@@ -5330,6 +5352,7 @@ function MobileRestTimeSection({ t }) {
 
       {showAlertHelp && (
         <SettingsModal
+          portal zIndex={660}
           title={t.restTimerAlerts}
           onClose={() => setShowAlertHelp(false)}
         >
@@ -10863,6 +10886,7 @@ function App({ syncService = null } = {}) {
     };
   }, [timer]);
 
+  const [restDurations, setRestDurations] = useState({});
   const [restTimeSeconds, setRestTimeSeconds] = useState(DEFAULT_REST_TIME_SECONDS);
   const [programProfile, setProgramProfile] = useState(() =>
     normalizeProgramProfile(localStorage.getItem('programProfile'))
@@ -10942,6 +10966,7 @@ function App({ syncService = null } = {}) {
       workouts,
       placement,
       fallbackSeconds: seconds,
+      durations: restDurations,
     });
     const endTime = Date.now() + effectiveSeconds * 1000;
     const currentTranslations = translations[language] || translations.en || {};
@@ -11828,11 +11853,13 @@ function App({ syncService = null } = {}) {
       setCurrentCycle(savedCycle);
       setBodyWeights(restoredBodyWeights);
       setRecordedStrengthRatioMaxes(restoredStrengthRatioMaxes);
+      if (['nl', 'en', 'ca'].includes(data.language)) setLanguage(data.language);
       setWeightUnit(savedWeightUnit);
       setWeightRounding(savedWeightRounding);
       setWeightLimits(savedWeightLimits);
       setMeetPlannerAttempts(data.meetPlannerAttempts || {});
       setMeetPrepChecklist(savedMeetPrepChecklist);
+      setRestDurations(normalizeRestDurations(data.restDurations));
       setRestTimeSeconds(normalizeRestTimeSeconds(data.restTimeSeconds));
       setTrainingModel(savedTrainingModel);
       setProgramProfile(savedProgramProfile);
@@ -11917,10 +11944,12 @@ function App({ syncService = null } = {}) {
       strengthRatioMaxes,
       currentCycle,
       bodyWeights,
+      language,
       weightUnit: normalizeWeightUnit(weightUnit),
       meetPlannerAttempts,
       meetPrepChecklist,
       restTimeSeconds,
+      restDurations,
       trainingModel,
       programProfile,
       accessoryMode,
@@ -11943,7 +11972,7 @@ function App({ syncService = null } = {}) {
         selectedIndex,
         workouts,
       },
-  }), [history, prs, oneRMs, smartIdealRouteStartCycle, accessoryPRs, strengthRatioMaxes, currentCycle, currentIndex, bodyWeights, weightUnit, meetPlannerAttempts, meetPrepChecklist, restTimeSeconds, trainingModel, programProfile, accessoryMode, preparationMode, workoutSetup, weightRounding, weightLimits, trainingFocus, cooldownMode, squatVariant, deadliftVariant, benchPressVariant, showWhatsNewAfterUpdates, checkForUpdatesAutomatically, calendarIntegration, selectedIndex, workouts]);
+  }), [history, prs, oneRMs, smartIdealRouteStartCycle, accessoryPRs, strengthRatioMaxes, currentCycle, currentIndex, bodyWeights, language, weightUnit, meetPlannerAttempts, meetPrepChecklist, restTimeSeconds, restDurations, trainingModel, programProfile, accessoryMode, preparationMode, workoutSetup, weightRounding, weightLimits, trainingFocus, cooldownMode, squatVariant, deadliftVariant, benchPressVariant, showWhatsNewAfterUpdates, checkForUpdatesAutomatically, calendarIntegration, selectedIndex, workouts]);
 
   // Screen navigation changes no training data. Keep serialization and the
   // synchronous storage write separate from completion-triggered backups.
@@ -15933,9 +15962,8 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
         weightUnit={weightUnit}
       />
 
-      <RestTimeSection
-        t={t}
-      />
+      <RestDurationSection t={t} values={restDurations} onChange={setRestDurations} />
+
 
       <WorkoutSetupSection
         trainingModel={trainingModel}

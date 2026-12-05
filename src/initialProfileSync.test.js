@@ -33,6 +33,7 @@ const fixture = {
   })),
   bodyWeights: [{ date, cycle: 1, workoutNumber: 1, bodyWeight: 80.2 }],
   restTimeSeconds: 480,
+  restDurations: { work: 240 },
   showWhatsNewAfterUpdates: false,
 };
 
@@ -159,6 +160,7 @@ test('the ordinary App transfers an existing profile into empty onboarding after
   expect(getCompletedWorkoutCount(restored.history, 1)).toBe(1);
   expect(restored.history.map(row => row.lift)).toEqual(['Squat', 'Bench']);
   expect(restored.bodyWeights).toMatchObject([{ bodyWeight: 80.2 }]);
+  expect(restored.restDurations).toEqual({ work: 240 });
   expect(restored.restTimeSeconds).not.toBe(fixture.restTimeSeconds);
   expect(service.readInitialProfile.mock.calls.at(-1)[0].token).not.toBe(service.seedInitialProfile.mock.calls[0][0].token);
   expect(Object.values(localStorage).join(' ')).not.toMatch(/fixture-token/);
@@ -843,6 +845,7 @@ test.each([PROFILE_KEY, PROFILE_SYNC_BASE_KEY])('account takeover survives inter
 test('completed work, strength peaks and changed training preferences reach an already linked installation', async () => {
   const { devices: [phone, web] } = await connectThreeDevices();
   const preferences = {
+    language: 'ca',
     workoutSetup: { trainingApproach: 'powerbuilding', meetDayEnabled: false },
     weightLimits: { Deadlift: 140 }, weightRounding: { training: 0.5, meet: 0.5 },
     strengthRatioMaxes: { strengthMax: 4, eStrengthMax: 4.2 },
@@ -853,4 +856,29 @@ test('completed work, strength peaks and changed training preferences reach an a
   expect(await web.sync()).toBe('received');
   expect(web.read()).toMatchObject(preferences);
   expect(getCompletedWorkoutCount(web.read().history, 1)).toBe(2);
+});
+
+test('a recovery copy that only fits compressed remains readable after restoring the account', async () => {
+  const local = { ...fixture, currentCycle: 2 };
+  replaceProfile(localStorage, local);
+  const remote = { formatVersion: 1, profile: { ...fixture, currentCycle: 7 } };
+  const key = 'kelani-profile-sync-recovery-v1';
+  const previous = { account: 'earlier', side: 'device', profile: fixture };
+  localStorage.setItem(key, JSON.stringify([previous]));
+  const storage = {
+    getItem: name => localStorage.getItem(name),
+    removeItem: name => localStorage.removeItem(name),
+    setItem(name, value) {
+      if (name === key && value.length > JSON.stringify([previous]).length) {
+        throw new DOMException('Full', 'QuotaExceededError');
+      }
+      localStorage.setItem(name, value);
+    },
+  };
+  await applyInitialProfileBasis({ storage, session: { account: 'current' }, validateProfile,
+    service: { readInitialProfile: async () => remote, replaceInitialProfile: vi.fn() },
+    expected: { local, snapshot: remote }, basis: 'account' });
+  expect(storage.getItem(key)).toMatch(/^lz-utf16:/);
+  expect(readProfileSyncRecovery(storage, 'earlier')).toEqual([previous]);
+  expect(readProfileSyncRecovery(storage, 'current')[0].profile).toEqual(local);
 });

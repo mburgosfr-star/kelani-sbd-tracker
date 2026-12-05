@@ -68,8 +68,7 @@ are separate from browser storage, but remain on the same device. They do not
 protect against loss of the device or deletion of the entire prototype data
 folder. Export a separate copy for recovery.
 
-There are no Kelani accounts, backend, automatic analytics or automatic
-phone-to-PC synchronization. An exported file goes only to the location you
+Local training requires no account. Builds configured for Kelani Account offer optional manual profile sync and can protect a saved sign-in with Windows encryption. An exported file goes only to the location you
 choose. A cloud-backed folder or a sharing application you choose may transmit
 it under that provider's settings. External project and support links open in
 your normal browser and are subject to those services' privacy policies.
@@ -78,7 +77,7 @@ your normal browser and are subject to those services' privacy policies.
 
 - Android calendar synchronization is not implemented for Windows.
 - No automatic desktop updates, Microsoft Store purchasing or Store licensing.
-- No automatic synchronization or history merging with your phone.
+- Profile transfer requires an account-enabled build and a user-initiated sync.
 - Actual Windows behavior must be tested; building a package alone does not
   establish that notifications, file dialogs or recovery work on your PC.
 

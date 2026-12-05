@@ -80,8 +80,7 @@ prototype profile; it does not merge histories or synchronize with your phone.
 Keep an independent exported copy for recovery.
 
 Android calendar synchronization, automatic desktop updates and Store purchases
-are not implemented. The app has no Kelani account, backend or automatic
-analytics. Choosing a cloud-backed export folder may let that provider sync
+are not implemented. Builds configured for Kelani Account offer optional manual profile sync. Staying signed in requires a supported secure system keyring. Choosing a cloud-backed export folder may let that provider sync
 the exported file.
 
 ## Snap Notification Integration

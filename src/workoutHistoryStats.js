@@ -77,7 +77,16 @@ export function isAttemptSetLabel(labelKey) {
   return ['opener', 'secondAttempt', 'thirdAttempt'].includes(labelKey);
 }
 
-export function getRecommendedRestTimeSeconds({ workouts = [], placement = null, fallbackSeconds = 180 } = {}) {
+export const REST_DURATION_DEFAULTS = {
+  beforeFirst: 300, afterTop: 300, work: 180, failed: 300, accessory: 90, attempt: 480,
+};
+export const REST_DURATION_CHOICES = Array.from({ length: 30 }, (_, i) => (i + 1) * 30);
+export function normalizeRestDurations(values) {
+  return Object.fromEntries(Object.keys(REST_DURATION_DEFAULTS)
+    .filter(key => REST_DURATION_CHOICES.includes(values?.[key])).map(key => [key, values[key]]));
+}
+
+export function getRecommendedRestTimeSeconds({ workouts = [], placement = null, fallbackSeconds = 180, durations = {} } = {}) {
   if (!placement) return fallbackSeconds;
 
   const workout = (workouts || []).find(item =>
@@ -97,11 +106,13 @@ export function getRecommendedRestTimeSeconds({ workouts = [], placement = null,
   const labelKey = set?.labelKey;
   const isRealMeetDay = workout?.type === 'meet';
 
+  const overrides = normalizeRestDurations(durations);
+  const policy = { ...REST_DURATION_DEFAULTS, ...overrides };
   // Real meet day and real attempt labels need long attempt-style rest.
-  if (isRealMeetDay || isAttemptSetLabel(labelKey)) return 480;
+  if (isRealMeetDay || isAttemptSetLabel(labelKey)) return policy.attempt;
 
   // Accessories stay short, successful or failed.
-  if (placement.type === 'accessory') return 90;
+  if (placement.type === 'accessory') return policy.accessory;
 
   if (placement.type === 'warmup' || placement.type === 'meetWarmup') {
     const block = placement.type === 'meetWarmup'
@@ -117,8 +128,8 @@ export function getRecommendedRestTimeSeconds({ workouts = [], placement = null,
     // Recovery before the first main effort belongs to that upcoming set,
     // even though the timer is started by completing a warm-up.
     if (currentWarmup && !hasLaterWarmup) {
-      if (isAttemptSetLabel(nextSet?.labelKey)) return 480;
-      if (isTopSetLabel(nextSet?.labelKey)) return 300;
+      if (isAttemptSetLabel(nextSet?.labelKey)) return policy.attempt;
+      if (nextSet) return policy.beforeFirst;
     }
   }
 
@@ -126,15 +137,15 @@ export function getRecommendedRestTimeSeconds({ workouts = [], placement = null,
   if (placement.type === 'cooldown') return 90;
 
   // Failed training work needs extra recovery, but not attempt-level rest.
-  if (placement.failed) return 300;
+  if (placement.failed) return policy.failed;
 
-  if (isTopSetLabel(labelKey)) return 300;
+  if (isTopSetLabel(labelKey)) return policy.afterTop;
 
-  if (labelKey === 'backoff' || labelKey === 'workSets') return 180;
+  if (labelKey === 'backoff' || labelKey === 'workSets') return policy.work;
 
   // Multi-lift secondary/light training sets often have no labelKey.
   // They are training work, not meet attempts.
-  if (placement.type === 'main' || placement.type === 'meetSet') return 180;
+  if (placement.type === 'main' || placement.type === 'meetSet') return policy.work;
 
   return fallbackSeconds;
 }

@@ -134,7 +134,9 @@ On Meet Day, each lift shows its warm-ups and attempts on separate, centered row
 
 ## Rest Timer
 
-The timer provides sound and Android notifications. After the final warm-up before a top single, double or triple, including Classic heavy singles, it gives five minutes of rest. Meet-day rest is eight minutes. On Android, the ready-for-next-set message remains visible when you return after the timer finishes.
+In Settings, **Rest Timer** lets you override each recovery interval independently, from 30 seconds to 15 minutes. Each selector shows its duration in minutes and seconds. Defaults are 5:00 after the final warm-up, a top set or a failed work set, 3:00 after ordinary work, 1:30 after accessory work and 8:00 for meet attempts. No timer starts between warm-ups. Meet or attempt rest takes priority. Changes apply to the next timer and are included in profile sync.
+
+The timer provides sound and Android notifications. After the final warm-up before a top single, double or triple, including Classic heavy singles, the default gives five minutes of rest. Default meet-day rest is eight minutes. On Android, the ready-for-next-set message remains visible when you return after the timer finishes.
 
 ## Workout Setup and Progress
 
@@ -158,7 +160,7 @@ Older backups may contain estimates rounded to 2.5 kg and ratios rounded to two 
 
 If your build offers **Kelani Account**, you can continue training offline or enable sync in Settings. Existing profiles carry over when you update. Use the same approved email address on each device, enter the emailed code, then choose **Sync your profile**. On Android, **Stay signed in on this device** lets you synchronize again after restarting without requesting another code.
 
-Completed workouts, weigh-ins, strength peaks, training settings and update preferences are shared. Sync the device you trained on first, then sync the receiving device. Older versions transfer fewer settings. When a capped top set exceeds the planned backoff repetitions, the backoff gains repetitions at a lighter equivalent load. For five backoffs, warm-ups and the top set share a row when they fit. If two profiles have no common training history, review the counts before choosing a base. Choosing the account profile replaces the local profile, including any active workout; Kelani makes the previous profile available under recovery copies. Wait for the operation to finish. If interrupted, reopen the account screen and synchronize again. Signing out leaves your local training available.
+Completed workouts, weigh-ins, strength peaks, language, rest durations, training settings and update preferences are shared. Sync the device you trained on first, then sync the receiving device. Older versions transfer fewer settings. When a capped top set exceeds the planned backoff repetitions, the backoff gains repetitions at a lighter equivalent load. For five backoffs, warm-ups and the top set share a row when they fit. If two profiles have no common training history, review the counts before choosing a base. Choosing the account profile replaces the local profile, including any active workout; Kelani makes the previous profile available under recovery copies. Wait for the operation to finish. If interrupted, reopen the account screen and synchronize again. Signing out leaves your local training available.
 
 ## Optional Calendar and Sharing
 

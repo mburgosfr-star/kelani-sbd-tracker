@@ -291,3 +291,42 @@ test('history file operations are confined to owned files and cannot delete safe
     await assert.rejects(history({ action: 'write', name: 'kelani-day-2030-01-02.json', json }));
   } finally { await fs.rm(root, { recursive: true, force: true }); }
 });
+
+test('desktop sign-in storage rejects Linux plaintext fallback and persists encrypted bytes', async () => {
+  const { createProfileSyncCredentialStore } = require('./profile-sync-credential.cjs');
+  const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'kelani-sign-in-test-'));
+  const filename = path.join(folder, 'credential');
+  let backend = 'basic_text';
+  const safeStorage = {
+    isEncryptionAvailable: () => true,
+    getSelectedStorageBackend: () => backend,
+    encryptString(value) {
+      assert.equal(value, 'fixture-session');
+      return Buffer.from('encrypted-fixture');
+    },
+    decryptString(value) {
+      assert.equal(value.toString(), 'encrypted-fixture');
+      return 'fixture-session';
+    },
+  };
+  const store = createProfileSyncCredentialStore({ safeStorage, platform: 'linux', filename });
+  try {
+    assert.equal(store.available(), false);
+    await assert.rejects(() => store.saveCredential({ credential: 'fixture-session' }));
+    await assert.rejects(() => fs.access(filename), { code: 'ENOENT' });
+
+    backend = 'gnome_libsecret';
+    assert.equal(store.available(), true);
+    await store.saveCredential({ credential: 'fixture-session' });
+    assert.equal(await fs.readFile(filename, 'utf8'), 'encrypted-fixture');
+    assert.deepEqual(await store.loadCredential(), { credential: 'fixture-session' });
+
+    backend = 'unknown';
+    await assert.rejects(() => store.loadCredential());
+    assert.equal(await fs.readFile(filename, 'utf8'), 'encrypted-fixture');
+    await store.clearCredential();
+    await assert.rejects(() => fs.access(filename), { code: 'ENOENT' });
+  } finally {
+    await fs.rm(folder, { recursive: true, force: true });
+  }
+});

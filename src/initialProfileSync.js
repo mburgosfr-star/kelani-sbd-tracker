@@ -1,3 +1,4 @@
+import LZString from 'lz-string';
 import {
   compactProfileCheckpoint, packProfileSnapshots, PROFILE_SYNC_BASE_KEY, readProfile, replaceProfile,
   unpackProfileSnapshots,
@@ -14,7 +15,7 @@ import { applyWorkoutResolutions, readWorkoutResolutions } from './profileSyncWo
 // Calendar access and active sets belong to the installation.
 const deviceSettings = ['calendarIntegration', 'restTimeSeconds'];
 const sharedFields = [
-  'weightUnit', 'programProfile', 'accessoryMode', 'preparationMode', 'workoutSetup',
+  'restDurations', 'language', 'weightUnit', 'programProfile', 'accessoryMode', 'preparationMode', 'workoutSetup',
   'weightRounding', 'weightLimits', 'trainingFocus', 'cooldownMode', 'squatVariant',
   'deadliftVariant', 'benchPressVariant', 'showWhatsNewAfterUpdates', 'checkForUpdatesAutomatically',
   'smartIdealRouteStartCycle', 'meetPlannerAttempts', 'meetPrepChecklist',
@@ -67,14 +68,27 @@ function reportConflict(snapshot, account, local, onConflict) {
   return 'conflict';
 }
 
+const compressedRecoveryPrefix = 'lz-utf16:';
+
+function recoveryRecords(storage) {
+  const saved = storage.getItem(PROFILE_SYNC_RECOVERY_KEY);
+  if (saved == null) return [];
+  const json = saved.startsWith(compressedRecoveryPrefix)
+    ? LZString.decompressFromUTF16(saved.slice(compressedRecoveryPrefix.length))
+    : saved;
+  const records = JSON.parse(json);
+  if (!Array.isArray(records)) throw new Error('Invalid recovery archive');
+  return records;
+}
+
 export function readProfileSyncRecovery(storage, account) {
-  const records = JSON.parse(storage.getItem(PROFILE_SYNC_RECOVERY_KEY)) ?? [];
+  const records = recoveryRecords(storage);
   return records.filter(record => record.account === account)
     .map(record => ({ ...record, profile: unpackProfileSnapshots(record.profile) }));
 }
 
 function saveRecovery(storage, record) {
-  const records = JSON.parse(storage.getItem(PROFILE_SYNC_RECOVERY_KEY)) ?? [];
+  const records = recoveryRecords(storage);
   if (!records.some(previous => previous.account === record.account &&
       previous.side === record.side && sameValue(unpackProfileSnapshots(previous.profile), record.profile))) {
     const data = JSON.stringify([record, ...records].map(backup => ({
@@ -85,7 +99,7 @@ function saveRecovery(storage, record) {
     } catch (error) {
       if (error.name !== 'QuotaExceededError') throw error;
       compactProfileCheckpoint(storage);
-      storage.setItem(PROFILE_SYNC_RECOVERY_KEY, data);
+      storage.setItem(PROFILE_SYNC_RECOVERY_KEY, compressedRecoveryPrefix + LZString.compressToUTF16(data));
     }
   }
 }

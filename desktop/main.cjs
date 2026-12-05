@@ -1,8 +1,9 @@
-const { app, BrowserWindow, protocol, net, ipcMain, shell, dialog, Notification, powerMonitor, Menu } = require('electron');
+const { app, BrowserWindow, protocol, net, ipcMain, shell, dialog, Notification, powerMonitor, Menu, safeStorage } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { createDesktopNotifier } = require('./notifications.cjs');
+const { createProfileSyncCredentialStore } = require('./profile-sync-credential.cjs');
 const { getSnapAppId, createWindowActivator, createPortalNotificationClass, startPortalActivation } = require('./snap-notifications.cjs');
 const snapAppId = getSnapAppId(process.platform, process.env);
 const { pathToFileURL } = require('node:url');
@@ -26,6 +27,9 @@ let backupQueue = Promise.resolve();
 const statePath = path.join(app.getPath('userData'), 'rest-timer.json');
 const backupPath = path.join(app.getPath('userData'), 'Backups', 'kelani-sbd-tracker-v2-autosave.json');
 const assetRoot = path.join(__dirname, '..', 'build');
+const syncConfigPath = path.join(assetRoot, 'profile-sync-origin.json');
+const syncOrigin = fs.existsSync(syncConfigPath) ? JSON.parse(fs.readFileSync(syncConfigPath, 'utf8')) : '';
+const syncConnectSource = /^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(syncOrigin) ? ' ' + syncOrigin : '';
 const notifier = createDesktopNotifier({
   Notification: DesktopNotification, platform: process.platform, spawn,
   audioPlayerPath: snapAppId ? path.join(process.env.SNAP, 'bin/paplay') : '/usr/bin/paplay',
@@ -119,7 +123,7 @@ if (activationOnly) {
       if (!target || request.method !== 'GET') return new Response('', { status: 403 });
       return net.fetch(pathToFileURL(target).href).then(response => {
         const headers = new Headers(response.headers);
-        headers.set('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://api.github.com; object-src 'none'; frame-src 'none'; base-uri 'none'");
+        headers.set('Content-Security-Policy', `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://api.github.com${syncConnectSource}; object-src 'none'; frame-src 'none'; base-uri 'none'`);
         return new Response(response.body, { status: response.status, headers });
       });
     });
@@ -137,6 +141,15 @@ if (activationOnly) {
     window.webContents.on('will-navigate', (event, url) => { if (!isAppUrl(url)) { event.preventDefault(); openExternal(url); } });
     window.webContents.on('will-attach-webview', event => event.preventDefault());
 
+    if (syncConnectSource) {
+      const credentials = createProfileSyncCredentialStore({
+        safeStorage, platform: process.platform, filename: path.join(userData, 'profile-sync-session.v1'),
+      });
+      handle('kelani:credential-available', credentials.available);
+      handle('kelani:credential-load', credentials.loadCredential);
+      handle('kelani:credential-save', credentials.saveCredential);
+      handle('kelani:credential-clear', credentials.clearCredential);
+    }
     const historyStore = createBackupHistoryStore(path.join(path.dirname(backupPath), 'History'), backupPath);
     handle('kelani:backup-history', request => {
       const next = backupQueue.catch(() => {}).then(() => historyStore(request));

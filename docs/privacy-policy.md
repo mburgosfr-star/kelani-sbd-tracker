@@ -50,7 +50,7 @@ Kelani stores the selected calendar's ID, name, account name and account type, t
 
 ## Accounts
 
-Local training requires no account or email address. In versions that offer **Kelani Account**, profile sync is off by default. Requesting a sign-in code sends your email address to the configured Supabase service. Its email delivery provider processes your email address to deliver the code. If you choose to stay signed in on Android, Kelani encrypts the session credential using Android Keystore and excludes it from app backups. Choosing **Sync your profile** transfers completed workout history, records, weigh-ins, strength peaks, training settings, update preferences and cycle to your account so other signed-in devices can retrieve them. Calendar access, rest timer duration and in-progress workouts stay local. Turning sync off or clearing one device leaves the account copy in place. For questions about your account data or to request its removal, use the contact address below.
+Local training requires no account or email address. In versions that offer **Kelani Account**, profile sync is off by default. Requesting a sign-in code sends your email address to the configured Supabase service. Its email delivery provider processes your email address to deliver the code. If you choose to stay signed in on Android, Kelani encrypts the session credential using Android Keystore and excludes it from app backups. Choosing **Sync your profile** transfers completed workout history, records, weigh-ins, strength peaks, language, rest durations, training settings, update preferences and cycle to your account so other signed-in devices can retrieve them. Calendar access, running timers and in-progress workouts stay local. Turning sync off or clearing one device leaves the account copy in place. For questions about your account data or to request its removal, use the contact address below.
 
 If you choose a calendar linked to an external account, that account is managed by the calendar provider, not by Kelani.
 
@@ -106,8 +106,7 @@ mburgosfr@gmail.com
 
 The experimental Windows and Ubuntu desktop apps store their profile and
 automatic JSON backups locally in the `Kelani SBD Tracker Desktop Prototype`
-folder inside the operating system's application data directory. They have no Kelani account, backend or
-automatic phone-to-PC synchronization. Desktop notifications use the operating
+folder inside the operating system's application data directory. Desktop builds configured for Kelani Account offer the optional profile sync described above. Staying signed in requires operating-system encryption and, on Linux, a supported secure keyring. Desktop notifications use the operating
 system. In a Snap build, the translated alert title, body and icon are sent
 to the local desktop notification portal. A temporary token received after
 a notification click is passed locally between Kelani processes to bring the
