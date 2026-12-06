@@ -882,3 +882,80 @@ test('a recovery copy that only fits compressed remains readable after restoring
   expect(readProfileSyncRecovery(storage, 'earlier')).toEqual([previous]);
   expect(readProfileSyncRecovery(storage, 'current')[0].profile).toEqual(local);
 });
+
+test('language survives choosing an older device as basis and later changes in either direction', async () => {
+  const { devices: [phone, web] } = await connectThreeDevices();
+  phone.save({ language: 'en', checkForUpdatesAutomatically: true });
+  await phone.sync();
+  const expected = { local: web.read(), snapshot: await web.options.service.readInitialProfile(web.options.session) };
+  expect(await applyInitialProfileBasis({ ...web.options, expected, basis: 'device' })).toBe('restored');
+  expect(web.read()).toMatchObject({ language: 'en', checkForUpdatesAutomatically: true });
+  web.save({ language: 'ca' });
+  await web.sync();
+  await phone.sync();
+  expect(phone.read().language).toBe('ca');
+  phone.save({ language: 'nl' });
+  await phone.sync();
+  await web.sync();
+  expect(web.read().language).toBe('nl');
+});
+
+test('independent edits to two rest durations converge on both devices', async () => {
+  const { devices: [phone, web] } = await connectThreeDevices();
+  phone.save({ restDurations: { work: 300 } });
+  web.save({ restDurations: { work: 240, top: 360 } });
+  await phone.sync();
+  await web.sync();
+  await phone.sync();
+  expect(web.read().restDurations).toEqual({ work: 300, top: 360 });
+  expect(phone.read().restDurations).toEqual(web.read().restDurations);
+});
+
+test('first upload from a legacy profile retains its separately saved language', async () => {
+  const service = sharedSyncService();
+  const phone = newDevice(service, 0);
+  const web = newDevice(service, 1);
+  phone.save(fixture);
+  phone.options.storage.setItem('language', 'ca');
+  await phone.sync();
+  await web.sync();
+  expect(web.read().language).toBe('ca');
+});
+
+test('all portable preferences reach the receiving device without copying calendar access', async () => {
+  const { devices: [phone, web] } = await connectThreeDevices();
+  const settings = {
+    language: 'nl', weightUnit: 'lb', restDurations: { work: 240 }, weightLimits: { Deadlift: 140 },
+    workoutSetup: { meetDayEnabled: false }, weightRounding: { training: 0.5, meet: 0.5 },
+    accessoryMode: 'off', preparationMode: 'off', cooldownMode: 'off',
+    checkForUpdatesAutomatically: true, showWhatsNewAfterUpdates: false,
+  };
+  phone.save({ ...settings, calendarIntegration: { calendarId: 'private-test-calendar' } });
+  await phone.sync();
+  await web.sync();
+  expect(web.read()).toMatchObject(settings);
+  expect(web.read()).not.toHaveProperty('calendarIntegration');
+});
+
+test('cycle then completed workout decides priority on any device; older devices only receive manually', async () => {
+  const service = { ...sharedSyncService(), progressPriority: true };
+  const phone = newDevice(service, 0), web = newDevice(service, 1);
+  const auto = { automatic: true };
+  phone.save({ ...fixture, language: 'en' });
+  await phone.sync(auto);
+  web.save({ ...fixture, language: 'nl', currentCycle: 2 });
+  await web.sync(auto);
+  expect(await phone.sync(auto)).toBe('manual');
+  expect(phone.read().language).toBe('en');
+  expect(await phone.sync()).toBe('restored');
+  expect(phone.read()).toMatchObject({ currentCycle: 2, language: 'nl' });
+  phone.save({ history: [...fixture.history, ...completedRows(2, ['Squat']).map(r => ({ ...r, cycle: 2 }))], language: 'ca' });
+  expect(await phone.sync(auto)).toBe('uploaded');
+  expect(await web.sync(auto)).toBe('manual');
+  expect(await web.sync()).toBe('restored');
+  expect(web.read().language).toBe('ca');
+  web.save({ language: 'en' });
+  expect(await web.sync(auto)).toBe('uploaded');
+  phone.save({ language: 'nl' });
+  expect(await phone.sync(auto)).toBe('manual');
+});

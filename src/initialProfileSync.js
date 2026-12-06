@@ -4,7 +4,7 @@ import {
   unpackProfileSnapshots,
 } from './workoutPersistence';
 import { workoutHasUserProgress } from './workoutStateMerge';
-import { normalizeBodyWeights } from './workoutHistoryStats';
+import { getCompletedWorkoutNumbers, normalizeBodyWeights } from './workoutHistoryStats';
 import { compareFullProfiles, sameValue } from './profileSyncComparison';
 import {
   canChooseWeighing, canChooseWorkout, createSyncBase, hasStartedWorkoutOverlap, mergeSyncedProfile,
@@ -28,6 +28,14 @@ function sharedValues(profile) {
 }
 export const PROFILE_SYNC_RECOVERY_KEY = 'kelani-profile-sync-recovery-v1';
 
+function readSyncProfile(storage) {
+  const local = readProfile(storage);
+  if (!local || local.language !== undefined) return local;
+  // Before language was part of the profile it lived in a separate preference.
+  const language = storage.getItem('language');
+  return ['ca', 'en', 'nl'].includes(language) ? { ...local, language } : local;
+}
+
 function projectProfile(profile) {
   return {
     ...Object.fromEntries(profileFields.filter(field => profile[field] !== undefined)
@@ -48,9 +56,9 @@ function readSnapshot(snapshot, validateProfile) {
   };
 }
 
-function rememberBase(storage, session, profile) {
+function rememberBase(storage, session, profile, revision) {
   storage.setItem(PROFILE_SYNC_BASE_KEY, JSON.stringify({
-    account: session.account, baseline: { ...createSyncBase(profile), shared: sharedValues(profile) },
+    account: session.account, baseline: { revision, ...createSyncBase(profile), shared: sharedValues(profile) },
   }));
 }
 
@@ -111,12 +119,12 @@ export async function applyInitialProfileBasis({
       !['account', 'device'].includes(basis)) throw new Error('Invalid profile basis');
 
   const snapshot = await service.readInitialProfile(session);
-  const local = readProfile(storage);
+  const local = readSyncProfile(storage);
   if (!snapshot || !local) return 'changed';
   if (!validateProfile(local)) throw new Error('Invalid local profile');
   const account = readSnapshot(snapshot, validateProfile);
   const reviewChanged = current => {
-    const currentLocal = readProfile(storage);
+    const currentLocal = readSyncProfile(storage);
     if (current && currentLocal && validateProfile(currentLocal)) {
       reportConflict(current, readSnapshot(current, validateProfile), currentLocal, onConflict);
     }
@@ -138,20 +146,46 @@ export async function applyInitialProfileBasis({
       [...sharedFields, ...deviceSettings].filter(key => Object.hasOwn(local, key)).map(key => [key, local[key]]),
     );
     replaceProfile(storage, { ...settings, ...projectProfile(account) });
-    rememberBase(storage, session, account);
+    rememberBase(storage, session, account, snapshot.revision);
     return 'restored';
   }
 
   const result = await service.replaceInitialProfile(session, {
     expected: snapshot,
-    replacement: { formatVersion: 1, profile: projectProfile(local) },
-    isLocalCurrent: () => sameValue(local, readProfile(storage)),
+    replacement: { formatVersion: 1, profile: { ...sharedValues(account), ...projectProfile(local) } },
+    isLocalCurrent: () => sameValue(local, readSyncProfile(storage)),
   });
-  if (result.applied && sameValue(local, readProfile(storage))) {
-    rememberBase(storage, session, readSnapshot(result.snapshot, validateProfile));
+  if (result.applied && sameValue(local, readSyncProfile(storage))) {
+    const confirmed = readSnapshot(result.snapshot, validateProfile);
+    if (!sameValue(sharedValues(confirmed), sharedValues(local))) {
+      replaceProfile(storage, { ...local, ...sharedValues(confirmed) });
+      rememberBase(storage, session, confirmed, result.snapshot.revision);
+      return 'restored';
+    }
+    rememberBase(storage, session, confirmed, result.snapshot.revision);
     return 'applied';
   }
   return reviewChanged(result.snapshot);
+}
+
+// Merge independent controls inside compound preferences just like top-level settings.
+const compoundPreferences = new Set(['restDurations', 'weightLimits', 'workoutSetup', 'weightRounding']);
+function mergePreference(previous, remote, device) {
+  const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+  if (record(remote) && record(device) && (previous === undefined || record(previous))) {
+    const value = {};
+    let conflict = false;
+    for (const key of new Set([...Object.keys(remote), ...Object.keys(device)])) {
+      const part = mergePreference(previous?.[key], remote[key], device[key]);
+      if (part.value !== undefined) value[key] = part.value;
+      conflict ||= part.conflict;
+    }
+    return { value, conflict };
+  }
+  if (remote === undefined) return { value: device };
+  if (device === undefined) return { value: remote };
+  if (sameValue(remote, previous)) return { value: device };
+  return { value: remote, conflict: !sameValue(device, previous) && !sameValue(device, remote) };
 }
 
 async function reconcileProfiles({
@@ -177,7 +211,11 @@ async function reconcileProfiles({
     const device = local[key];
     const previous = base.shared?.[key] ?? base[key];
     if (remote === undefined && device === undefined) continue;
-    if (remote === undefined || sameValue(remote, previous)) shared[key] = device ?? remote;
+    if (compoundPreferences.has(key)) {
+      const result = mergePreference(previous, remote, device);
+      shared[key] = result.value;
+      recoverLocal ||= Boolean(result.conflict);
+    } else if (remote === undefined || sameValue(remote, previous)) shared[key] = device === undefined ? remote : device;
     else {
       shared[key] = remote;
       if (!Object.hasOwn(repaired.local ?? {}, key) && device !== undefined &&
@@ -189,7 +227,7 @@ async function reconcileProfiles({
   if (!validateProfile(updatedAccount) || !validateProfile(updatedLocal)) {
     throw new Error('Conflict resolution produced an invalid profile');
   }
-  const isLocalCurrent = () => sameValue(local, readProfile(storage));
+  const isLocalCurrent = () => sameValue(local, readSyncProfile(storage));
   if (!isLocalCurrent()) return 'changed';
 
   const keptSides = [...Object.values(choices.weighings ?? {}), ...workoutSelections.map(selection => selection.side)];
@@ -202,11 +240,13 @@ async function reconcileProfiles({
     });
   }
 
+  let revision = snapshot.revision;
   if (!sameValue(updatedAccount, account)) {
     const result = await service.replaceInitialProfile(session, {
       expected: snapshot, replacement: { formatVersion: 1, profile: updatedAccount }, isLocalCurrent,
     });
     if (!result.applied || !isLocalCurrent()) return 'changed';
+    revision = result.snapshot.revision;
     if (!sameValue(readSnapshot(result.snapshot, validateProfile), updatedAccount)) {
       throw new Error('The confirmed profile does not match the synchronized profile');
     }
@@ -224,7 +264,7 @@ async function reconcileProfiles({
     }
     replaceProfile(storage, updatedLocal);
   }
-  rememberBase(storage, session, updatedAccount);
+  rememberBase(storage, session, updatedAccount, revision);
   return localChanged || settingsChanged ? 'received' : 'synced';
 }
 
@@ -233,7 +273,7 @@ export async function resolveProfileSyncRecords({
 }) {
   const base = readBase(storage, session, validateProfile);
   const snapshot = await service.readInitialProfile(session);
-  const local = readProfile(storage);
+  const local = readSyncProfile(storage);
   if (!base || !snapshot || !local || !sameValue(snapshot, expected.snapshot) ||
       !sameValue(local, expected.local)) return 'changed';
   const { workoutConflicts, weighingConflicts } = await mergeSyncedProfile(
@@ -251,20 +291,60 @@ export async function resolveProfileSyncRecords({
   });
 }
 
+function progressOrder(local, remote) {
+  const cycle = profile => Number(profile.currentCycle) || 1;
+  const last = profile => Math.max(0, ...getCompletedWorkoutNumbers(profile.history, cycle(profile)));
+  return cycle(local) - cycle(remote) || last(local) - last(remote);
+}
+
 export async function synchronizeInitialProfile({
-  storage, session, service, validateProfile, onConflict, onMergeConflict,
+  storage, session, service, validateProfile, onConflict, onMergeConflict, automatic = false, isActive = () => true,
 }) {
-  const local = readProfile(storage);
+  const local = readSyncProfile(storage);
   if (local && !validateProfile(local)) throw new Error('Invalid local profile');
 
   let remote = await service.readInitialProfile(session);
+  if (service.progressPriority) {
+    const current = () => isActive() && sameValue(local, readSyncProfile(storage));
+    if (!current()) return 'changed';
+    if (!local && automatic) return 'manual';
+    if (!remote && local) {
+      if (readBase(storage, session, validateProfile)) return 'changed';
+      remote = await service.seedInitialProfile(session, { formatVersion: 1, profile: projectProfile(local) });
+      if (!current()) return 'changed';
+    }
+    if (remote && local) {
+      const account = readSnapshot(remote, validateProfile);
+      const order = progressOrder(local, account);
+      if (order < 0) {
+        if (automatic) return 'manual';
+        if (local.inProgress?.workouts?.some(w => !w?.completed && workoutHasUserProgress(w))) return 'started-workout';
+        return applyInitialProfileBasis({ storage, session, service, validateProfile,
+          expected: { local, snapshot: remote }, basis: 'account', onConflict });
+      }
+      const device = projectProfile(local);
+      const base = readBase(storage, session, validateProfile);
+      if (!sameValue(device, projectProfile(account)) &&
+          (order > 0 || (automatic && Number.isSafeInteger(remote.revision) && base?.revision === remote.revision))) {
+        saveRecovery(storage, { account: session.account, side: 'account', profile: remote.profile,
+          savedAt: new Date().toISOString() });
+        const profile = { ...sharedValues(account), ...device };
+        const result = await service.replaceInitialProfile(session, { expected: remote,
+          replacement: { formatVersion: 1, profile }, isLocalCurrent: current });
+        if (!result.applied || !current() || !sameValue(projectProfile(readSnapshot(result.snapshot, validateProfile)), profile)) return 'changed';
+        rememberBase(storage, session, profile, result.snapshot.revision);
+        return 'uploaded';
+      }
+      if (automatic && !sameValue(device, projectProfile(account))) return 'manual';
+    }
+  }
   // Seeding is atomic so a concurrent first upload can still return a
   // different account profile for comparison.
   if (remote === null && local) {
     if (typeof service.replaceInitialProfile === 'function' && readBase(storage, session, validateProfile)) {
       return 'changed';
     }
-    const current = readProfile(storage);
+    const current = readSyncProfile(storage);
     if (!current) return 'empty';
     if (!validateProfile(current)) throw new Error('Invalid local profile');
     remote = await service.seedInitialProfile(session, {
@@ -274,13 +354,13 @@ export async function synchronizeInitialProfile({
   if (remote === null) return 'empty';
 
   const account = readSnapshot(remote, validateProfile);
-  const current = readProfile(storage);
+  const current = readSyncProfile(storage);
   if (current) {
     if (!validateProfile(current)) throw new Error('Invalid local profile');
     const device = projectProfile(current);
     const canMerge = typeof service.replaceInitialProfile === 'function';
     if (sameValue(device, projectProfile(account))) {
-      if (canMerge) rememberBase(storage, session, account);
+      if (canMerge) rememberBase(storage, session, account, remote.revision);
       return 'uploaded';
     }
     const base = canMerge ? readBase(storage, session, validateProfile) : null;
@@ -294,6 +374,6 @@ export async function synchronizeInitialProfile({
 
   if (local) return 'conflict';
   replaceProfile(storage, projectProfile(account));
-  if (typeof service.replaceInitialProfile === 'function') rememberBase(storage, session, account);
+  if (typeof service.replaceInitialProfile === 'function') rememberBase(storage, session, account, remote.revision);
   return 'restored';
 }

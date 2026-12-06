@@ -374,7 +374,7 @@ export default function ProfileSyncSection({
           signedIn.remembered = false;
           setError(t.profileSyncRememberError);
         }
-      } else if (credentialStore) {
+      } else if (credentialStore && (!credentialStore.browser || secureStorage)) {
         await credentialStore.clearCredential();
       }
       setSession(signedIn);
@@ -489,7 +489,7 @@ export default function ProfileSyncSection({
         {preference.enabled && !session && <>
           {secureStorage && <label style={{ display: 'flex', gap: 10, alignItems: 'center', minHeight: 44 }}>
             <input type="checkbox" checked={remember} disabled={busy} onChange={event => setRemember(event.target.checked)} />
-            <span>{t.profileSyncRemember}</span>
+            <span>{credentialStore?.browser ? t.profileSyncRememberBrowser : t.profileSyncRemember}</span>
           </label>}
           <form onSubmit={requestCode} style={fieldsStyle}>
             <label>

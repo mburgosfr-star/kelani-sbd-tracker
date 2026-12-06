@@ -37,6 +37,7 @@ export function createProfileSyncService(origin, publicKey, fetcher = (...args) 
   }
 
   return openProfileRecords(call, {
+    progressPriority: true,
     sessionIssuer: origin,
     requestCode: email => call('/auth/v1/otp', { email, create_user: false }),
     requestRegistrationCode: email => call('/auth/v1/otp', { email, create_user: true }),

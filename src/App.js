@@ -11,8 +11,9 @@ import { createBackupHistory, backupDay } from './backupHistory';
 import { getBackupHistoryIO, writeVerifiedNativeBackup } from './backupHistoryStorage';
 import BackupHistoryModal from './BackupHistoryModal';
 import ProfileSyncSection from './ProfileSyncSection';
-import { PROFILE_SYNC_PREFERENCE_KEY } from './profileSyncSession';
-import { PROFILE_SYNC_RECOVERY_KEY } from './initialProfileSync';
+import { browserCredentialStore } from './browserSyncCredential';
+import { PROFILE_SYNC_PREFERENCE_KEY, restoreProfileSyncSession, refreshProfileSyncSession } from './profileSyncSession';
+import { PROFILE_SYNC_RECOVERY_KEY, synchronizeInitialProfile } from './initialProfileSync';
 import { responsiveFontSize } from './responsiveTypography';
 import { getDesktopBridge, isDesktopRuntime, DESKTOP_AUTOMATIC_BACKUP_PATH } from './desktopRuntime';
 import { BOTTOM_NAV_SPACE, APP_HEADER_SPACE, NAV_DIVIDER_INSET, screenContentPadding } from './appChromeLayout';
@@ -3814,9 +3815,9 @@ export function WhatsNewModal({
   onClose,
 }) {
   const items = [
-    t.whatsNewRestDurationItem,
-    t.whatsNewLanguageRestItem,
-    t.whatsNewCompactRecoveryItem,
+    t.whatsNewProgressSyncItem,
+    t.whatsNewManualSyncItem,
+    t.whatsNewBrowserSessionItem,
   ];
 
   return (
@@ -10804,7 +10805,9 @@ export default
 function App({ syncService = null } = {}) {
   const [syncSession, setSyncSession] = useState(null);
   const credentialStore = Capacitor.getPlatform() === 'android' && Capacitor.isPluginAvailable('ProfileSyncCredential')
-    ? ProfileSyncCredential : globalThis.kelaniDesktop?.profileSyncCredential;
+    ? ProfileSyncCredential : globalThis.kelaniDesktop
+      ? globalThis.kelaniDesktop.profileSyncCredential
+      : Capacitor.getPlatform() === 'web' ? browserCredentialStore : null;
   const [profileLoadRevision, setProfileLoadRevision] = useState(0);
   const [showLaunchSplash, setShowLaunchSplash] = useState(true);
 
@@ -11993,6 +11996,52 @@ function App({ syncService = null } = {}) {
       setProfileSaveFailed(true);
     }
   }, [hasLoadedData, storedData, profileSaveAttempt]);
+
+  useEffect(() => {
+    if (!syncService?.progressPriority || !credentialStore || syncSession) return undefined;
+    let cancelled = false;
+    const task = setTimeout(async () => {
+      try {
+        const pref = JSON.parse(localStorage.getItem(PROFILE_SYNC_PREFERENCE_KEY));
+        if (!pref?.enabled || !pref.account) return;
+        const restored = await restoreProfileSyncSession({ store: credentialStore, service: syncService, account: pref.account });
+        const now = JSON.parse(localStorage.getItem(PROFILE_SYNC_PREFERENCE_KEY));
+        if (!cancelled && restored && now?.enabled && now.account === pref.account) setSyncSession(restored);
+      } catch { /* Offline startup leaves the existing sign-in available for manual retry. */ }
+    }, 0);
+    return () => { cancelled = true; clearTimeout(task); };
+  }, [syncService, credentialStore, syncSession]);
+
+  useEffect(() => {
+    if (!syncService?.progressPriority || !syncSession || !hasLoadedData || profileSaveFailed) return undefined;
+    let active = true;
+    let busy = false;
+    const enabled = () => {
+      const pref = JSON.parse(localStorage.getItem(PROFILE_SYNC_PREFERENCE_KEY));
+      return active && pref?.enabled && pref.account === syncSession.account;
+    };
+    const run = async () => {
+      if (busy || !enabled() || !navigator.onLine) return;
+      busy = true;
+      try {
+        const session = await refreshProfileSyncSession({ store: credentialStore, service: syncService, session: syncSession });
+        if (!enabled()) return;
+        if (session !== syncSession) { setSyncSession(session); return; }
+        await synchronizeInitialProfile({ storage: localStorage, service: syncService, session,
+          automatic: true, isActive: enabled, validateProfile: data => validateImportedBackup({ storageKey: STORAGE_KEY, data }) });
+      } catch { /* Keep local changes; retry on reconnect, focus, or the next save. */ }
+      finally { busy = false; }
+    };
+    const timer = setTimeout(run, 1200);
+    window.addEventListener('online', run);
+    window.addEventListener('focus', run);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+      window.removeEventListener('online', run);
+      window.removeEventListener('focus', run);
+    };
+  }, [syncSession, syncService, credentialStore, storedData, hasLoadedData, profileSaveFailed]);
 
   useEffect(() => {
     if (!hasLoadedData || !storedData.prs.Squat || !storedData.prs.Bench || !storedData.prs.Deadlift) return;
