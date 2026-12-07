@@ -14,6 +14,8 @@ Kelani is an open-source powerlifting app for independent lifters, available on 
 
 [Watch the 24-second Windows demo](https://youtu.be/FwmgobVob9U) to see how to log a workout and find your next session.
 
+Train at home with limited plates? [See how to set a weight limit for each lift on Windows](https://kelburgos.itch.io/kelani-sbd-tracker-android/devlog/1839902/how-to-set-a-weight-limit-for-home-training-on-windows).
+
 ### Android
 
 Requires **Android 7.0 or later**.
