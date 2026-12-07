@@ -1,6 +1,6 @@
 # Verify an official Kelani release
 
-Kelani is intentionally offline-first and does not use an account or online activation service. Official releases can instead be identified by their repository, Android package identity, checksum and signing certificate.
+You can train offline without an account. A Kelani Account is optional and lets you sync your profile across devices. To verify an official Android release, check its repository, package identity, checksum and signing certificate.
 
 ## Official project identity
 
