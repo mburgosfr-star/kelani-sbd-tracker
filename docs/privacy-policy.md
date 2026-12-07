@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Last updated: 2026-12-03
+Last updated: 2026-12-07
 
 Kelani SBD Tracker is an offline-first powerlifting tracker for Squat, Bench Press and Deadlift training.
 
@@ -50,7 +50,9 @@ Kelani stores the selected calendar's ID, name, account name and account type, t
 
 ## Accounts
 
-Local training requires no account or email address. In versions that offer **Kelani Account**, profile sync is off by default. Requesting a sign-in code sends your email address to the configured Supabase service. Its email delivery provider processes your email address to deliver the code. If you choose to stay signed in on Android, Kelani encrypts the session credential using Android Keystore and excludes it from app backups. Choosing **Sync your profile** transfers completed workout history, records, weigh-ins, strength peaks, language, rest durations, training settings, update preferences and cycle to your account so other signed-in devices can retrieve them. Calendar access, running timers and in-progress workouts stay local. Turning sync off or clearing one device leaves the account copy in place. For questions about your account data or to request its removal, use the contact address below. While signed in with sync enabled, a profile ahead in its cycle or completed workouts uploads its shared data automatically. An older installation retrieves those data only when you request sync.
+Local training requires no account or email address. In versions that offer **Kelani Account**, profile sync is off by default. Requesting a sign-in code sends your email address to the configured Supabase service. Its email delivery provider processes your email address to deliver the code. If you choose to stay signed in on Android, Kelani encrypts the session credential using Android Keystore and excludes it from app backups. If you enable profile sync and sign in, Kelani can send completed workout history, records, weigh-ins, strength peaks, training preferences (including rest durations, weight limits and meet setup), language, update preferences and cycle to your account. Other signed-in devices can retrieve these data. Calendar access, running timers and in-progress workouts stay local. Turning sync off or clearing one device leaves the account copy in place. For questions about your account data or to request its removal, use the contact address below. While Kelani is open with sync enabled, the device with the furthest completed training progress can upload its profile automatically. Other signed-in devices can check for and receive updates automatically. When two versions of the same completed workout conflict, Kelani asks which version to use and saves the other as a local recovery copy.
+
+In a supported browser, **Stay signed in on this browser** is off by default. Choose it on a trusted browser to restore your sign-in when you next open Kelani Account. The encrypted renewal credential stays in that browser’s site storage and is excluded from profile sync and Kelani backups. Signing out, disabling sync or clearing site data removes it.
 
 If you choose a calendar linked to an external account, that account is managed by the calendar provider, not by Kelani.
 

@@ -112,8 +112,9 @@ export function applyWorkoutWeightLimits(workout, limits, bodyWeight, rounding) 
     const originalSets = block.sets || [];
     const topIndex = originalSets.findIndex(set => isTopSetLabel(set.labelKey));
     const top = topIndex >= 0 ? applyLimit(originalSets[topIndex]) : null;
+    const topTargetReps = top?.plannedReps ?? top?.reps;
     const minimumBackoffReps = top?.weightLimitPrescription && !top.weightLimitUnavailable &&
-      top.reps > top.weightLimitPrescription.reps ? top.reps : 0;
+      topTargetReps > top.weightLimitPrescription.reps ? topTargetReps : 0;
     let sets = originalSets.map((set, index) => index === topIndex ? top :
       applyLimit(set, index > topIndex && set.labelKey === 'backoff' ? minimumBackoffReps : 0));
     const firstWork = sets.find(set => isTopSetLabel(set.labelKey)) || sets[0];

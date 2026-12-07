@@ -571,95 +571,39 @@ test.each(SMART_IDEAL_LEVELS)('%s has the full simulated meet at W27', level => 
 });
 
 test.each([
-  ['beginner', 23],
-  ['intermediate', 24],
-  ['advanced', 24],
-  ['elite', 24],
-])(
-  '%s spends one TOO EASY credit on the earliest remaining non-final taper rest',
-  (level, skippedWorkoutNumber) => {
-    const plan = buildAcceleratedSmartIdealRoutePlan({
-      athleteLevel: level,
-      startWorkoutNumber: 23,
-      accelerationCredits: 1,
-    });
-
-    expect(plan).toMatchObject({
-      requestedCredits: 1,
-      appliedCredits: 1,
-      unappliedCredits: 0,
-    });
-    expect(plan.workouts.map(workout => workout.workoutNumber))
-      .not.toContain(skippedWorkoutNumber);
-    expect(plan.workouts.find(workout => (
-      workout.skippedRouteWorkoutNumbers?.includes(skippedWorkoutNumber)
-    ))).toMatchObject({
-      accelerationCreditsConsumed: 1,
-      accelerationActions: ['remove-optional-rest'],
-      skippedRouteWorkoutNumbers: [skippedWorkoutNumber],
-    });
-    expect(plan.workouts.map(workout => workout.workoutNumber)).toContain(27);
-  }
-);
-
-test('a second TOO EASY credit removes the taper primer after the optional rest', () => {
+  ['beginner', 23, 24],
+  ['intermediate', 24, 25],
+  ['advanced', 24, 25],
+  ['elite', 24, 25],
+])('%s removes only the immediately upcoming rest', (athleteLevel, rest, next) => {
   const plan = buildAcceleratedSmartIdealRoutePlan({
-    athleteLevel: 'intermediate',
-    startWorkoutNumber: 24,
-    accelerationCredits: 2,
+    athleteLevel, startWorkoutNumber: rest, accelerationCredits: 2,
   });
-
-  expect(plan).toMatchObject({
-    requestedCredits: 2,
-    appliedCredits: 2,
-    unappliedCredits: 0,
-  });
-  expect(plan.workouts).toHaveLength(2);
+  expect(plan.appliedCredits).toBe(1);
   expect(plan.workouts[0]).toMatchObject({
-    workoutNumber: 26,
-    type: 'rest',
-    stage: 'taper',
-    accelerationCreditsConsumed: 2,
-    accelerationActions: ['remove-optional-rest', 'remove-training'],
-    skippedRouteWorkoutNumbers: [24, 25],
+    workoutNumber: next,
+    accelerationCreditsConsumed: 1,
+    skippedRouteWorkoutNumbers: [rest],
   });
-  expect(plan.workouts[1]).toMatchObject({
-    type: 'meet',
-    workoutNumber: 27,
-  });
-  expect(plan.workouts.at(-1)).toMatchObject({ type: 'meet', workoutNumber: 27 });
+  expect(plan.workouts.map(workout => workout.workoutNumber)).toContain(26);
 });
 
-test('a trailing completed rest lets a pending credit skip the duplicate rest now', () => {
-  const plan = buildAcceleratedSmartIdealRoutePlan({
-    athleteLevel: 'intermediate',
-    startWorkoutNumber: 26,
-    accelerationCredits: 1,
-    hasTrailingCompletedRest: true,
-  });
+test('TOO EASY keeps the plan when training or meet day is next', () => {
+  for (const startWorkoutNumber of [23, 27]) {
+    const options = { athleteLevel: 'intermediate', startWorkoutNumber };
+    expect(buildAcceleratedSmartIdealRoutePlan({ ...options, accelerationCredits: 1 }).workouts)
+      .toEqual(buildAcceleratedSmartIdealRoutePlan(options).workouts);
+  }
+});
 
+test('TOO EASY can remove the immediately upcoming rest before the meet', () => {
+  const plan = buildAcceleratedSmartIdealRoutePlan({
+    athleteLevel: 'intermediate', startWorkoutNumber: 26, accelerationCredits: 1,
+  });
   expect(plan.workouts).toHaveLength(1);
   expect(plan.workouts[0]).toMatchObject({
-    type: 'meet',
-    workoutNumber: 27,
-    accelerationCreditsConsumed: 1,
-    skippedRouteWorkoutNumbers: [26],
+    type: 'meet', workoutNumber: 27, skippedRouteWorkoutNumbers: [26],
   });
-});
-
-test('TOO EASY does not accelerate when Meet Day is already next', () => {
-  const plan = buildAcceleratedSmartIdealRoutePlan({
-    athleteLevel: 'intermediate',
-    startWorkoutNumber: 26,
-    accelerationCredits: 1,
-  });
-
-  expect(plan).toMatchObject({
-    requestedCredits: 1,
-    appliedCredits: 0,
-    unappliedCredits: 1,
-  });
-  expect(plan.workouts.map(workout => workout.type)).toEqual(['rest', 'meet']);
 });
 
 test('one TOO HARD credit inserts one transition rest without consuming the next route row', () => {
@@ -688,26 +632,11 @@ test('one TOO HARD credit inserts one transition rest without consuming the next
   expect(plan.workouts.findIndex(workout => workout.type === 'meet')).toBe(5);
 });
 
-test('TOO HARD inserts an extra rest even when the next ideal route row is already rest', () => {
-  const plan = buildAdjustedSmartIdealRoutePlan({
-    athleteLevel: 'beginner',
-    startWorkoutNumber: 2,
-    delayCredits: 1,
-  });
-
-  expect(plan.workouts.slice(0, 2)).toMatchObject([
-    {
-      workoutNumber: 2,
-      type: 'rest',
-      transitionPending: true,
-      delayCreditsConsumed: 1,
-    },
-    {
-      workoutNumber: 2,
-      type: 'rest',
-    },
-  ]);
-  expect(plan.workouts[1].transitionPending).not.toBe(true);
+test('TOO HARD leaves an immediately upcoming rest in place', () => {
+  const options = { athleteLevel: 'beginner', startWorkoutNumber: 2 };
+  const plan = buildAdjustedSmartIdealRoutePlan({ ...options, delayCredits: 1 });
+  expect(plan.appliedDelayCredits).toBe(0);
+  expect(plan.workouts).toEqual(buildAdjustedSmartIdealRoutePlan(options).workouts);
 });
 
 test('TOO HARD never increases an upcoming recovery block beyond two days', () => {
@@ -747,19 +676,6 @@ test.each(SMART_IDEAL_LEVELS)(
     }
   }
 );
-
-test('one TOO EASY and one TOO HARD credit change the meet date by a net zero days', () => {
-  const plan = buildAdjustedSmartIdealRoutePlan({
-    athleteLevel: 'intermediate',
-    startWorkoutNumber: 23,
-    accelerationCredits: 1,
-    delayCredits: 1,
-  });
-
-  expect(plan.appliedCredits).toBe(1);
-  expect(plan.appliedDelayCredits).toBe(1);
-  expect(plan.workouts.findIndex(workout => workout.type === 'meet')).toBe(4);
-});
 
 test('the ideal route uses precise e1RM and rounds only prescriptions', () => {
   expect(SMART_IDEAL_LOAD_POLICY).toEqual({
@@ -906,7 +822,6 @@ test.each([1, 3])('Superhuman keeps recovery after six training days with %i eas
       const baseline = buildAcceleratedSmartIdealRoutePlan(options);
       const adjusted = buildAcceleratedSmartIdealRoutePlan({ ...options, accelerationCredits });
       expect(adjusted.appliedCredits).toBe(0);
-      expect(adjusted.workouts[0].accelerationCreditsConsumed).toBe(accelerationCredits);
       expect(adjusted.workouts.map(({ type, workoutNumber }) => [type, workoutNumber]))
         .toEqual(baseline.workouts.map(({ type, workoutNumber }) => [type, workoutNumber]));
     }

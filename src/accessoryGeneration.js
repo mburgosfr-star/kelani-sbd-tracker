@@ -387,6 +387,7 @@ export function applyAccessoryPlanToWorkouts(
     return {
       ...generatedAccessory,
       done: generatedDone.map((done, index) => currentDone[index] ?? done),
+      completedReps: currentAccessory.completedReps?.slice(0, generatedDone.length),
       weights: generatedWeights.map((weight, index) => currentWeights[index] ?? weight),
       originalWeights: currentAccessory.originalWeights || generatedAccessory.originalWeights,
       failed: (generatedAccessory.failed || generatedDone.map(() => false)).map((value, index) =>
@@ -419,6 +420,7 @@ export function applyAccessoryPlanToWorkouts(
       pct: currentSet.pct ?? generatedSet.pct,
       originalWeight: currentSet.originalWeight ?? generatedSet.originalWeight,
       originalPct: currentSet.originalPct ?? generatedSet.originalPct,
+      ...(currentSet.plannedReps == null ? {} : { reps: currentSet.reps, plannedReps: currentSet.plannedReps }),
       done: currentSet.done ?? generatedSet.done,
       failed: currentSet.failed ?? generatedSet.failed,
       skipped: currentSet.skipped ?? generatedSet.skipped,

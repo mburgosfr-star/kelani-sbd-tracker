@@ -21,7 +21,7 @@ const t = {
 
 const noop = () => {};
 
-test('only weight-limited backoffs show the arrow and explain it in the calculator label', () => {
+test('manual and limited backoffs share the arrow and explain the cause', () => {
   const t = translations.en;
   const onShowPlateCalculator = jest.fn();
   const backoff = { labelKey: 'backoff', weight: 80, reps: 5, pct: 0.8 };
@@ -31,7 +31,7 @@ test('only weight-limited backoffs show the arrow and explain it in the calculat
       compactGrid
       entries={[
         { index: 0, set: { ...backoff, weightLimitPrescription: { weight: 90, reps: 3 } } },
-        { index: 1, set: { ...backoff, adjustedFromOriginal: true } },
+        { index: 1, set: { ...backoff, originalWeight: 75, adjustedFromOriginal: true } },
         { index: 2, set: backoff },
       ]}
       activeIndex={-1}
@@ -46,9 +46,10 @@ test('only weight-limited backoffs show the arrow and explain it in the calculat
   const baseLabel = `${t.plateCalculatorTitle}: 80 kg`;
   const limited = screen.getByRole('button', { name: `${baseLabel}. ${t.weightLimitAdjusted}` });
   expect(limited).toHaveTextContent('↓');
-  const ordinary = screen.getAllByRole('button', { name: baseLabel });
-  expect(ordinary).toHaveLength(2);
-  ordinary.forEach(trigger => expect(trigger).not.toHaveTextContent('↓'));
+  const manual = screen.getByRole('button', { name: `${baseLabel}. ${t.workoutWeightAdjusted}` });
+  expect(manual).toHaveTextContent('↑');
+  const ordinary = screen.getByRole('button', { name: baseLabel });
+  expect(ordinary).not.toHaveTextContent(/[↑↓]/);
   fireEvent.click(limited);
   expect(onShowPlateCalculator).toHaveBeenCalledWith(80, t.weightLimitAdjusted);
 });

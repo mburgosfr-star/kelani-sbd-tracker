@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import {
   AccessoryGroup,
+  FAILED_SET_COLOR,
   SetRow,
   BackoffGroup,
   CurrentWorkout,
@@ -646,4 +647,45 @@ test('a set editor accepts a decimal comma and reopens a half-kilogram load accu
   fireEvent.change(input, { target: { value: '104,5' } });
   fireEvent.keyDown(input, { key: 'Enter' });
   expect(onWeightChange).toHaveBeenCalledWith(104.5);
+});
+
+test('adjusted weights and reps share the orange text and direction indicator', () => {
+  const view = renderCurrentWorkout({
+    number: 1, type: 'training', lift: 'Squat',
+    sets: [
+      { labelKey: 'topSet', weight: 100, originalWeight: 95, pct: 0.9, reps: 5, done: true },
+      { labelKey: 'topSet', weight: 90, pct: 0.8, reps: 4, plannedReps: 5, done: true },
+      { labelKey: 'backoff', weight: 80, weightLimitPrescription: { weight: 85, reps: 5 }, pct: 0.7, reps: 6, done: false },
+    ],
+    warmups: [], prepItems: [],
+    accessories: [{ name: 'Row', sets: 2, reps: 10, weights: [20, 25], originalWeights: [20, 30], done: [true, false], completedReps: [9, null] }],
+  });
+  const valueForCount = count => screen.getAllByTestId('workout-circle-reps')
+    .find(element => element.firstChild.textContent === count);
+  const buttonForCount = count => valueForCount(count).closest('button');
+  for (const count of ['4', '9']) {
+    expect(buttonForCount(count)).toHaveStyle({ color: '#000', background: '#f39c12' });
+    const arrow = within(buttonForCount(count)).getByRole('img', { name: translations.en.workoutRepsAdjusted });
+    expect(arrow).toHaveTextContent('↓');
+    expect(arrow.style.fontSize).toBe('1.2em');
+    expect(arrow).toHaveStyle('font-weight: 900');
+  }
+  expect(screen.getAllByRole('img', { name: translations.en.workoutWeightAdjusted }).map(marker => marker.textContent))
+    .toEqual(['↑', '↓']);
+  for (const weight of ['100 kg', '90 kg', '80 kg']) {
+    expect(screen.getByText(weight).parentElement).toHaveStyle({ color: '#f39c12' });
+  }
+  expect(screen.getByText('20 kg')).toHaveStyle({ color: '#f39c12' });
+  const limitArrow = screen.getByRole('img', { name: translations.en.weightLimitAdjusted });
+  expect(limitArrow).toHaveTextContent('↓');
+  expect(limitArrow.style.fontSize).toBe('1.2em');
+  expect(limitArrow).toHaveStyle('font-weight: 900');
+  expect(within(buttonForCount('4')).getByTestId('workout-circle-status')).toHaveTextContent('✓');
+  expect(within(buttonForCount('9')).getByTestId('workout-circle-status')).toHaveTextContent('✓');
+  view.rerenderWorkout({
+    number: 1, type: 'training', lift: 'Squat', warmups: [], prepItems: [], accessories: [],
+    sets: [{ labelKey: 'topSet', weight: 100, pct: 0.9, reps: 0, plannedReps: 5, done: true, failed: true, skipped: true }],
+  });
+  expect(buttonForCount('0')).toHaveStyle({ background: FAILED_SET_COLOR });
+  expect(within(buttonForCount('0')).getByTestId('workout-circle-status')).toHaveTextContent('✕');
 });

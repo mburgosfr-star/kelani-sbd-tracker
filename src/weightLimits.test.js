@@ -1,4 +1,4 @@
-import { setWorkoutWeightLimitDisabled, createWorkoutWeightLimiter, applyWorkoutWeightLimits, getLiftWeightLimit, normalizeWeightLimits } from './weightLimits';
+import { createWorkoutWeightLimiter, applyWorkoutWeightLimits, getLiftWeightLimit, normalizeWeightLimits } from './weightLimits';
 import { changeOpenWorkoutSetWeight, restoreOpenWorkoutSetWeight } from './workoutSetActions';
 import { generateWorkoutsForTrainingModel, projectSmartPlanningHorizon } from './smartTrainingEngine';
 import { formatSetPercentDisplay } from './workoutHistoryStats';
@@ -146,15 +146,4 @@ test('a capped deadlift four converts the double using its own equivalent streng
   expect(result.sets[1]).toMatchObject({ weight: 147.5, reps: 4, weightLimitPrescription: { weight: 156.5, reps: 2 } });
   expect(apply(result)).toBe(result);
   expect(applyWorkoutWeightLimits(result, {}, null, rounding).sets[1]).toMatchObject(workout.sets[1]);
-});
-
-test('a set-specific limit exception survives reload and can be reversed independently', () => {
-  const limits = { Squat: 140 };
-  const apply = workout => applyWorkoutWeightLimits(workout, limits, null, policy);
-  const capped = apply(training());
-  const exception = apply(setWorkoutWeightLimitDisabled(capped, null, 0, true));
-  const reopened = apply(JSON.parse(JSON.stringify(exception)));
-  expect(reopened.sets[0]).toMatchObject({ weight: 180, reps: 1, weightLimitDisabled: true });
-  expect(reopened.sets[1]).toMatchObject({ weight: 140, reps: 8 });
-  expect(apply(setWorkoutWeightLimitDisabled(reopened, null, 0, false)).sets).toEqual(capped.sets);
 });

@@ -178,6 +178,121 @@ button[data-kelani-button-size='contextual'] {
   min-height: 0;
 }
 
+button.kelani-sync-status {
+  --sync-foreground: #ffd0a2;
+  --sync-border: #774b2b;
+  --sync-background: linear-gradient(110deg, #332014, #1d1510);
+  --sync-accent: #ff9a55;
+  --sync-icon-ink: #241309;
+  display: grid;
+  grid-column: 2;
+  place-items: center;
+  min-height: 44px;
+  padding: 0;
+  color: var(--sync-foreground);
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  cursor: pointer;
+}
+
+button.kelani-sync-status[data-success] {
+  --sync-foreground: #b6efcf;
+  --sync-border: #34674d;
+  --sync-background: linear-gradient(110deg, #193527, #111e17);
+  --sync-accent: #7cdda9;
+  --sync-icon-ink: #10251a;
+}
+
+.kelani-sync-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 32px;
+  padding: 0 9px 0 5px;
+  border: 1px solid var(--sync-border);
+  border-radius: 999px;
+  background: var(--sync-background);
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.kelani-sync-icon {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  color: var(--sync-icon-ink);
+  background: var(--sync-accent);
+  font-size: 16px;
+}
+
+.kelani-sync-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--sync-accent);
+}
+
+.kelani-sync-status:is(:hover, :focus-visible) .kelani-sync-pill {
+  border-color: var(--sync-accent);
+}
+
+.kelani-sync-comparison {
+  min-inline-size: 0;
+  margin: 0 0 12px;
+  padding: 0;
+  border: 0;
+}
+
+.kelani-sync-comparison > legend {
+  margin-block-end: 6px;
+  font-weight: 800;
+}
+
+.kelani-sync-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 132px), 1fr));
+  gap: 8px;
+}
+
+.kelani-sync-option {
+  min-width: 0;
+  padding: 0 8px 8px;
+  border: 1px solid #594735;
+  border-radius: 8px;
+  background: #1d1712;
+  overflow-wrap: anywhere;
+}
+
+.kelani-sync-option[data-selected='true'] {
+  border-color: #ff9a55;
+}
+
+.kelani-sync-option > label,
+label.kelani-sync-option {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+label.kelani-sync-option {
+  padding: 8px;
+}
+
+.kelani-sync-option p {
+  margin: 0 0 6px;
+}
+
+.kelani-sync-option ul {
+  margin: 2px 0 8px;
+  padding-inline-start: 16px;
+}
+
 body {
   font-size: clamp(16px, 4.0712vw, 20px);
   margin: 0;

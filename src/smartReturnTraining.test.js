@@ -201,7 +201,7 @@ test('an untouched older return workout upgrades on reload without changing a st
     .toEqual(started);
 });
 
-test('an easy return session advances the route without earning a TOO EASY credit', () => {
+test('an easy return session leaves the next training day in place', () => {
   const first = buildSmartReturnTraining(
     generateWorkoutsForTrainingModel(TRAINING_MODELS.SMART, options)[0]
   );

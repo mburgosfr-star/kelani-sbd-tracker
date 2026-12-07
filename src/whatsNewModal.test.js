@@ -23,11 +23,14 @@ describe('WhatsNewModal', () => {
 
     expect(screen.getByText(t.whatsNewTitle)).toBeInTheDocument();
     expect(screen.getByText(`v${LATEST_WHATS_NEW_VERSION}`)).toBeInTheDocument();
-    expect(screen.getAllByRole('listitem')).toHaveLength(3);
-    expect(screen.getByText(t.whatsNewProgressSyncItem)).toBeInTheDocument();
-    expect(screen.getByText(t.whatsNewManualSyncItem)).toBeInTheDocument();
-
-    expect(screen.getByText(t.whatsNewBrowserSessionItem)).toBeInTheDocument();
+    expect(screen.getAllByRole('listitem').map(item => item.textContent)).toEqual([
+      t.whatsNewSetsItem,
+      t.whatsNewFeedbackItem,
+      t.whatsNewRestItem,
+      t.whatsNewWorkoutLayoutItem,
+      t.whatsNewSyncItem,
+      t.whatsNewHeaderItem,
+    ]);
 
     const checkbox = screen.getByLabelText(
       t.whatsNewShowAutomatically

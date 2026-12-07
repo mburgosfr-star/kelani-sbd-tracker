@@ -27,6 +27,7 @@ function sharedValues(profile) {
     .map(key => [key, profile[key]]));
 }
 export const PROFILE_SYNC_RECOVERY_KEY = 'kelani-profile-sync-recovery-v1';
+const emptySyncBase = { workoutSlots: [], bodyWeights: [] };
 
 function readSyncProfile(storage) {
   const local = readProfile(storage);
@@ -113,12 +114,13 @@ function saveRecovery(storage, record) {
 }
 
 export async function applyInitialProfileBasis({
-  storage, session, service, validateProfile, expected, basis, onConflict,
+  storage, session, service, validateProfile, expected, basis, onConflict, isActive = () => true,
 }) {
   if (typeof service.replaceInitialProfile !== 'function' || !expected ||
       !['account', 'device'].includes(basis)) throw new Error('Invalid profile basis');
 
   const snapshot = await service.readInitialProfile(session);
+  if (!isActive()) return 'changed';
   const local = readSyncProfile(storage);
   if (!snapshot || !local) return 'changed';
   if (!validateProfile(local)) throw new Error('Invalid local profile');
@@ -190,9 +192,11 @@ function mergePreference(previous, remote, device) {
 
 async function reconcileProfiles({
   storage, session, service, validateProfile, base, local, snapshot, choices = {}, onMergeConflict,
+  isActive = () => true, mergedProfile,
 }) {
   const account = readSnapshot(snapshot, validateProfile);
-  const merged = await mergeSyncedProfile(base, account, local, choices);
+  const merged = mergedProfile ?? await mergeSyncedProfile(base, account, local, choices);
+  if (!isActive()) return 'changed';
   if (merged.workoutConflicts.length || merged.weighingConflicts.length ||
       hasStartedWorkoutOverlap(local, merged.history)) {
     onMergeConflict?.(merged, { snapshot, local });
@@ -227,7 +231,7 @@ async function reconcileProfiles({
   if (!validateProfile(updatedAccount) || !validateProfile(updatedLocal)) {
     throw new Error('Conflict resolution produced an invalid profile');
   }
-  const isLocalCurrent = () => sameValue(local, readSyncProfile(storage));
+  const isLocalCurrent = () => isActive() && sameValue(local, readSyncProfile(storage));
   if (!isLocalCurrent()) return 'changed';
 
   const keptSides = [...Object.values(choices.weighings ?? {}), ...workoutSelections.map(selection => selection.side)];
@@ -271,7 +275,7 @@ async function reconcileProfiles({
 export async function resolveProfileSyncRecords({
   storage, session, service, validateProfile, expected, choices, onMergeConflict,
 }) {
-  const base = readBase(storage, session, validateProfile);
+  const base = readBase(storage, session, validateProfile) ?? (service.progressPriority ? emptySyncBase : null);
   const snapshot = await service.readInitialProfile(session);
   const local = readSyncProfile(storage);
   if (!base || !snapshot || !local || !sameValue(snapshot, expected.snapshot) ||
@@ -316,15 +320,25 @@ export async function synchronizeInitialProfile({
     if (remote && local) {
       const account = readSnapshot(remote, validateProfile);
       const order = progressOrder(local, account);
-      if (order < 0) {
-        if (automatic) return 'manual';
-        if (local.inProgress?.workouts?.some(w => !w?.completed && workoutHasUserProgress(w))) return 'started-workout';
-        return applyInitialProfileBasis({ storage, session, service, validateProfile,
-          expected: { local, snapshot: remote }, basis: 'account', onConflict });
-      }
       const device = projectProfile(local);
       const base = readBase(storage, session, validateProfile);
-      if (!sameValue(device, projectProfile(account)) &&
+      const differs = !sameValue(device, projectProfile(account));
+      const merged = differs ? await mergeSyncedProfile(base ?? emptySyncBase, account, local) : null;
+      if (!current()) return 'changed';
+      if (merged?.workoutConflicts.length || merged?.weighingConflicts.length) {
+        onMergeConflict?.(merged, { snapshot: remote, local });
+        return 'merge-conflict';
+      }
+      if (merged?.workoutSelections.length) {
+        return reconcileProfiles({ storage, session, service, validateProfile, base: base ?? emptySyncBase,
+          local, snapshot: remote, onMergeConflict, isActive, mergedProfile: merged });
+      }
+      if (order < 0) {
+        if (local.inProgress?.workouts?.some(w => !w?.completed && workoutHasUserProgress(w))) return 'started-workout';
+        return applyInitialProfileBasis({ storage, session, service, validateProfile,
+          expected: { local, snapshot: remote }, basis: 'account', onConflict, isActive });
+      }
+      if (differs &&
           (order > 0 || (automatic && Number.isSafeInteger(remote.revision) && base?.revision === remote.revision))) {
         saveRecovery(storage, { account: session.account, side: 'account', profile: remote.profile,
           savedAt: new Date().toISOString() });
@@ -335,7 +349,7 @@ export async function synchronizeInitialProfile({
         rememberBase(storage, session, profile, result.snapshot.revision);
         return 'uploaded';
       }
-      if (automatic && !sameValue(device, projectProfile(account))) return 'manual';
+      if (automatic && differs && !base) return reportConflict(remote, account, local, onConflict);
     }
   }
   // Seeding is atomic so a concurrent first upload can still return a
@@ -366,7 +380,7 @@ export async function synchronizeInitialProfile({
     const base = canMerge ? readBase(storage, session, validateProfile) : null;
     if (base) {
       return reconcileProfiles({
-        storage, session, service, validateProfile, base, local: current, snapshot: remote, onMergeConflict,
+        storage, session, service, validateProfile, base, local: current, snapshot: remote, onMergeConflict, isActive,
       });
     }
     return reportConflict(remote, account, current, onConflict);

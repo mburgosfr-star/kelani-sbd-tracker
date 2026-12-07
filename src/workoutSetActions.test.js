@@ -1,4 +1,8 @@
+import { epley, getHistoryMaxCandidates } from './workoutHistoryStats';
+import { mergeAccessoryPrsFromWorkout } from './completionState';
 import {
+  cycleWorkoutSetReps,
+  cycleAccessorySetReps,
   changeOpenAccessorySetWeight,
   changeOpenMeetAttemptWeights,
   changeOpenWorkoutSetWeight,
@@ -197,4 +201,41 @@ test('manual work and accessory half-kilograms survive completion and serializat
   expect(JSON.parse(JSON.stringify({ ...set, done: true })).weight).toBe(99.5);
   const accessory = changeOpenAccessorySetWeight({ weights: [20], done: [false] }, 0, 20.5);
   expect(JSON.parse(JSON.stringify(accessory)).weights).toEqual([20.5]);
+});
+
+test('work-set taps count down from the prescribed reps, record failure at zero and reset', () => {
+  const planned = { ...openSet(), reps: 5 };
+  let set = cycleWorkoutSetReps(planned);
+  expect(set).toMatchObject({ reps: 5, done: true, failed: false });
+  for (const reps of [4, 3, 2, 1]) {
+    set = cycleWorkoutSetReps(set);
+    expect(set).toMatchObject({ reps, plannedReps: 5, done: true, failed: false });
+    expect(getHistoryMaxCandidates({ lift: 'Squat', sets: [set] }))
+      .toEqual({ oneRM: 100, e1rm: epley(100, reps) });
+  }
+  set = cycleWorkoutSetReps(set);
+  expect(set).toMatchObject({ reps: 0, plannedReps: 5, done: true, failed: true, skipped: true });
+  expect(getHistoryMaxCandidates({ lift: 'Squat', sets: [set] })).toEqual({ oneRM: 0, e1rm: 0 });
+  expect(cycleWorkoutSetReps(set)).toMatchObject({ reps: 5, done: false, failed: false, skipped: false });
+  expect(cycleWorkoutSetReps(markOpenWorkoutSetFailed(planned))).toMatchObject({ reps: 5, done: false });
+});
+
+test('accessory counts are per set, and only successful sets contribute to a weight record', () => {
+  let accessory = { key: 'row', reps: 2, weights: [20, 40], done: [false, false] };
+  accessory = cycleAccessorySetReps(cycleAccessorySetReps(accessory, 0), 0);
+  expect(accessory.completedReps).toEqual([1, null]);
+  accessory = markOpenAccessorySetFailed(accessory, 1);
+  expect(mergeAccessoryPrsFromWorkout({}, { accessories: [accessory] })).toEqual({ row: 20 });
+  accessory = cycleAccessorySetReps(accessory, 0);
+  expect(accessory.completedReps).toEqual([0, null]);
+  expect(accessory.failed).toEqual([true, true]);
+  expect(mergeAccessoryPrsFromWorkout({}, { accessories: [accessory] })).toEqual({});
+  expect(cycleAccessorySetReps(accessory, 0)).toMatchObject({ completedReps: [null, null], done: [false, true] });
+});
+
+test('timed accessories still toggle without counting down time or reps', () => {
+  const accessory = { reps: 1, durationSeconds: 30, done: [false] };
+  const completed = cycleAccessorySetReps(accessory, 0);
+  expect(completed.done).toEqual([true]);
+  expect(cycleAccessorySetReps(completed, 0)).toMatchObject({ durationSeconds: 30, done: [false], failed: [false] });
 });

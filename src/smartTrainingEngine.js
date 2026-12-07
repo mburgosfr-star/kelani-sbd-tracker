@@ -240,7 +240,7 @@ function hasTooHardRouteOutcome(snapshot = {}) {
 
   return (
     ['hard', 'toomuch', 'veryhard', 'max'].includes(effort) ||
-    hasAutomaticTooHardWorkoutOutcome(snapshot)
+    (!snapshot?.workoutEffortManuallyChosen && hasAutomaticTooHardWorkoutOutcome(snapshot))
   );
 }
 
@@ -568,67 +568,20 @@ function getSmartIdealRouteAdjustmentState({
   for (let i = completed.length - 1; i >= 0 && completed[i].snapshot.type === 'training'; i--) {
     completedTrainingDays++;
   }
-  const firstRouteIndex = completed.findIndex(({ snapshot }) => (
-    Boolean(snapshot?.smartIdealRoute)
-  ));
-
-  // Do not reinterpret older, unmarked history under a policy that did not
-  // exist when those workouts were completed. Once the ideal route starts,
-  // both route and adaptive training days can earn a compression credit.
-  const activeRouteHistory = firstRouteIndex >= 0
-    ? completed.slice(firstRouteIndex)
-    : [];
-  const earnedAccelerationCredits = activeRouteHistory.filter(({ snapshot }) => {
-    if (snapshot?.type !== 'training' || snapshot.cycleClosingTaper) return false;
-    // A deliberately lighter return session is expected to feel easy.
-    if (snapshot?.smartReturnTraining) return false;
-    if (hasAutomaticTooHardWorkoutOutcome(snapshot)) return false;
-
-    return String(snapshot.workoutEffort || '')
-      .trim()
-      .toLowerCase() === 'easy';
-  }).length;
-  const consumedAccelerationCredits = activeRouteHistory.reduce(
-    (total, { snapshot }) => total + Math.max(
-      Number(snapshot?.smartIdealRoute?.accelerationCreditsConsumed) || 0,
-      0
-    ),
-    0
-  );
-  const earnedDelayCredits = activeRouteHistory.filter(({ snapshot }) => (
-    snapshot?.type === 'training' && !snapshot.cycleClosingTaper && hasTooHardRouteOutcome(snapshot)
-  )).length;
-  const consumedDelayCredits = activeRouteHistory.reduce(
-    (total, { snapshot }) => total + Math.max(
-      Number(snapshot?.smartIdealRoute?.delayCreditsConsumed) || 0,
-      0
-    ),
-    0
-  );
-  const latestActiveRouteSnapshot = activeRouteHistory.at(-1)?.snapshot || null;
-  const pendingDelayCredits = Boolean(
-    latestActiveRouteSnapshot?.type === 'training' && !latestActiveRouteSnapshot.cycleClosingTaper &&
-    hasTooHardRouteOutcome(latestActiveRouteSnapshot)
-  ) ? 1 : 0;
+  // Feedback applies only to the day immediately after its workout. Older
+  // outcomes stay in history without earning credits for later route rows.
+  const latest = completed.at(-1)?.snapshot;
+  const hasRouteHistory = completed.some(({ snapshot }) => Boolean(snapshot.smartIdealRoute));
+  const canAdjust = hasRouteHistory && latest?.type === 'training';
+  const hard = canAdjust && hasTooHardRouteOutcome(latest);
+  const easy = canAdjust && !hard &&
+    String(latest.workoutEffort || '').trim().toLowerCase() === 'easy';
 
   return {
     completedTrainingDays,
-    earnedAccelerationCredits,
-    consumedAccelerationCredits,
-    pendingAccelerationCredits: Math.max(
-      earnedAccelerationCredits - consumedAccelerationCredits,
-      0
-    ),
-    earnedDelayCredits,
-    consumedDelayCredits,
-    // A delay is consumed by the immediately generated transition rest. Its
-    // calendar effect then persists naturally because the real workout index
-    // advanced while the ideal-route coordinate did not. Looking only at the
-    // latest completed route day avoids retroactively adding recovery for old
-    // HARD records that already continued under an earlier app version.
-    pendingDelayCredits,
-    hasTrailingCompletedRest:
-      activeRouteHistory.at(-1)?.snapshot?.type === 'rest',
+    pendingAccelerationCredits: easy ? 1 : 0,
+    pendingDelayCredits: hard ? 1 : 0,
+    hasTrailingCompletedRest: latest?.type === 'rest',
   };
 }
 
@@ -740,9 +693,8 @@ function isSuccessfulSmartIdealRouteSnapshot(snapshot = {}) {
     .toLowerCase();
 
   // TOO EASY and TOO HARD are controlled calendar deviations, not exits
-  // from the ideal route. Their respective credit is applied by the route
-  // plan builder. A missed non-meet set is likewise handled by exactly one
-  // TOO HARD recovery day. isSmartIdealRoutePristine remains stricter above.
+  // from the ideal route. The next route row determines whether feedback
+  // changes the calendar. A missed training set is treated like TOO HARD.
   return [
     'easy',
     'good',
@@ -5071,7 +5023,7 @@ function generateSmartWorkouts({
           acceleratedByTooEasyCount:
             adjustedIdealRoutePlan?.appliedCredits || 0,
           pendingTooEasyAccelerationCount:
-            idealRouteAdjustments.pendingAccelerationCredits,
+            adjustedIdealRoutePlan?.appliedCredits || 0,
           delayedByTooHardCount:
             adjustedIdealRoutePlan?.appliedDelayCredits || 0,
           pendingTooHardDelayCount:

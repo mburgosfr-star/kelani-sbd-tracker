@@ -6,6 +6,8 @@ import App, { StartNewCycleSection, AllWorkouts, ProgramCompletedSetSummary, App
 import { translations } from './translations';
 import { createWorkoutSetup } from './workoutSetup';
 import { localDateKey } from './workoutScheduleDates';
+import { applyWorkoutWeightLimits } from './weightLimits';
+import { changeOpenWorkoutSetWeight, cycleWorkoutSetReps } from './workoutSetActions';
 
 test('a failed Squat set uses the darker SBD status color instead of the Squat lift color', () => {
   render(
@@ -55,6 +57,56 @@ test('manual and automatic hard-like outcomes resolve to the single TOO HARD val
     }],
   }, 'good')).toBe('hard');
   expect(resolveWorkoutEffortForCompletion({}, 'good')).toBe('good');
+});
+
+test('workout feedback uses the adjusted rep target and weight after applying equipment limits', () => {
+  const [limited] = applyWorkoutWeightLimits({
+    type: 'training',
+    lift: 'Deadlift',
+    sets: [{ labelKey: 'topSet', weight: 184, originalWeight: 184, reps: 1 }],
+  }, { Deadlift: 170 }).sets;
+  expect(limited).toMatchObject({ weight: 170, originalWeight: 170, reps: 4 });
+
+  const resolve = set => resolveWorkoutEffortForCompletion({
+    type: 'training', sets: [set],
+  });
+  const logged = cycleWorkoutSetReps(limited);
+  expect(resolve(logged)).toBeNull();
+  expect(resolve(cycleWorkoutSetReps(logged))).toBe('hard');
+  expect(resolve(cycleWorkoutSetReps(changeOpenWorkoutSetWeight(limited, 165)))).toBe('hard');
+  expect(resolve({ ...limited, done: true, failed: true })).toBe('hard');
+});
+
+test('workout feedback prompts for mixed changes and honours the manual choice', () => {
+  const lowerReps = { done: true, weight: 100, reps: 4, plannedReps: 5 };
+  const higherWeight = { done: true, weight: 105, originalWeight: 100 };
+  const workout = {
+    type: 'training',
+    lifts: [{ sets: [higherWeight] }, { sets: [lowerReps] }],
+    workoutEffort: 'good',
+  };
+  expect(resolveWorkoutEffortForCompletion(workout)).toBeNull();
+  for (const effort of ['easy', 'good', 'hard']) {
+    expect(resolveWorkoutEffortForCompletion(workout, effort)).toBe(effort);
+  }
+  const failed = { ...workout, lifts: [{ sets: [higherWeight, { done: true, failed: true }] }] };
+  expect(resolveWorkoutEffortForCompletion(failed)).toBeNull();
+  expect(resolveWorkoutEffortForCompletion(failed, 'good')).toBe('good');
+  expect(resolveWorkoutEffortForCompletion({ sets: [higherWeight] })).toBe('easy');
+  expect(resolveWorkoutEffortForCompletion({
+    sets: [{ done: true, weight: 95, originalWeight: 100 }],
+  })).toBe('hard');
+});
+
+test('completed accessory changes count as feedback and untouched optional sets do not', () => {
+  const accessory = { done: [false, true], weights: [15, 25], originalWeights: [20, 20], reps: 10 };
+  const resolve = changes => resolveWorkoutEffortForCompletion({
+    accessories: [{ ...accessory, ...changes }],
+  });
+  expect(resolve()).toBe('easy');
+  expect(resolve({ done: [true, false] })).toBe('hard');
+  expect(resolve({ weights: [15, 20], completedReps: [null, 8] })).toBe('hard');
+  expect(resolve({ completedReps: [null, 8] })).toBeNull();
 });
 
 test('ideal-route intensity labels follow the prescribed rep role instead of upgrading every top set to heavy', () => {
@@ -723,7 +775,7 @@ test('compact app header matches navigation height and separates branding from s
   render(<AppHeader t={translations.en} currentCycle={6} workoutNumber={4} athleteLevel="intermediate" />);
   expect(screen.getByTestId('app-header')).toHaveStyle({ position: 'fixed', height: `${BOTTOM_NAV_SPACE}px` });
   expect(screen.getByRole('img', { name: translations.en.appName })).toBeInTheDocument();
-  expect(screen.getByText('Intermediate level')).toBeInTheDocument();
+  expect(screen.getByText('Intermediate')).toBeInTheDocument();
   expect(screen.getByText('Cycle 6')).toBeInTheDocument();
   expect(screen.getByText('Workout 4')).toBeInTheDocument();
   expect(screen.queryByRole('heading')).not.toBeInTheDocument();
@@ -1576,7 +1628,7 @@ test('meet-day dashboard keeps the cycle, workout and Smart level label', () => 
   );
 
   expect(screen.getByText(/Cyclus 3 · Workout 45/)).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: /Ervaringsniveau: Intermediate/i }))
+  expect(screen.getByRole('button', { name: /Ervaringsniveau: Gemiddeld/i }))
     .toBeInTheDocument();
 });
 
@@ -1648,10 +1700,10 @@ test('the level modal names a level reached through the latest weigh-in', () => 
   );
 
   fireEvent.click(screen.getByRole('button', {
-    name: /Ervaringsniveau: Intermediate/i,
+    name: /Ervaringsniveau: Gemiddeld/i,
   }));
 
-  expect(screen.getByText('Nieuw niveau via je laatste weging: Intermediate.'))
+  expect(screen.getByText('Nieuw niveau via je laatste weging: Gemiddeld.'))
     .toBeInTheDocument();
 });
 
@@ -1686,13 +1738,13 @@ test('only the meet-plan card opens the meet workout, not the level badge', () =
   );
 
   fireEvent.click(screen.getByRole('button', {
-    name: /Ervaringsniveau: Intermediate/i,
+    name: /Ervaringsniveau: Gemiddeld/i,
   }));
   expect(onOpenWorkout).not.toHaveBeenCalled();
   expect(screen.getByText(translations.nl.athleteLevelModalTitle))
     .toBeInTheDocument();
-  expect(screen.getByText('0.90x → Advanced')).toBeInTheDocument();
-  expect(screen.queryByText(/≈ .* kg → Advanced/)).not.toBeInTheDocument();
+  expect(screen.getByText('0.90x → Gevorderd')).toBeInTheDocument();
+  expect(screen.queryByText(/≈ .* kg → Gevorderd/)).not.toBeInTheDocument();
 
   fireEvent.click(screen.getByRole('button', {
     name: translations.nl.openWorkout || translations.nl.workout,
@@ -2862,20 +2914,25 @@ test.each(['training', 'rest', 'meet'])(
   }
 );
 
-test.each(['en', 'nl', 'ca'])('compact header keeps localized context and opens level information (%s)', language => {
-  const t = translations[language];
-  render(<AppHeader t={t} currentCycle={12} workoutNumber={30} athleteLevel="intermediate" />);
-  const header = screen.getByTestId('app-header');
-  expect(header).toHaveStyle({ height: `${BOTTOM_NAV_SPACE}px`, boxSizing: 'border-box' });
-  expect(header).toHaveTextContent(t.headerLevel.replace('{level}', t.athleteLevelIntermediate));
-  expect(header).toHaveTextContent(`${t.cycle} 12`);
-  expect(header).toHaveTextContent(`${t.workout} 30`);
-  expect(screen.getByRole('img', { name: t.appName })).toBeInTheDocument();
-  const info = screen.getByRole('button', { name: `${t.athleteLevelBadgeLabel}: ${t.athleteLevelIntermediate}` });
-  expect(info).toHaveStyle({ minHeight: '60px' });
-  fireEvent.click(info);
-  expect(screen.getByText(t.athleteLevelModalTitle)).toBeInTheDocument();
-});
+test.each([['en', 'Intermediate'], ['nl', 'Gemiddeld'], ['ca', 'Intermedi']])(
+  'the header shows the localized level, cycle and workout in %s', (language, level) => {
+    const t = translations[language];
+    render(<AppHeader t={t} currentCycle={12} workoutNumber={30} athleteLevel="intermediate" />);
+    const header = screen.getByTestId('app-header');
+    expect(header).toHaveStyle({ height: `${BOTTOM_NAV_SPACE}px`, boxSizing: 'border-box' });
+    expect(screen.getByRole('img', { name: t.appName })).toBeInTheDocument();
+    const lines = within(header).getByTestId('header-context-lines');
+    const [levelLine, cycleLine, workoutLine] = lines.children;
+    expect(levelLine).toHaveTextContent(level);
+    expect(cycleLine.firstElementChild).toHaveTextContent('i');
+    expect(cycleLine.lastElementChild).toHaveTextContent(`${t.cycle} 12`);
+    expect(workoutLine).toHaveTextContent(`${t.workout} 30`);
+    const info = within(header).getByRole('button', { name: `${t.athleteLevelBadgeLabel}: ${level}` });
+    expect(info).toHaveStyle({ minHeight: '60px' });
+    fireEvent.click(info);
+    expect(screen.getByText(t.athleteLevelModalTitle)).toBeInTheDocument();
+  }
+);
 
 test('all main screens keep accessible names but only Workout retains its visible title', async () => {
   localStorage.clear();
@@ -2976,15 +3033,15 @@ test('Settings replaces the reset row with New cycle without adding rows', async
   expect(screen.getByTestId('screen-scroll-content')).toHaveStyle({ '--kelani-settings-row-padding': '3px 0' });
 });
 
-test('header information icon belongs to the whole context block', () => {
-  render(<AppHeader t={translations.en} currentCycle={6} workoutNumber={4} athleteLevel="intermediate" />);
-  const info = screen.getByTestId('header-context-info');
-  const lines = screen.getByTestId('header-context-lines');
-  expect(lines.nextElementSibling).toBe(info);
-  expect(lines).toHaveTextContent('Intermediate level');
-  expect(lines).toHaveTextContent('Cycle 6');
-  expect(lines).toHaveTextContent('Workout 4');
-  expect(info.parentElement).toHaveStyle({ alignItems: 'center', minHeight: '60px' });
+test('the sync action occupies the middle header column and keeps its accessible name', () => {
+  const onOpenSync = vi.fn();
+  render(<AppHeader t={translations.nl} syncStatus="merge-conflict" onOpenSync={onOpenSync} />);
+  const header = screen.getByTestId('app-header');
+  expect(header).toHaveStyle('grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr)');
+  const sync = within(header).getByRole('button', { name: 'Bekijk verschillen' });
+  expect(sync).toHaveTextContent('Sync');
+  fireEvent.click(sync);
+  expect(onOpenSync).toHaveBeenCalledOnce();
 });
 
 
@@ -3165,7 +3222,7 @@ test('header logo and centered version open About without changing workout data'
   render(<App />);
   const logo = await screen.findByRole('button', { name: translations.en.aboutAndUpdates }, { timeout: 3000 });
   expect(logo).toHaveAttribute('data-kelani-button-size', 'contextual');
-  expect(logo).toHaveStyle({ width: '84px', minWidth: '0' });
+  expect(logo).toHaveStyle('width: min(84px, 100%); min-width: 0px');
   const version = logo.querySelector('svg').nextElementSibling;
   expect(version).toHaveStyle({ display: 'block', textAlign: 'center' });
   expect(version.querySelector('[aria-hidden="true"]')).toHaveTextContent('i');

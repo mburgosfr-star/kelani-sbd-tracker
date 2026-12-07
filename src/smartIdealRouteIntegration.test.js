@@ -582,6 +582,24 @@ test('TOO HARD keeps the ideal route and inserts exactly one recovery day', () =
   });
 });
 
+test('explicit mixed-workout feedback controls the calendar while the failure remains recorded', () => {
+  const first = generateCurrent();
+  const history = completeWorkout([], first, 'good');
+  const snapshot = history.at(-1).workoutSnapshot;
+  const [failedSet, raisedSet] = snapshot.lifts.flatMap(block => block.sets);
+  failedSet.failed = true;
+  raisedSet.originalWeight = raisedSet.weight;
+  raisedSet.weight += 2.5;
+  snapshot.workoutEffortManuallyChosen = true;
+
+  expect(countFailedOrSkippedSetsFromSnapshot(snapshot)).toBe(1);
+  expect(generateCurrent({ history, currentIndex: 1 })).toMatchObject({
+    number: 2,
+    type: 'training',
+    smartIdealRoute: { workoutNumber: 2 },
+  });
+});
+
 test('multiple failed sets in one non-meet workout still add only one rest day', () => {
   const w1 = generateCurrent();
   let history = completeWorkoutWithFailures([], w1, { failedSetCount: 2 });
@@ -656,50 +674,23 @@ test('an explicitly failed accessory set earns the same single TOO HARD rest day
     .toBe('C1W28');
 });
 
-test('a hard beginner W1 adds a rest before rather than consuming planned W2 rest', () => {
-  const w1 = generateCurrent({ athleteLevel: 'beginner' });
-  let history = completeWorkout([], w1, 'hard');
-  const insertedRest = generateCurrent({
-    history,
-    currentIndex: 1,
-    athleteLevel: 'beginner',
+test.each(['hard', 'good'])('a beginner keeps the planned W2 rest after %s feedback', effort => {
+  const options = { athleteLevel: 'beginner' };
+  const w1 = generateCurrent(options);
+  let history = completeWorkout([], w1, effort);
+  const rest = generateCurrent({ ...options, history, currentIndex: 1 });
+  expect(rest).toMatchObject({
+    number: 2, type: 'rest',
+    smartIdealRoute: { workoutNumber: 2, delayCreditsConsumed: 0 },
   });
-
-  expect(isSmartIdealRoutePristine({ history, currentCycle: 1 })).toBe(false);
-  expect(insertedRest).toMatchObject({
-    number: 2,
-    type: 'rest',
-    smartDayType: SMART_DAY_TYPES.RECOVERY,
-    smartIdealRoute: {
-      workoutNumber: 2,
-      athleteLevel: 'beginner',
-      stage: 'normal',
-      transitionPending: true,
-      delayCreditsConsumed: 1,
-    },
-    smartDecisionSummary: {
-      reason: SMART_DECISION_REASONS.IDEAL_ROUTE,
-    },
+  expect(rest.smartIdealRoute.transitionPending).toBeUndefined();
+  history = completeWorkout(history, rest);
+  expect(generateCurrent({ ...options, history, currentIndex: 2 })).toMatchObject({
+    number: 3, type: 'training', smartIdealRoute: { workoutNumber: 3 },
   });
-
-  history = completeWorkout(history, insertedRest);
-  const plannedRest = generateCurrent({
-    history,
-    currentIndex: 2,
-    athleteLevel: 'beginner',
-  });
-  expect(plannedRest).toMatchObject({
-    number: 3,
-    type: 'rest',
-    smartIdealRoute: {
-      workoutNumber: 2,
-      delayCreditsConsumed: 0,
-    },
-  });
-  expect(plannedRest.smartIdealRoute.transitionPending).toBeUndefined();
 });
 
-test('failed work stays on route and is represented by one TOO HARD delay credit', () => {
+test('failed work keeps an already planned rest on the route', () => {
   const failedRouteSnapshot = {
     number: 2,
     type: 'training',
@@ -750,142 +741,40 @@ test('failed work stays on route and is represented by one TOO HARD delay credit
     type: 'rest',
     smartIdealRoute: {
       workoutNumber: 2,
-      transitionPending: true,
-      delayCreditsConsumed: 1,
+      delayCreditsConsumed: 0,
     },
   });
 });
 
-test('TOO EASY stays under route control while ending pristine status', () => {
+test('TOO EASY before training changes neither the next row nor any later rest', () => {
   const w1 = generateCurrent();
-  const history = completeWorkout([], w1, 'easy');
-  const acceleratedW2 = generateCurrent({ history, currentIndex: 1 });
-
-  expect(isSmartIdealRoutePristine({ history, currentCycle: 1 })).toBe(false);
-  expect(shouldFollowSmartIdealRoute({
-    history,
-    currentCycle: 1,
-    readiness: {
-      recentFatigueScore: 0,
-      recentFailedOrSkippedSetCount: 0,
-    },
-  })).toBe(true);
-
-  expect(acceleratedW2.smartIdealRoute).toMatchObject({
-    workoutNumber: 2,
-    stage: 'normal',
+  const easyHistory = completeWorkout([], w1, 'easy');
+  const normalHistory = completeWorkout([], w1, 'good');
+  const easy = generateCurrent({ history: easyHistory, currentIndex: 1 });
+  const normal = generateCurrent({ history: normalHistory, currentIndex: 1 });
+  expect(easy.smartIdealRoute).toEqual(normal.smartIdealRoute);
+  expect(easy.smartDecisionSummary.readiness.meetProjection).toMatchObject({
+    label: 'C1W27', acceleratedByTooEasyCount: 0, pendingTooEasyAccelerationCount: 0,
   });
-  expect(acceleratedW2.type).toBe('training');
-  expect(acceleratedW2.smartDecisionSummary.readiness.meetProjection)
-    .toMatchObject({
-      label: 'C1W26',
-      minimumWorkoutNumber: 26,
-      maximumWorkoutNumber: 26,
-      acceleratedByTooEasyCount: 1,
-      pendingTooEasyAccelerationCount: 1,
-    });
+
+  const continued = generateCurrent({ history: completeWorkout(easyHistory, easy, 'good'), currentIndex: 2 });
+  expect(continued).toMatchObject({ type: 'rest', smartIdealRoute: { workoutNumber: 3 } });
 });
 
-test('C4W22 TOO EASY keeps ideal W23 and moves the meet from W27 to W26', () => {
-  let history = [];
-
-  for (let currentIndex = 0; currentIndex < 22; currentIndex += 1) {
-    const workout = generateCurrent({ history, currentIndex });
-    expect(workout.smartIdealRoute?.workoutNumber).toBe(currentIndex + 1);
-    history = completeWorkout(
-      history,
-      workout,
-      currentIndex === 21 ? 'easy' : 'good'
-    );
-  }
-
-  const w23 = generateCurrent({ history, currentIndex: 22 });
-
-  expect(w23).toMatchObject({
-    number: 23,
-    type: 'training',
-    smartIdealRoute: {
-      workoutNumber: 23,
-      stage: 'taper',
-    },
-    smartDecisionSummary: {
-      reason: SMART_DECISION_REASONS.IDEAL_ROUTE,
-      readiness: {
-        meetProjection: {
-          label: 'C1W26',
-          minimumWorkoutNumber: 26,
-          maximumWorkoutNumber: 26,
-          acceleratedByTooEasyCount: 1,
-        },
-      },
-    },
+test('TOO EASY before rest skips that rest and keeps all later route rows', () => {
+  const w1 = generateCurrent();
+  let history = completeWorkout([], w1, 'good');
+  const w2 = generateCurrent({ history, currentIndex: 1 });
+  history = completeWorkout(history, w2, 'easy');
+  const w3 = generateCurrent({ history, currentIndex: 2 });
+  expect(w3).toMatchObject({
+    number: 3, type: 'training',
+    smartIdealRoute: { workoutNumber: 4, skippedRouteWorkoutNumbers: [3] },
   });
-  expect(w23.lifts.map(({ lift, intensityRole }) => [lift, intensityRole]))
-    .toEqual([
-      ['Deadlift', 'heavy'],
-    ]);
-
-  history = completeWorkout(history, w23, 'good');
-  for (let currentIndex = 23; currentIndex < 25; currentIndex += 1) {
-    const workout = generateCurrent({ history, currentIndex });
-    expect(workout.smartDecisionSummary.readiness.meetProjection.label)
-      .toBe('C1W26');
-    history = completeWorkout(history, workout, 'good');
-  }
-
-  const meet = generateCurrent({ history, currentIndex: 25 });
-  expect(meet).toMatchObject({
-    number: 26,
-    type: 'meet',
-    smartIdealRoute: {
-      workoutNumber: 27,
-      stage: 'meet',
-    },
-    smartDecisionSummary: {
-      readiness: {
-        meetProjection: {
-          label: 'C1W26',
-          minimumWorkoutNumber: 26,
-          maximumWorkoutNumber: 26,
-        },
-      },
-    },
-  });
-});
-
-test('two TOO EASY taper workouts move the meet exactly two days closer', () => {
-  let history = [];
-
-  for (let currentIndex = 0; currentIndex < 22; currentIndex += 1) {
-    const workout = generateCurrent({ history, currentIndex });
-    history = completeWorkout(
-      history,
-      workout,
-      currentIndex === 21 ? 'easy' : 'good'
-    );
-  }
-
-  const w23 = generateCurrent({ history, currentIndex: 22 });
-  history = completeWorkout(history, w23, 'easy');
-  const combinedW24 = generateCurrent({ history, currentIndex: 23 });
-
-  expect(combinedW24.smartDecisionSummary.readiness.meetProjection)
-    .toMatchObject({
-      label: 'C1W25',
-      minimumWorkoutNumber: 25,
-      maximumWorkoutNumber: 25,
-      acceleratedByTooEasyCount: 2,
-      pendingTooEasyAccelerationCount: 2,
-    });
-  expect(combinedW24.smartIdealRoute).toMatchObject({
-    workoutNumber: 26,
-    stage: 'taper',
-    accelerationCreditsConsumed: 2,
-    accelerationActions: ['remove-optional-rest', 'remove-training'],
-    skippedRouteWorkoutNumbers: [24, 25],
-  });
-  expect(combinedW24.type).toBe('rest');
-  expect(combinedW24.lifts).toEqual([]);
+  expect(w3.smartDecisionSummary.readiness.meetProjection.label).toBe('C1W26');
+  history = completeWorkout(history, w3, 'good');
+  const w4 = generateCurrent({ history, currentIndex: 3 });
+  expect(w4).toMatchObject({ type: 'rest', smartIdealRoute: { workoutNumber: 5 } });
 });
 
 test('legacy unmarked work is valid evidence and starts at the first unresolved heavy row', () => {
@@ -1012,7 +901,7 @@ test('a beginner with only Squat evidence starts at the first unresolved Deadlif
   });
 });
 
-test('a legacy beginner inserts one rest after HARD and then resumes the ideal route', () => {
+test('a legacy beginner keeps planned rest after HARD and then resumes the ideal route', () => {
   let history = [
     ...legacyWorkoutEntries({
       workoutNumber: 17,
@@ -1108,14 +997,14 @@ test('a legacy beginner inserts one rest after HARD and then resumes the ideal r
   }
 
   expect(deliveredRouteNumbers).toEqual([
-    15, 16, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 25, 26, 27,
+    15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 25, 26, 27,
   ]);
   expect(deliveredWorkoutTypes).toEqual([
-    'training', 'rest', 'rest', 'training', 'rest', 'training',
+    'training', 'rest', 'training', 'rest', 'training',
     'rest', 'rest', 'training', 'rest', 'training', 'rest', 'training', 'rest', 'meet',
   ]);
   expect(meet).toBeTruthy();
-  expect(meet.number).toBe(49);
+  expect(meet.number).toBe(48);
   expect(meet.smartIdealRoute).toMatchObject({
     workoutNumber: 27,
     stage: 'meet',

@@ -128,11 +128,11 @@ function WorkoutVersion({ rows, t, weightUnit, date }) {
   </div>;
 }
 
-function ProfileMergeReview({ t, language, weightUnit, merged, onApply, buttonStyle }) {
+function ProfileMergeReview({ t, language, weightUnit, merged, onApply, buttonStyle, closeButton }) {
   const [choices, setChoices] = useState({ workouts: {}, weighings: {} });
   const { workoutConflicts, weighingConflicts } = merged;
   if (!workoutConflicts.every(canChooseWorkout) || !weighingConflicts.every(canChooseWeighing)) {
-    return <p role="alert">{t.profileSyncBlockedRecords}</p>;
+    return <><p role="alert">{t.profileSyncBlockedRecords}</p>{closeButton}</>;
   }
   if (!workoutConflicts.length && !weighingConflicts.length) return null;
 
@@ -158,47 +158,56 @@ function ProfileMergeReview({ t, language, weightUnit, merged, onApply, buttonSt
     {workoutConflicts.length > 0 && <p>{t.profileSyncWorkoutReviewHelp}</p>}
     {workoutConflicts.map(({ key, account, device }) => {
       const [cycle, workout] = key.split(':');
-      return <fieldset key={key}>
+      return <fieldset key={key} className="kelani-sync-comparison">
         <legend>{t.profileSyncWorkoutSlot.replace('{cycle}', cycle).replace('{workout}', workout)}</legend>
-        {[
-          ['account', t.profileSyncAccountProfile, account],
-          ['device', t.profileSyncDeviceProfile, device],
-        ].map(([side, label, rows]) => <div key={side}>
-          <label style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 44 }}>
-            <input type="radio" name={`profile-sync-workout-${key}`}
-              checked={choices.workouts[key] === side} onChange={() => choose('workouts', key, side)} />
-            <strong>{label}</strong>
-          </label>
-          <WorkoutVersion rows={rows} t={t} weightUnit={weightUnit} date={date} />
-        </div>)}
+        <div className="kelani-sync-options">
+          {[
+            ['account', t.profileSyncAccountProfile, account],
+            ['device', t.profileSyncDeviceProfile, device],
+          ].map(([side, label, rows]) => <div key={side} className="kelani-sync-option"
+            data-selected={choices.workouts[key] === side}>
+            <label>
+              <input type="radio" name={`profile-sync-workout-${key}`}
+                checked={choices.workouts[key] === side} onChange={() => choose('workouts', key, side)} />
+              <strong>{label}</strong>
+            </label>
+            <WorkoutVersion rows={rows} t={t} weightUnit={weightUnit} date={date} />
+          </div>)}
+        </div>
       </fieldset>;
     })}
     {weighingConflicts.length > 0 && <p>{t.profileSyncWeighingReviewHelp}</p>}
-    {weighingConflicts.map(({ key, account, device }) => <fieldset key={key}>
+    {weighingConflicts.map(({ key, account, device }) => <fieldset key={key} className="kelani-sync-comparison">
       <legend>{date.format(new Date(key + 'T12:00:00'))}</legend>
-      {[
-        ['account', t.profileSyncAccountProfile, account[0]],
-        ['device', t.profileSyncDeviceProfile, device[0]],
-      ].map(([side, label, row]) => <label key={side}
-        style={{ display: 'flex', gap: 10, alignItems: 'center', minHeight: 48 }}>
-        <input type="radio" name={`profile-sync-weighing-${key}`} checked={choices.weighings[key] === side}
-          onChange={() => choose('weighings', key, side)} />
-        <span><strong>{label}</strong><br />{describe(row)}</span>
-      </label>)}
+      <div className="kelani-sync-options">
+        {[
+          ['account', t.profileSyncAccountProfile, account[0]],
+          ['device', t.profileSyncDeviceProfile, device[0]],
+        ].map(([side, label, row]) => <label key={side} className="kelani-sync-option"
+          data-selected={choices.weighings[key] === side}>
+          <input type="radio" name={`profile-sync-weighing-${key}`} checked={choices.weighings[key] === side}
+            onChange={() => choose('weighings', key, side)} />
+          <span><strong>{label}</strong><br />{describe(row)}</span>
+        </label>)}
+      </div>
     </fieldset>)}
-    <button type="button" disabled={Object.keys(choices.workouts).length !== workoutConflicts.length ||
+    <div className="kelani-button-grid">
+      {closeButton}
+      <button type="button" disabled={Object.keys(choices.workouts).length !== workoutConflicts.length ||
         Object.keys(choices.weighings).length !== weighingConflicts.length}
-      onClick={() => onApply(choices)} style={buttonStyle('primary')}>
-      {workoutConflicts.length ? t.profileSyncConfirmRecords : t.profileSyncConfirmWeighings}
-    </button>
+        onClick={() => onApply(choices)} style={buttonStyle('primary')}>
+        {workoutConflicts.length ? t.profileSyncConfirmRecords : t.profileSyncConfirmWeighings}
+      </button>
+    </div>
   </section>;
 }
 
 export default function ProfileSyncSection({
   session, setSession, t, language, weightUnit, service, storage, credentialStore, validateProfile,
-  onRestored, exportRecovery, trigger, Modal, buttonStyle, inputStyle,
+  onRestored, onSyncResolved, onSyncUnconfirmed, reviewRequest, onReviewOpened, exportRecovery, trigger, Modal, buttonStyle, inputStyle,
 }) {
   const [open, setOpen] = useState(false);
+  const [noticeOnly, setNoticeOnly] = useState(false);
   const [preference, setPreference] = useState(() => readPreference(storage));
   const [email, setEmail] = useState('');
   const [remember, setRemember] = useState(false);
@@ -214,6 +223,17 @@ export default function ProfileSyncSection({
   const canApplyBasis = typeof service.replaceInitialProfile === 'function';
   const pending = useRef(false);
   const dialog = useRef(null);
+
+  useEffect(() => {
+    if (!reviewRequest || !preference.enabled || !session) return;
+    setOpen(true);
+    setNoticeOnly(reviewRequest.result !== 'synced');
+    setError(reviewRequest.result === 'started-workout' ? t.profileSyncStartedWorkout : '');
+    setMessage(reviewRequest.result === 'synced' ? t.profileSyncHealthy : '');
+    setMergeReview(reviewRequest.result === 'merge-conflict' ? reviewRequest : null);
+    setReview(reviewRequest.result === 'conflict' ? reviewRequest : null);
+    onReviewOpened?.();
+  }, [reviewRequest, preference.enabled, session, onReviewOpened, t.profileSyncStartedWorkout, t.profileSyncHealthy]);
 
   useEffect(() => {
     if (!open) return;
@@ -269,6 +289,12 @@ export default function ProfileSyncSection({
   }
 
   function openAccount() {
+    setNoticeOnly(false);
+    if (!open) {
+      setReview(null);
+      setMergeReview(null);
+      setError('');
+    }
     setOpen(true);
     if (!credentialStore) return;
     perform(async () => {
@@ -395,7 +421,10 @@ export default function ProfileSyncSection({
     if (result === 'received') {
       setOpen(false);
       onRestored();
-    } else if (result === 'synced') setMessage(t.profileSyncMerged);
+    } else if (result === 'synced') {
+      onSyncResolved?.();
+      setMessage(t.profileSyncMerged);
+    }
     else if (result === 'changed') setError(t.profileSyncProfilesChanged);
     else if (result === 'started-workout') setError(t.profileSyncStartedWorkout);
   }
@@ -403,6 +432,7 @@ export default function ProfileSyncSection({
   function sync() {
     if (!preference.enabled || !session) return;
     perform(async () => {
+      onSyncUnconfirmed?.();
       const current = await usableSession();
       let compared = false;
       const result = await synchronizeInitialProfile({
@@ -417,7 +447,10 @@ export default function ProfileSyncSection({
       else if (result === 'conflict') {
         if (!compared) setError(t.profileSyncConflict);
       } else if (result === 'empty') setMessage(t.profileSyncEmpty);
-      else if (result === 'uploaded') setMessage(t.profileSyncUploaded);
+      else if (result === 'uploaded') {
+        onSyncResolved?.();
+        setMessage(t.profileSyncUploaded);
+      }
       else showMergeResult(result);
     }, t.profileSyncError);
   }
@@ -453,7 +486,10 @@ export default function ProfileSyncSection({
       }
       if (result === 'restored') onRestored();
       else if (result === 'changed') setError(t.profileSyncProfilesChanged);
-      else setMessage(t.profileSyncBasisApplied);
+      else {
+        onSyncResolved?.();
+        setMessage(t.profileSyncBasisApplied);
+      }
     }, t.profileSyncApplyError);
   }
 
@@ -476,66 +512,69 @@ export default function ProfileSyncSection({
     {t.close}
   </button>;
   const showDetails = review || mergeReview || recoveries.length > 0;
+  const focusedReview = Boolean(review || mergeReview || noticeOnly);
   return <>
     {trigger(openAccount)}
     {open && <Modal title={t.profileSyncTitle} onClose={() => { if (!busy) setOpen(false); }}>
       <section ref={dialog} role="dialog" aria-modal="true" aria-label={t.profileSyncTitle}
         tabIndex={-1} onKeyDown={trapFocus} style={{ outline: 'none' }}>
-        <p>{t.profileSyncScope}</p>
-        <label style={{ display: 'flex', gap: 10, alignItems: 'center', minHeight: 44 }}>
-          <input type="checkbox" checked={preference.enabled} disabled={busy} onChange={changeEnabled} />
-          <span>{t.profileSyncEnable}</span>
-        </label>
-        {preference.enabled && !session && <>
-          {secureStorage && <label style={{ display: 'flex', gap: 10, alignItems: 'center', minHeight: 44 }}>
-            <input type="checkbox" checked={remember} disabled={busy} onChange={event => setRemember(event.target.checked)} />
-            <span>{credentialStore?.browser ? t.profileSyncRememberBrowser : t.profileSyncRemember}</span>
-          </label>}
-          <form onSubmit={requestCode} style={fieldsStyle}>
-            <label>
-              {t.profileSyncEmail}
-              <input style={inputStyle} type="email" autoComplete="email" required
-                disabled={busy} value={email} onChange={changeEmail} />
-            </label>
-            <div className="kelani-button-grid">
-              <button type="submit" disabled={busy} style={buttonStyle()}>
-                {t.profileSyncRequestCode}
-              </button>
-              {service.requestRegistrationCode && !preference.account && (
-                <button type="submit" value="register" disabled={busy} style={buttonStyle()}>
-                  {t.profileSyncCreateAccount}
+        {!focusedReview && <>
+          <p>{t.profileSyncScope}</p>
+          <label style={{ display: 'flex', gap: 10, alignItems: 'center', minHeight: 44 }}>
+            <input type="checkbox" checked={preference.enabled} disabled={busy} onChange={changeEnabled} />
+            <span>{t.profileSyncEnable}</span>
+          </label>
+          {preference.enabled && !session && <>
+            {secureStorage && <label style={{ display: 'flex', gap: 10, alignItems: 'center', minHeight: 44 }}>
+              <input type="checkbox" checked={remember} disabled={busy} onChange={event => setRemember(event.target.checked)} />
+              <span>{credentialStore?.browser ? t.profileSyncRememberBrowser : t.profileSyncRemember}</span>
+            </label>}
+            <form onSubmit={requestCode} style={fieldsStyle}>
+              <label>
+                {t.profileSyncEmail}
+                <input style={inputStyle} type="email" autoComplete="email" required
+                  disabled={busy} value={email} onChange={changeEmail} />
+              </label>
+              <div className="kelani-button-grid">
+                <button type="submit" disabled={busy} style={buttonStyle()}>
+                  {t.profileSyncRequestCode}
                 </button>
-              )}
-              {!pendingEmail && closeButton}
-            </div>
-          </form>
-          {pendingEmail && <form onSubmit={verifyCode} style={fieldsStyle}>
-            <label>
-              {t.profileSyncCode}
-              <input style={inputStyle} type="text" autoComplete="one-time-code" inputMode="numeric"
-                pattern="[0-9]{6,10}" maxLength={10} required disabled={busy}
-                value={code} onChange={event => setCode(event.target.value)} />
-            </label>
+                {service.requestRegistrationCode && !preference.account && (
+                  <button type="submit" value="register" disabled={busy} style={buttonStyle()}>
+                    {t.profileSyncCreateAccount}
+                  </button>
+                )}
+                {!pendingEmail && closeButton}
+              </div>
+            </form>
+            {pendingEmail && <form onSubmit={verifyCode} style={fieldsStyle}>
+              <label>
+                {t.profileSyncCode}
+                <input style={inputStyle} type="text" autoComplete="one-time-code" inputMode="numeric"
+                  pattern="[0-9]{6,10}" maxLength={10} required disabled={busy}
+                  value={code} onChange={event => setCode(event.target.value)} />
+              </label>
+              <div className="kelani-button-grid">
+                <button type="submit" disabled={busy} style={buttonStyle()}>
+                  {t.profileSyncSignIn}
+                </button>
+                {closeButton}
+              </div>
+            </form>}
+          </>}
+          {preference.enabled && session && <>
+            <p>{t.profileSyncSignedIn.replace('{email}', session.email)}</p>
             <div className="kelani-button-grid">
-              <button type="submit" disabled={busy} style={buttonStyle()}>
-                {t.profileSyncSignIn}
+              <button type="button" disabled={busy} onClick={sync} style={buttonStyle('primary')}>
+                {t.profileSyncStart}
               </button>
-              {closeButton}
+              {(credentialStore || service.signOutDevice) && <button type="button" disabled={busy}
+                onClick={() => perform(forgetSession, t.profileSyncSignOutError)} style={buttonStyle()}>
+                {t.profileSyncSignOutDevice}
+              </button>}
+              {!showDetails && closeButton}
             </div>
-          </form>}
-        </>}
-        {preference.enabled && session && <>
-          <p>{t.profileSyncSignedIn.replace('{email}', session.email)}</p>
-          <div className="kelani-button-grid">
-            <button type="button" disabled={busy} onClick={sync} style={buttonStyle('primary')}>
-              {t.profileSyncStart}
-            </button>
-            {(credentialStore || service.signOutDevice) && <button type="button" disabled={busy}
-              onClick={() => perform(forgetSession, t.profileSyncSignOutError)} style={buttonStyle()}>
-              {t.profileSyncSignOutDevice}
-            </button>}
-            {!showDetails && closeButton}
-          </div>
+          </>}
         </>}
         {busy && <p role="status">{t.profileSyncBusy}</p>}
         {message && <p role="status">{message}</p>}
@@ -543,8 +582,8 @@ export default function ProfileSyncSection({
         {review && <ProfileSyncReview t={t} language={language} comparison={review.comparison}
           onApply={canApplyBasis ? applyBasis : undefined} buttonStyle={buttonStyle} />}
         {mergeReview && <ProfileMergeReview t={t} language={language} weightUnit={weightUnit}
-          merged={mergeReview.merged} onApply={applyRecords} buttonStyle={buttonStyle} />}
-        {preference.enabled && session && recoveries.length > 0 && <section>
+          merged={mergeReview.merged} onApply={applyRecords} buttonStyle={buttonStyle} closeButton={closeButton} />}
+        {!focusedReview && preference.enabled && session && recoveries.length > 0 && <section>
           <h3>{t.profileSyncRecoveryTitle}</h3>
           <div className="kelani-button-grid">
             {recoveries.map(({ side, savedAt, profile }, index) => <button key={index}
@@ -564,7 +603,7 @@ export default function ProfileSyncSection({
             {closeButton}
           </div>
         </section>}
-        {(!preference.enabled || (session && showDetails && !recoveries.length)) && closeButton}
+        {!mergeReview && (focusedReview || !preference.enabled) && closeButton}
       </section>
     </Modal>}
   </>;

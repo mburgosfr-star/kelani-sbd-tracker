@@ -1,8 +1,5 @@
 import { WORKOUT_VOLUME_MIN_SETS, WORKOUT_VOLUME_MAX_SETS } from './workoutGridPolicy';
-import {
-  SMART_INTENSITY_POINTS,
-  SMART_THRESHOLDS,
-} from './smartTrainingConstants';
+import { SMART_INTENSITY_POINTS } from './smartTrainingConstants';
 
 export const SMART_IDEAL_LEVELS = Object.freeze([
   'beginner',
@@ -636,187 +633,6 @@ export function getSmartIdealNormalTrainingDays({
   })).filter(workout => workout?.type === 'training').length;
 }
 
-const ACCELERATION_ACTIONS = Object.freeze({
-  REMOVE_REDUNDANT_REST: 'remove-redundant-rest',
-  COMBINE_TRAINING: 'combine-training',
-  REMOVE_OPTIONAL_REST: 'remove-optional-rest',
-  REMOVE_TRAINING: 'remove-training',
-});
-
-function getRouteWorkoutNumbers(workout = {}) {
-  const explicitNumbers = Array.isArray(workout.routeWorkoutNumbers)
-    ? workout.routeWorkoutNumbers
-    : [workout.workoutNumber];
-
-  return [...new Set(explicitNumbers
-    .map(Number)
-    .filter(number => Number.isInteger(number) && number >= 1))]
-    .sort((a, b) => a - b);
-}
-
-function addAccelerationMetadata(workout, {
-  sourceWorkouts = [],
-  action,
-  skippedRouteWorkoutNumbers = [],
-  combinedRouteWorkoutNumbers = [],
-} = {}) {
-  const sources = sourceWorkouts.filter(Boolean);
-  const inheritedCredits = sources.reduce(
-    (total, source) => total + (
-      Number(source.accelerationCreditsConsumed) || 0
-    ),
-    0
-  );
-  const inheritedActions = sources.flatMap(source => (
-    Array.isArray(source.accelerationActions)
-      ? source.accelerationActions
-      : []
-  ));
-  const inheritedSkippedNumbers = sources.flatMap(source => (
-    Array.isArray(source.skippedRouteWorkoutNumbers)
-      ? source.skippedRouteWorkoutNumbers
-      : []
-  ));
-  const inheritedCombinedNumbers = sources.flatMap(source => (
-    Array.isArray(source.combinedRouteWorkoutNumbers)
-      ? source.combinedRouteWorkoutNumbers
-      : []
-  ));
-
-  return {
-    ...workout,
-    accelerationCreditsConsumed: inheritedCredits + 1,
-    accelerationActions: [...inheritedActions, action].filter(Boolean),
-    skippedRouteWorkoutNumbers: [...new Set([
-      ...inheritedSkippedNumbers,
-      ...skippedRouteWorkoutNumbers,
-    ])].sort((a, b) => a - b),
-    combinedRouteWorkoutNumbers: [...new Set([
-      ...inheritedCombinedNumbers,
-      ...combinedRouteWorkoutNumbers,
-    ])].sort((a, b) => a - b),
-  };
-}
-
-function removeRoutePlanEntry(plan, index, action) {
-  if (index < 0 || index >= plan.length - 1) return null;
-
-  const removed = plan[index];
-  const next = plan[index + 1];
-  const replacement = addAccelerationMetadata(next, {
-    sourceWorkouts: [removed, next],
-    action,
-    skippedRouteWorkoutNumbers: getRouteWorkoutNumbers(removed),
-  });
-
-  return [
-    ...plan.slice(0, index),
-    replacement,
-    ...plan.slice(index + 2),
-  ];
-}
-
-function findRedundantRestIndex(plan, hasTrailingCompletedRest) {
-  const candidates = [];
-
-  plan.forEach((workout, index) => {
-    if (workout.type !== 'rest' || index === plan.length - 1) return;
-
-    const previousIsRest = index === 0
-      ? hasTrailingCompletedRest
-      : plan[index - 1]?.type === 'rest';
-    const nextIsRest = plan[index + 1]?.type === 'rest';
-
-    if (previousIsRest || nextIsRest) candidates.push(index);
-  });
-
-  // Keep the earlier recovery day and remove the latest duplicate. This
-  // preserves recovery immediately before the meet whenever possible.
-  return candidates.at(-1) ?? -1;
-}
-
-function canCombineRouteTrainingWorkouts(first, second) {
-  if (first?.type !== 'training' || second?.type !== 'training') return false;
-  if (first.stage !== second.stage || first.phase !== second.phase) return false;
-
-  const firstLifts = new Set((first.lifts || []).map(item => item.lift));
-  const secondLifts = new Set((second.lifts || []).map(item => item.lift));
-  if ([...firstLifts].some(liftName => secondLifts.has(liftName))) return false;
-
-  const combinedLifts = [...(first.lifts || []), ...(second.lifts || [])];
-  const heavyCount = combinedLifts.filter(
-    item => item.intensityRole === H
-  ).length;
-
-  return combinedLifts.length <= 3 && heavyCount <= 1;
-}
-
-function combineRouteTrainingWorkouts(first, second) {
-  const intensityOrder = { heavy: 0, medium: 1, light: 2 };
-  const routeWorkoutNumbers = [
-    ...getRouteWorkoutNumbers(first),
-    ...getRouteWorkoutNumbers(second),
-  ].sort((a, b) => a - b);
-  const combined = {
-    ...second,
-    workoutNumber: Math.max(...routeWorkoutNumbers),
-    stage: first.stage,
-    phase: first.phase,
-    accessoriesAllowed: Boolean(
-      first.accessoriesAllowed && second.accessoriesAllowed
-    ),
-    routeWorkoutNumbers,
-    lifts: [...(first.lifts || []), ...(second.lifts || [])]
-      .sort((a, b) => (
-        (intensityOrder[a.intensityRole] ?? 9) -
-        (intensityOrder[b.intensityRole] ?? 9)
-      )),
-  };
-
-  return addAccelerationMetadata(combined, {
-    sourceWorkouts: [first, second],
-    action: ACCELERATION_ACTIONS.COMBINE_TRAINING,
-    combinedRouteWorkoutNumbers: routeWorkoutNumbers,
-  });
-}
-
-function findSafestTrainingCombinationIndex(plan) {
-  for (let index = plan.length - 2; index >= 0; index -= 1) {
-    if (canCombineRouteTrainingWorkouts(plan[index], plan[index + 1])) {
-      return index;
-    }
-  }
-
-  return -1;
-}
-
-function getTrainingRemovalRisk(workout = {}) {
-  return (workout.lifts || []).reduce((risk, item) => {
-    if (item.intensityRole === H) return risk + 100;
-    if (item.intensityRole === M) return risk + 10;
-    return risk + 1;
-  }, 0);
-}
-
-function findSafestTrainingRemovalIndex(plan) {
-  return plan.reduce((bestIndex, workout, index) => {
-    if (workout.type !== 'training' || index >= plan.length - 1) {
-      return bestIndex;
-    }
-    if (bestIndex < 0) return index;
-
-    const risk = getTrainingRemovalRisk(workout);
-    const bestRisk = getTrainingRemovalRisk(plan[bestIndex]);
-
-    // Prefer the lightest dose. On equal risk, preserve the nearer workout
-    // and remove the later one so the immediate plan changes as little as
-    // possible.
-    return risk < bestRisk || (risk === bestRisk && index > bestIndex)
-      ? index
-      : bestIndex;
-  }, -1);
-}
-
 function wouldJoinMoreThanSixTrainingDays(plan, restIndex, completedTrainingDays) {
   let days = 0;
   let before = restIndex - 1;
@@ -827,14 +643,6 @@ function wouldJoinMoreThanSixTrainingDays(plan, restIndex, completedTrainingDays
   if (before < 0) days += completedTrainingDays;
   for (let after = restIndex + 1; plan[after]?.type === 'training'; after++) days++;
   return days > 6;
-}
-
-function findOptionalRestIndex(plan) {
-  return plan.findIndex((workout, index) => (
-    workout.type === 'rest' &&
-    index < plan.length - 1 &&
-    plan[index + 1]?.type !== 'meet'
-  ));
 }
 
 /**
@@ -866,13 +674,6 @@ function applyBeginnerCalendar(workouts, hasTrailingCompletedRest, preserveCurre
   return calendar;
 }
 
-/**
- * Spend one route-compression credit for every clean "too easy" workout.
- * Each applied action removes exactly one future calendar slot. Prefer an
- * earlier non-final rest so the final recovery buffer remains intact. The
- * final rest immediately before Meet Day is never removed: when Meet Day is
- * already next, the route cannot be accelerated safely.
- */
 export function buildAcceleratedSmartIdealRoutePlan({
   athleteLevel = 'intermediate',
   trainingFocus = SMART_TRAINING_FOCUSES.STANDARD,
@@ -924,67 +725,18 @@ export function buildAcceleratedSmartIdealRoutePlan({
     workouts = applyBeginnerCalendar(workouts, hasTrailingCompletedRest, preserveCurrentTraining);
   }
 
-  let appliedCredits = 0;
-
-  while (appliedCredits < requestedCredits && workouts.length > 1) {
-    const optionalRestIndex = findOptionalRestIndex(workouts);
-    if (optionalRestIndex >= 0) {
-      if (wouldJoinMoreThanSixTrainingDays(workouts, optionalRestIndex, completedTrainingDays)) {
-        // Record ignored feedback on completion so it cannot shorten a later week.
-        const first = workouts[0];
-        workouts[0] = { ...first, accelerationCreditsConsumed:
-          (first.accelerationCreditsConsumed || 0) + requestedCredits - appliedCredits };
-        break;
-      }
-      workouts = removeRoutePlanEntry(
-        workouts,
-        optionalRestIndex,
-        ACCELERATION_ACTIONS.REMOVE_OPTIONAL_REST
-      );
-      appliedCredits += 1;
-      continue;
-    }
-
-    const combinationIndex = findSafestTrainingCombinationIndex(workouts);
-    if (combinationIndex >= 0) {
-      workouts = [
-        ...workouts.slice(0, combinationIndex),
-        combineRouteTrainingWorkouts(
-          workouts[combinationIndex],
-          workouts[combinationIndex + 1]
-        ),
-        ...workouts.slice(combinationIndex + 2),
-      ];
-      appliedCredits += 1;
-      continue;
-    }
-
-    const trainingRemovalIndex = findSafestTrainingRemovalIndex(workouts);
-    if (trainingRemovalIndex >= 0) {
-      workouts = removeRoutePlanEntry(
-        workouts,
-        trainingRemovalIndex,
-        ACCELERATION_ACTIONS.REMOVE_TRAINING
-      );
-      appliedCredits += 1;
-      continue;
-    }
-
-    const redundantRestIndex = findRedundantRestIndex(
-      workouts,
-      hasTrailingCompletedRest
-    );
-    if (redundantRestIndex >= 0) {
-      workouts = removeRoutePlanEntry(
-        workouts,
-        redundantRestIndex,
-        ACCELERATION_ACTIONS.REMOVE_REDUNDANT_REST
-      );
-      appliedCredits += 1;
-      continue;
-    }
-
-    break;
+  const next = workouts[0];
+  const nextAfterRest = workouts[1];
+  const canRemoveRest = requestedCredits > 0 && next?.type === 'rest' && nextAfterRest &&
+    !wouldJoinMoreThanSixTrainingDays(workouts, 0, completedTrainingDays);
+  const appliedCredits = canRemoveRest ? 1 : 0;
+  if (canRemoveRest) {
+    workouts = [{
+      ...nextAfterRest,
+      accelerationCreditsConsumed: 1,
+      accelerationActions: ['remove-optional-rest'],
+      skippedRouteWorkoutNumbers: next.transitionPending ? [] : [next.workoutNumber],
+    }, ...workouts.slice(2)];
   }
 
   return {
@@ -995,13 +747,6 @@ export function buildAcceleratedSmartIdealRoutePlan({
   };
 }
 
-/**
- * Apply the two symmetric calendar corrections to the remaining ideal route.
- * TOO EASY removes one future calendar slot through the conservative
- * compression policy above. TOO HARD inserts one real recovery day before
- * the next untouched route row. Keeping the inserted day transition-only
- * means it consumes a calendar day without also consuming that route row.
- */
 export function buildAdjustedSmartIdealRoutePlan({
   athleteLevel = 'intermediate',
   trainingFocus = SMART_TRAINING_FOCUSES.STANDARD,
@@ -1030,20 +775,8 @@ export function buildAdjustedSmartIdealRoutePlan({
     0
   );
   const nextRouteWorkout = acceleratedPlan.workouts[0] || null;
-  const scheduledLeadingRecoveryDays = acceleratedPlan.workouts.findIndex(
-    workout => workout.type !== 'rest'
-  );
-  const leadingRecoveryCount = scheduledLeadingRecoveryDays === -1
-    ? acceleratedPlan.workouts.length
-    : scheduledLeadingRecoveryDays;
-  const availableRecoverySlots = Math.max(
-    SMART_THRESHOLDS.MAX_CONSECUTIVE_RECOVERY_DAYS - leadingRecoveryCount,
-    0
-  );
-  const appliedDelayCredits = Math.min(
-    requestedDelayCredits,
-    availableRecoverySlots
-  );
+  const appliedDelayCredits = requestedDelayCredits > 0 &&
+    nextRouteWorkout && nextRouteWorkout.type !== 'rest' ? 1 : 0;
   const insertedRecoveryDays = Array.from(
     { length: appliedDelayCredits },
     () => ({

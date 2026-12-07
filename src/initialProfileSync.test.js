@@ -710,10 +710,10 @@ test('a previously unseen workout from a third device still requires review', as
   expect(review.mock.lastCall[0].workoutConflicts).toMatchObject([{ account: [first], device: [unseen] }]);
 });
 
-test('the normal App displays both sets and confirms the workout choice before replacing it', async () => {
+test.each([false, true])('the App confirms a workout conflict before replacing it (automatic: %s)', async automatic => {
   localStorage.setItem('language', 'en');
   replaceProfile(localStorage, fixture);
-  const service = sharedSyncService();
+  const service = { ...sharedSyncService(), progressPriority: automatic };
   render(<App syncService={service} />);
   fireEvent.click(await screen.findByRole('button', { name: 'Settings' }, { timeout: 3500 }));
   fireEvent.click(screen.getByRole('button', { name: 'Kelani Account' }));
@@ -721,6 +721,10 @@ test('the normal App displays both sets and confirms the workout choice before r
   const sync = await signIn(dialog);
   fireEvent.click(sync);
   await within(dialog).findByText('Your profile is ready to restore on a new installation.');
+  const header = within(screen.getByTestId('app-header'));
+  const synced = header.getByRole('button', { name: translations.en.profileSyncHealthy });
+  expect(synced).toHaveAttribute('data-success');
+  expect(synced).toHaveTextContent('✓');
 
   const common = await service.readInitialProfile();
   const local = readProfile(localStorage);
@@ -734,9 +738,23 @@ test('the normal App displays both sets and confirms the workout choice before r
     replacement: { formatVersion: 1, profile: {
       ...common.profile, history: [...common.profile.history, winner],
     } } });
-  fireEvent.click(sync);
+  let reviewDialog = dialog;
+  if (automatic) {
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Dashboard' }));
+    fireEvent.focus(window);
+    const notice = await header.findByRole('button', { name: 'Review differences' });
+    expect(notice).not.toHaveAttribute('data-success');
+    expect(screen.queryByText(translations.en.profileSyncBlockedRecords)).not.toBeInTheDocument();
+    fireEvent.click(notice);
+    reviewDialog = await screen.findByRole('dialog', { name: 'Kelani Account' });
+    expect(screen.getByRole('button', { name: 'Dashboard' })).toHaveAttribute('aria-current', 'page');
+    expect(within(reviewDialog).queryByRole('button', { name: 'Sync your profile' })).not.toBeInTheDocument();
+  } else {
+    fireEvent.click(sync);
+  }
 
-  const review = await within(dialog).findByRole('region', { name: 'Review Workouts' });
+  const review = await within(reviewDialog).findByRole('region', { name: 'Review Workouts' });
   const confirm = within(review).getByRole('button', { name: 'Confirm your choices' });
   expect(confirm).toBeDisabled();
   expect(within(review).getByText('1 × 110 kg')).toBeInTheDocument();
@@ -753,6 +771,11 @@ test('the normal App displays both sets and confirms the workout choice before r
     expect(saved.inProgress.workouts.find(workout => workout.number === 2)?.lifts?.[0].sets[0].weight).toBe(110);
   });
   expect(readProfileSyncRecovery(localStorage, 'fixture-account')[0].profile.history).toContainEqual(discarded);
+  const resolved = await header.findByRole('button', { name: translations.en.profileSyncHealthy });
+  expect(resolved).toHaveTextContent('✓');
+  fireEvent.click(resolved);
+  expect(within(await screen.findByRole('dialog', { name: 'Kelani Account' }))
+    .getByRole('status')).toHaveTextContent(translations.en.profileSyncHealthy);
 }, 12000);
 
 
@@ -937,7 +960,7 @@ test('all portable preferences reach the receiving device without copying calend
   expect(web.read()).not.toHaveProperty('calendarIntegration');
 });
 
-test('cycle then completed workout decides priority on any device; older devices only receive manually', async () => {
+test('cycle then completed workout decides which device automatically supplies the profile', async () => {
   const service = { ...sharedSyncService(), progressPriority: true };
   const phone = newDevice(service, 0), web = newDevice(service, 1);
   const auto = { automatic: true };
@@ -945,17 +968,37 @@ test('cycle then completed workout decides priority on any device; older devices
   await phone.sync(auto);
   web.save({ ...fixture, language: 'nl', currentCycle: 2 });
   await web.sync(auto);
-  expect(await phone.sync(auto)).toBe('manual');
-  expect(phone.read().language).toBe('en');
-  expect(await phone.sync()).toBe('restored');
+  expect(await phone.sync(auto)).toBe('restored');
   expect(phone.read()).toMatchObject({ currentCycle: 2, language: 'nl' });
   phone.save({ history: [...fixture.history, ...completedRows(2, ['Squat']).map(r => ({ ...r, cycle: 2 }))], language: 'ca' });
   expect(await phone.sync(auto)).toBe('uploaded');
-  expect(await web.sync(auto)).toBe('manual');
-  expect(await web.sync()).toBe('restored');
+  expect(await web.sync(auto)).toBe('restored');
   expect(web.read().language).toBe('ca');
   web.save({ language: 'en' });
   expect(await web.sync(auto)).toBe('uploaded');
   phone.save({ language: 'nl' });
-  expect(await phone.sync(auto)).toBe('manual');
+  expect(await phone.sync(auto)).toBe('received');
+  expect(phone.read().language).toBe('en');
+});
+
+test('automatic sync preserves and reports different logged workouts even when the account is ahead', async () => {
+  const service = { ...sharedSyncService(), progressPriority: true };
+  const account = newDevice(service, 0), browser = newDevice(service, 1);
+  const good = conflictingSquat(2, 110);
+  const test = conflictingSquat(2, 150);
+  account.save({ ...fixture, history: [...fixture.history, good, ...completedRows(3, ['Squat'])] });
+  browser.save({ ...fixture, history: [...fixture.history, test] });
+  expect(await account.sync({ automatic: true })).toBe('uploaded');
+  const onMergeConflict = vi.fn();
+  expect(await browser.sync({ automatic: true, onMergeConflict })).toBe('merge-conflict');
+  const [[review, expected]] = onMergeConflict.mock.calls;
+  expect(review.workoutConflicts).toEqual([{ key: '1:2', account: [good], device: [test] }]);
+  expect(browser.read().history).toContainEqual(test);
+  expect(service.replaceInitialProfile).not.toHaveBeenCalled();
+  expect(await resolveProfileSyncRecords({
+    ...browser.options, expected, choices: { workouts: { '1:2': 'account' } },
+  })).toBe('received');
+  expect(browser.read().history).toContainEqual(good);
+  expect(readProfileSyncRecovery(browser.options.storage, browser.options.session.account)[0].profile.history)
+    .toContainEqual(test);
 });

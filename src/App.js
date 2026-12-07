@@ -121,6 +121,8 @@ import {
   changeOpenAccessorySetWeight,
   changeOpenMeetAttemptWeights,
   changeOpenWorkoutSetWeight,
+  cycleAccessorySetReps,
+  cycleWorkoutSetReps,
   markOpenAccessorySetFailed,
   markOpenWorkoutSetFailed,
   restoreOpenAccessorySetWeight,
@@ -177,6 +179,7 @@ import {
 import { buildMilestoneCelebration } from './milestoneAchievements';
 import { normalizeStrengthPrecision, STRENGTH_PRECISION_VERSION } from './strengthPrecision';
 import {
+  getWorkoutAdjustmentDirections,
   matchesCompletedSmartGeneration,
   mergeAccessoryPrsFromWorkout,
 } from './completionState';
@@ -1640,6 +1643,7 @@ const COMPACT_SCREEN_PADDING = RESPONSIVE_SCREEN_PADDING;
 const COMPACT_CONTENT_ROW_GAP = 'clamp(6px, 0.8dvh, 9px)';
 
 export const FAILED_SET_COLOR = THEME.meet;
+const ADJUSTED_SET_COLOR = '#f39c12';
 const FAILED_SET_BACKGROUND = 'rgba(198, 40, 40, 0.22)';
 
 export { BOTTOM_NAV_SPACE } from './appChromeLayout';
@@ -2520,6 +2524,13 @@ function formatPrepPrescription(item, t) {
   return item.perSide ? `${item.prescription} / ${t.side}` : item.prescription;
 }
 
+function WorkoutValueAdjustment({ label, increase = false }) {
+  if (!label) return null;
+  return <span role="img" aria-label={label} style={{ marginInlineStart: 2, fontSize: '1.2em', fontWeight: 900, lineHeight: 0.8 }}>
+    {increase ? '↑' : '↓'}
+  </span>;
+}
+
 function WorkoutCircle({
   done = false,
   active = false,
@@ -2530,6 +2541,7 @@ function WorkoutCircle({
   accentColor = THEME.primary,
   reps = null,
   displayValue = null,
+  repsAdjustment = null,
 }) {
   const isActiveOpen = active && !done && !skipped;
   const isOpen = !done && !skipped;
@@ -2537,13 +2549,14 @@ function WorkoutCircle({
   const hasReps = Number.isFinite(numericReps) && numericReps > 0;
   const circleValue = displayValue ?? (hasReps ? numericReps : null);
 
-  const borderColor = skipped ? FAILED_SET_COLOR : accentColor;
+  const setColor = repsAdjustment ? ADJUSTED_SET_COLOR : accentColor;
+  const borderColor = skipped ? FAILED_SET_COLOR : setColor;
   const background = skipped
     ? FAILED_SET_COLOR
     : done
-      ? accentColor
+      ? setColor
       : `${accentColor}14`;
-  const color = skipped || done ? THEME.bg : THEME.text;
+  const color = repsAdjustment && !skipped ? '#000' : skipped || done ? THEME.bg : THEME.text;
 
   return (
     <>
@@ -2565,7 +2578,7 @@ function WorkoutCircle({
 
       <button
         type="button"
-        aria-label={label}
+        aria-label={repsAdjustment ? `${label}. ${repsAdjustment}: ${circleValue}` : label}
         data-kelani-button-size="contextual"
         title={label}
         onClick={event => {
@@ -2602,7 +2615,13 @@ function WorkoutCircle({
       >
         {circleValue != null ? (
           <>
-            <span data-testid="workout-circle-reps">{circleValue}</span>
+            <span data-testid="workout-circle-reps" style={repsAdjustment ? {
+              fontSize: circleValue >= 100 ? '0.72em' : undefined,
+              whiteSpace: 'nowrap',
+            } : undefined}>
+              {circleValue}
+              <WorkoutValueAdjustment label={repsAdjustment} />
+            </span>
             {(done || skipped) && (
               <span
                 data-testid="workout-circle-status"
@@ -2646,7 +2665,7 @@ function WorkoutWeightPercentLabel({
   color = THEME.muted,
   showPlateCalculatorIcon = false,
   phaseTag = null,
-  weightLimitNote = null,
+  adjustment = null,
 }) {
   return (
     <span
@@ -2669,7 +2688,7 @@ function WorkoutWeightPercentLabel({
             bottom: '100%',
             left: '50%',
             transform: 'translateX(-50%)',
-            color: THEME.muted,
+            color: color === ADJUSTED_SET_COLOR ? color : THEME.muted,
             fontSize: '0.66em',
             fontWeight: 800,
             lineHeight: 1,
@@ -2681,9 +2700,7 @@ function WorkoutWeightPercentLabel({
       ) : null}
       <span>
         {weightText}
-        {weightLimitNote && (
-          <span role="img" aria-label={weightLimitNote} style={{ marginInlineStart: 2 }}>↓</span>
-        )}
+        <WorkoutValueAdjustment {...adjustment} />
       </span>
       {(percentText || showPlateCalculatorIcon) ? (
         <span
@@ -3222,10 +3239,17 @@ export function resolveWorkoutEffortForCompletion(
   workout = {},
   workoutEffortOverride = null
 ) {
-  if (hasAutomaticTooHardWorkoutOutcome(workout)) return 'hard';
+  const canRateAdjustments = workout && (!workout.type || workout.type === 'training');
+  const { lowered, raised } = canRateAdjustments
+    ? getWorkoutAdjustmentDirections(workout)
+    : { lowered: false, raised: false };
+  const hard = lowered || hasAutomaticTooHardWorkoutOutcome(workout);
+  const mixed = hard && raised;
+
+  if (!mixed && (hard || raised)) return hard ? 'hard' : 'easy';
 
   const effort = String(
-    workoutEffortOverride ?? workout?.workoutEffort ?? ''
+    workoutEffortOverride ?? (mixed ? '' : workout?.workoutEffort) ?? ''
   ).trim().toLowerCase();
   return ['toomuch', 'veryhard', 'max'].includes(effort)
     ? 'hard'
@@ -3287,7 +3311,9 @@ export function formatWorkoutSetPercentDisplay(set = {}) {
 }
 
 export function SetRow({ set, index, label, isWarmup = false, compactGrid = false, gridSpan = null, gridPosition = null, phaseTag = null, onToggle, onWeightChange, onMarkFailed, onRestoreWeight, isActive, isReadOnly, t, weightUnit = WEIGHT_UNITS.KG, lift, benchPressVariant = 'standard' , onShowPlateCalculator, onToggleWeightLimit }) {
-  const labelColor = getWorkoutSetLabelColor(set);
+  const weightAdjustment = getWorkoutWeightAdjustment(set, t);
+  const repsAdjustment = getWorkoutRepsAdjustment(set, t);
+  const labelColor = getWorkoutSetLabelColor(set, weightAdjustment || repsAdjustment);
   const displayPct = formatWorkoutSetPercentDisplay(set);
   const effortLabel = getSetEffortLabel(set.effort, t);
   const [editing, setEditing] = useState(false);
@@ -3330,7 +3356,7 @@ export function SetRow({ set, index, label, isWarmup = false, compactGrid = fals
     benchPressVariant
   )}${set.perSide ? ` ${t.perSideSuffix}` : ''}`;
   const canShowPlateCalculator = Boolean(onShowPlateCalculator && !set.perSide && !set.weightLimitUnavailable);
-  const plateCalculatorLabel = `${t.plateCalculatorTitle}: ${setWeightText}`;
+  const plateCalculatorLabel = `${t.plateCalculatorTitle}: ${setWeightText}${weightAdjustment ? `. ${weightAdjustment.label}` : ''}`;
 
   const detail = (
     <WorkoutWeightCalculatorTrigger
@@ -3347,6 +3373,7 @@ export function SetRow({ set, index, label, isWarmup = false, compactGrid = fals
         color={labelColor}
         showPlateCalculatorIcon={canShowPlateCalculator}
         phaseTag={phaseTag}
+        adjustment={weightAdjustment}
       />
     </WorkoutWeightCalculatorTrigger>
   );
@@ -3496,6 +3523,8 @@ export function SetRow({ set, index, label, isWarmup = false, compactGrid = fals
             label={`${label}${set.weightLimitUnavailable ? `. ${t.weightLimitUnavailable}` : set.weightLimitPrescription ? `. ${t.weightLimitAdjusted}` : ''}`}
             accentColor={getLiftThemeColor(lift)}
             reps={set.reps}
+            repsAdjustment={repsAdjustment}
+            displayValue={set.failed && set.plannedReps != null ? 0 : null}
           />
         </WorkoutCircleItem>
       </div>
@@ -3815,9 +3844,12 @@ export function WhatsNewModal({
   onClose,
 }) {
   const items = [
-    t.whatsNewProgressSyncItem,
-    t.whatsNewManualSyncItem,
-    t.whatsNewBrowserSessionItem,
+    t.whatsNewSetsItem,
+    t.whatsNewFeedbackItem,
+    t.whatsNewRestItem,
+    t.whatsNewWorkoutLayoutItem,
+    t.whatsNewSyncItem,
+    t.whatsNewHeaderItem,
   ];
 
   return (
@@ -5715,10 +5747,27 @@ function NewCycleModal({ prs, onStart, t, weightUnit = WEIGHT_UNITS.KG }) {
   );
 }
 
-function getWorkoutSetLabelColor(set, defaultColor = THEME.muted) {
-  const isAdjusted = set.weightLimitPrescription || set.adjustedFromFailedSet ||
-    set.adjustedFromOriginal || Number(set.weight) !== Number(set.originalWeight ?? set.weight);
-  if (isAdjusted) return '#f39c12';
+function getWorkoutWeightAdjustment(set, t) {
+  if (set.weightLimitUnavailable) return null;
+  const weight = Number(set.weight);
+  if (set.weightLimitPrescription) {
+    return { label: t.weightLimitAdjusted, increase: weight > Number(set.weightLimitPrescription.weight) };
+  }
+  const originalWeight = Number(set.originalWeight ?? weight);
+  if (set.adjustedFromFailedSet || set.adjustedFromOriginal || weight !== originalWeight) {
+    return { label: t.workoutWeightAdjusted, increase: weight > originalWeight };
+  }
+  return null;
+}
+
+function getWorkoutRepsAdjustment(set, t) {
+  return set.done && !set.failed && !set.skipped && set.reps > 0 && set.reps < set.plannedReps
+    ? t.workoutRepsAdjusted
+    : null;
+}
+
+function getWorkoutSetLabelColor(set, adjustment, defaultColor = THEME.muted) {
+  if (adjustment) return ADJUSTED_SET_COLOR;
   return set.failed || set.skipped ? '#ff6b6b' : defaultColor;
 }
 
@@ -5943,7 +5992,9 @@ export function BackoffGroup({ entries, workSetPosition, activeIndex, isReadOnly
           const canShowPlateCalculator = Boolean(onShowPlateCalculator && !set.perSide && !set.weightLimitUnavailable);
           const weightLimitNote = set.weightLimitPrescription && !set.weightLimitUnavailable
             ? t.weightLimitAdjusted : null;
-          const plateCalculatorLabel = `${t.plateCalculatorTitle}: ${setWeightText}${weightLimitNote ? `. ${weightLimitNote}` : ''}`;
+          const weightAdjustment = getWorkoutWeightAdjustment(set, t);
+          const repsAdjustment = getWorkoutRepsAdjustment(set, t);
+          const plateCalculatorLabel = `${t.plateCalculatorTitle}: ${setWeightText}${weightAdjustment ? `. ${weightAdjustment.label}` : ''}`;
           const toggleWeightLimit = (set.weightLimitPrescription || set.weightLimitDisabled) && !isReadOnly
             ? onToggleWeightLimit ? () => onToggleWeightLimit(index) : null : null;
           const setDescription = (
@@ -5958,10 +6009,10 @@ export function BackoffGroup({ entries, workSetPosition, activeIndex, isReadOnly
               <WorkoutWeightPercentLabel
                 weightText={set.weightLimitUnavailable ? '-' : setWeightText}
                 percentText={setDisplayPct}
-                color={getWorkoutSetLabelColor(set)}
+                color={getWorkoutSetLabelColor(set, weightAdjustment || repsAdjustment)}
                 showPlateCalculatorIcon={canShowPlateCalculator}
                 phaseTag={showPhaseTags ? getWorkoutSetPhaseTag(set, t) : null}
-                weightLimitNote={weightLimitNote}
+                adjustment={weightAdjustment}
               />
             </WorkoutWeightCalculatorTrigger>
           );
@@ -5983,6 +6034,8 @@ export function BackoffGroup({ entries, workSetPosition, activeIndex, isReadOnly
                 label={`${t.set} ${index + 1}`}
                 accentColor={getLiftThemeColor(lift)}
                 reps={set.reps}
+                repsAdjustment={repsAdjustment}
+                displayValue={set.failed && set.plannedReps != null ? 0 : null}
               />
             </WorkoutCircleItem>
           );
@@ -6126,25 +6179,31 @@ export function AccessoryGroup({ acc, accIndex, isActiveGroup, isReadOnly, hasMo
           const originalWeight =
             Number(acc.originalWeights?.[index] ?? setWeight) ||
             setWeight;
-          const labelColor = getWorkoutSetLabelColor({
+          const weightState = {
             weight: setWeight,
             originalWeight,
             adjustedFromFailedSet: acc.adjustedFromFailedSet?.[index],
             adjustedFromOriginal: acc.adjustedFromOriginal?.[index],
             failed: acc.failed?.[index],
             skipped: acc.skipped?.[index],
-          }, THEME.text);
+          };
+          const weightAdjustment = getWorkoutWeightAdjustment(weightState, t);
           const weightText = isBodyweight
             ? (t.bodyweight)
             : `${formatWeightFromKg(setWeight, weightUnit)}` +
               `${acc.perSide ? ` ${t.perSideSuffix}` : ''}`;
+          const completedReps = acc.completedReps?.[index] ?? acc.reps;
+          const repsAdjustment = getWorkoutRepsAdjustment({
+            ...weightState, done, reps: completedReps, plannedReps: acc.reps,
+          }, t);
+          const labelColor = getWorkoutSetLabelColor(weightState, weightAdjustment || repsAdjustment, THEME.text);
           const setTargetText = durationSeconds > 0
             ? `${durationSeconds} s`
-            : `${acc.reps} reps`;
+            : `${completedReps} reps`;
           const canShowPlateCalculator = Boolean(
             onShowPlateCalculator && !isBodyweight && !acc.perSide
           );
-          const plateCalculatorLabel = `${t.plateCalculatorTitle}: ${weightText}`;
+          const plateCalculatorLabel = `${t.plateCalculatorTitle}: ${weightText}${weightAdjustment ? `. ${weightAdjustment.label}` : ''}`;
 
           return (
             <WorkoutCircleItem
@@ -6166,6 +6225,7 @@ export function AccessoryGroup({ acc, accIndex, isActiveGroup, isReadOnly, hasMo
                     }}
                   >
                     {weightText}
+                    <WorkoutValueAdjustment {...weightAdjustment} />
                   </span>
                   {canShowPlateCalculator ? (
                     <span
@@ -6198,8 +6258,9 @@ export function AccessoryGroup({ acc, accIndex, isActiveGroup, isReadOnly, hasMo
                 disabled={isReadOnly}
                 onClick={() => onToggle(index)}
                 label={`${accessoryLabel} ${index + 1}: ${weightText}, ${setTargetText}`}
-                reps={acc.reps}
-                displayValue={durationSeconds > 0 ? `${durationSeconds}s` : null}
+                reps={completedReps}
+                repsAdjustment={repsAdjustment}
+                displayValue={durationSeconds > 0 ? `${durationSeconds}s` : completedReps === 0 ? 0 : null}
               />
             </WorkoutCircleItem>
           );
@@ -9509,19 +9570,22 @@ export function ScreenTitle({ title, fontSize = 'clamp(22px, 5.8vw, 26px)' }) {
 }
 
 export function AppHeader({ t = translations.en, currentCycle = 1, workoutNumber = 1,
-  athleteLevel = 'beginner', eStrengthRatio, eStrengthMax, recentBodyRatioEvent, onOpenAbout }) {
+  athleteLevel = 'beginner', eStrengthRatio, eStrengthMax, recentBodyRatioEvent, onOpenAbout,
+  syncStatus, onOpenSync }) {
   const versionLabel = isDesktopRuntime() ? t.desktopPrototypeShort : import.meta.env.VITE_APP_VERSION ? `v${import.meta.env.VITE_APP_VERSION}` : 'dev';
+  const syncSucceeded = syncStatus === 'synced';
   return <header data-kelani-app-header data-testid="app-header" style={{
     position: 'fixed', top: 0, left: 0, right: 0, zIndex: 100,
     height: APP_HEADER_SPACE, boxSizing: 'border-box', background: THEME.bg,
     width: '100%', maxWidth: 500, margin: '0 auto',
-    padding: '4px clamp(14px, 4vw, 20px)', display: 'flex',
-    alignItems: 'center', justifyContent: 'space-between', gap: 12,
+    padding: '4px clamp(12px, 3.5vw, 20px)', display: 'grid',
+    gridTemplateColumns: 'minmax(0, 1fr) auto minmax(0, 1fr)',
+    alignItems: 'center', columnGap: 6,
     borderBottom: SUBTLE_DIVIDER,
   }}>
     <button type="button" data-kelani-button-size="contextual" aria-label={t.aboutAndUpdates} onClick={onOpenAbout}
-      style={{ flex: '0 0 84px', width: 84, minWidth: 0, textAlign: 'center', lineHeight: 1, background: 'transparent', border: 0, padding: '4px 0', minHeight: 48, color: THEME.text, cursor: 'pointer' }}>
-      <svg role="img" aria-label={t.appName} viewBox="0 0 112 46" style={{display: 'block', width: 84, height: 38}}>
+      style={{ gridColumn: 1, width: 'min(84px, 100%)', minWidth: 0, textAlign: 'center', lineHeight: 1, background: 'transparent', border: 0, padding: '4px 0', minHeight: 48, color: THEME.text, cursor: 'pointer' }}>
+      <svg role="img" aria-label={t.appName} viewBox="0 0 112 46" style={{ display: 'block', width: '100%', height: 38 }}>
         <g fill="#fff4e6">
           <rect x="1" y="20" width="4" height="6" rx="1" />
           <rect x="7" y="12" width="5" height="22" rx="1" />
@@ -9536,12 +9600,30 @@ export function AppHeader({ t = translations.en, currentCycle = 1, workoutNumber
       </svg>
       <span style={{ display: 'block', textAlign: 'center', fontSize: 9, fontWeight: 700, color: THEME.muted }}><span style={{ position: 'relative' }}>{versionLabel}<span style={{ position: 'absolute', left: 'calc(100% + 4px)', top: '50%', transform: 'translateY(-50%)' }}><TapInfoIcon size={11} /></span></span></span>
     </button>
-    <AthleteLevelBadge athleteLevel={athleteLevel} eStrengthRatio={eStrengthRatio}
-      eStrengthMax={eStrengthMax} recentBodyRatioEvent={recentBodyRatioEvent} t={t}
-      headerDetails={<>
-        <span>{t.cycle} {currentCycle}</span>
-        <span>{t.workout} {workoutNumber}</span>
-      </>} />
+    {syncStatus && (
+      <button type="button" data-kelani-button-size="contextual" className="kelani-sync-status"
+        data-success={syncSucceeded || undefined}
+        aria-label={syncSucceeded ? t.profileSyncHealthy
+          : syncStatus === 'started-workout' ? t.profileSyncStartedWorkout : t.profileSyncReviewProfiles}
+        onClick={onOpenSync}>
+        <span aria-hidden="true" className="kelani-sync-pill">
+          <span className="kelani-sync-icon">{syncSucceeded ? '✓' : '⇄'}</span>
+          {t.profileSyncShort}
+          {!syncSucceeded && <span className="kelani-sync-dot" />}
+        </span>
+      </button>
+    )}
+    <div style={{ gridColumn: 3, justifySelf: 'end', minWidth: 0, maxWidth: '100%' }}>
+      <AthleteLevelBadge athleteLevel={athleteLevel} eStrengthRatio={eStrengthRatio}
+        eStrengthMax={eStrengthMax} recentBodyRatioEvent={recentBodyRatioEvent} t={t}
+        headerDetails={<>
+          <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 5 }}>
+            <TapInfoIcon size={12} color={THEME.primary} />
+            <span>{t.cycle} {currentCycle}</span>
+          </span>
+          <span>{t.workout} {workoutNumber}</span>
+        </>} />
+    </div>
   </header>;
 }
 
@@ -9691,32 +9773,28 @@ function AthleteLevelBadge({
           display: headerDetails ? 'inline-flex' : 'inline',
           alignItems: headerDetails ? 'center' : undefined,
           justifyContent: headerDetails ? 'flex-end' : undefined,
-          gap: headerDetails ? 8 : undefined,
           textAlign: headerDetails ? 'right' : undefined,
           minHeight: headerDetails ? 60 : undefined,
-          maxWidth: headerDetails ? 'calc(100% - 96px)' : undefined,
+          maxWidth: headerDetails ? '100%' : undefined,
           alignContent: headerDetails ? 'center' : undefined,
           marginLeft: headerDetails ? 0 : 6,
           padding: 0,
           border: 'none',
           background: 'transparent',
           color: THEME.primary,
-          fontSize: headerDetails ? 12 : 'inherit',
+          fontSize: headerDetails ? 'clamp(10px, 3.05vw, 12px)' : 'inherit',
           fontWeight: headerDetails ? 700 : 'inherit',
           fontFamily: 'inherit',
           lineHeight: headerDetails ? 1.35 : 'inherit',
           cursor: 'pointer',
         }}
       >
-        {headerDetails ? <>
-          <span data-testid="header-context-lines" style={{ display: 'grid', textAlign: 'right' }}>
-            <span>{formatTranslatedText(t.headerLevel, { level: levelLabel })}</span>
+        {headerDetails ? (
+          <span data-testid="header-context-lines" style={{ display: 'grid', minWidth: 0, overflowWrap: 'anywhere' }}>
+            <span>{levelLabel}</span>
             {headerDetails}
           </span>
-          <span data-testid="header-context-info" style={{ display: 'inline-flex', flex: '0 0 auto' }}>
-            <TapInfoIcon color={THEME.primary} />
-          </span>
-        </> : <span>· {levelLabel} <TapInfoIcon color={THEME.primary} /></span>}
+        ) : <span>· {levelLabel} <TapInfoIcon color={THEME.primary} /></span>}
       </button>
 
       {showModal && (
@@ -10804,6 +10882,9 @@ export function BottomNav({ screen, onChange, t }) {
 export default
 function App({ syncService = null } = {}) {
   const [syncSession, setSyncSession] = useState(null);
+  const [syncNotice, setSyncNotice] = useState(null);
+  const [syncReviewRequest, setSyncReviewRequest] = useState(null);
+  const [syncSettingsHost, setSyncSettingsHost] = useState(null);
   const credentialStore = Capacitor.getPlatform() === 'android' && Capacitor.isPluginAvailable('ProfileSyncCredential')
     ? ProfileSyncCredential : globalThis.kelaniDesktop
       ? globalThis.kelaniDesktop.profileSyncCredential
@@ -12020,6 +12101,7 @@ function App({ syncService = null } = {}) {
       const pref = JSON.parse(localStorage.getItem(PROFILE_SYNC_PREFERENCE_KEY));
       return active && pref?.enabled && pref.account === syncSession.account;
     };
+    const clearSuccess = () => setSyncNotice(notice => notice?.result === 'synced' ? null : notice);
     const run = async () => {
       if (busy || !enabled() || !navigator.onLine) return;
       busy = true;
@@ -12027,19 +12109,44 @@ function App({ syncService = null } = {}) {
         const session = await refreshProfileSyncSession({ store: credentialStore, service: syncService, session: syncSession });
         if (!enabled()) return;
         if (session !== syncSession) { setSyncSession(session); return; }
-        await synchronizeInitialProfile({ storage: localStorage, service: syncService, session,
-          automatic: true, isActive: enabled, validateProfile: data => validateImportedBackup({ storageKey: STORAGE_KEY, data }) });
-      } catch { /* Keep local changes; retry on reconnect, focus, or the next save. */ }
+        let review;
+        const result = await synchronizeInitialProfile({ storage: localStorage, service: syncService, session,
+          automatic: true, isActive: enabled, validateProfile: data => validateImportedBackup({ storageKey: STORAGE_KEY, data }),
+          onConflict: (comparison, expected) => { review = { comparison, expected }; },
+          onMergeConflict: (merged, expected) => { review = { merged, expected }; },
+        });
+        if (!enabled() || result === 'changed') return;
+        if (['conflict', 'merge-conflict', 'started-workout'].includes(result)) {
+          setSyncNotice({ account: session.account, result, review });
+        } else if (['uploaded', 'synced', 'received', 'restored'].includes(result)) {
+          setSyncNotice({ account: session.account, result: 'synced' });
+        } else {
+          clearSuccess();
+        }
+        if (result === 'received' || result === 'restored') {
+          setProfileLoadRevision(revision => revision + 1);
+        }
+      } catch {
+        if (active) clearSuccess();
+        // Keep local changes; retry on reconnect, focus, or the next save.
+      }
       finally { busy = false; }
     };
     const timer = setTimeout(run, 1200);
+    const checkVisible = () => { if (!document.hidden) run(); };
+    const refresh = setInterval(checkVisible, 30000);
     window.addEventListener('online', run);
+    window.addEventListener('offline', clearSuccess);
     window.addEventListener('focus', run);
+    document.addEventListener('visibilitychange', checkVisible);
     return () => {
       active = false;
       clearTimeout(timer);
+      clearInterval(refresh);
       window.removeEventListener('online', run);
+      window.removeEventListener('offline', clearSuccess);
       window.removeEventListener('focus', run);
+      document.removeEventListener('visibilitychange', checkVisible);
     };
   }, [syncSession, syncService, credentialStore, storedData, hasLoadedData, profileSaveFailed]);
 
@@ -12645,51 +12752,6 @@ function handleStartNewCycle() {
   setScreen('all');
 }
 
-function shouldStartRestTimerAfterToggle(workout, type, index, accIndex = null) {
-  const warmups = workout.warmups || [];
-  const sets = workout.sets || [];
-  const accessories = workout.accessories || [];
-
-  if (type === 'warmup') {
-    const current = warmups[index];
-    if (!current || current.done) return false;
-
-    const isLastWarmup = index === warmups.length - 1;
-    return isLastWarmup && sets.length > 0;
-  }
-
-  if (type === 'main') {
-    const current = sets[index];
-    if (!current || current.done) return false;
-
-    const hasMoreMainSets = index < sets.length - 1;
-    const hasAccessories = accessories.some(a => (a.done || []).some(d => !d));
-
-    return hasMoreMainSets || hasAccessories;
-  }
-
-  if (type === 'accessory') {
-    const acc = accessories[accIndex];
-    if (!acc) return false;
-
-    const currentDone = acc.done[index];
-    if (currentDone) return false;
-
-    const hasMoreAccessorySets =
-      accessories.some((a, ai) =>
-        (a.done || []).some((d, si) => {
-          if (ai < accIndex) return false;
-          if (ai === accIndex && si <= index) return false;
-          return !d;
-        })
-      );
-
-    return hasMoreAccessorySets;
-  }
-
-  return false;
-}
-
 function togglePrepItem(index) {
   stopTimer();
 
@@ -12711,7 +12773,8 @@ function togglePrepItem(index) {
 
 function toggleWarmup(wIndex) {
   const workout = workouts[selectedIndex];
-  if (shouldStartRestTimerAfterToggle(workout, 'warmup', wIndex)) {
+  const warmups = workout?.warmups || [];
+  if (warmups[wIndex] && !warmups[wIndex].done && wIndex === warmups.length - 1 && workout.sets?.length) {
     startTimer(restTimeSeconds, {
       workoutNumber: workout.number,
       type: 'warmup',
@@ -12733,71 +12796,31 @@ function toggleWarmup(wIndex) {
   );
 }
 
-function toggleSet(setIndex) {
-  const workout = workouts[selectedIndex];
-  const currentSet = workout?.sets?.[setIndex];
+function updateSetCircleTimer(workout, current, next, hasLaterWork, target) {
+  if (!current || !next || current === next) return;
+  if (next.done && !next.failed && current.done && !current.failed && !current.skipped) return;
 
-  const shouldComplete = currentSet && !currentSet.done && !currentSet.skipped;
-
-  if (shouldComplete) {
-    if (hasMoreWorkAfterMainSet(workout, setIndex)) {
-      startTimer(restTimeSeconds, {
-        workoutNumber: workout.number,
-        type: 'main',
-        index: setIndex,
-      });
-    } else {
-      stopTimer();
-    }
+  if (next.done && hasLaterWork) {
+    startTimer(restTimeSeconds, {
+      workoutNumber: workout.number,
+      ...target,
+      ...(next.failed ? { failed: true } : {}),
+    });
   } else {
     stopTimer();
   }
+}
 
-  setWorkouts(prev =>
-    prev.map((w, wi) =>
-      wi !== selectedIndex
-        ? w
-        : {
-            ...w,
-            sets: w.sets.map((s, si) => {
-              if (si !== setIndex) return s;
+function toggleSet(setIndex) {
+  const workout = workouts[selectedIndex];
+  const set = workout?.sets?.[setIndex];
+  updateSetCircleTimer(workout, set, cycleWorkoutSetReps(set),
+    hasMoreWorkAfterMainSet(workout, setIndex), { type: 'main', index: setIndex });
 
-              if (s.skipped) {
-                const restoredWeight = Number(s.originalWeight ?? s.failedWeight ?? s.weight) || s.weight;
-                const restoredPct = Number(s.originalPct ?? getSetPctForWeight(s, restoredWeight)) || s.pct;
-
-                return {
-                  ...s,
-                  weight: restoredWeight,
-                  pct: restoredPct,
-                  done: false,
-                  failed: false,
-                  skipped: false,
-                  failedAttempts: 0,
-                  failedWeight: null,
-                  adjustedWeight: null,
-                  adjustedFromFailedSet: false,
-                  adjustedFromOriginal: false,
-                };
-              }
-
-              if (!s.done) {
-                return {
-                  ...s,
-                  done: true,
-                  failed: false,
-                };
-              }
-
-              return {
-                ...s,
-                done: false,
-                effort: null,
-              };
-            }),
-          }
-    )
-  );
+  setWorkouts(prev => prev.map((w, index) => index === selectedIndex ? {
+    ...w,
+    sets: w.sets.map((set, i) => i === setIndex ? cycleWorkoutSetReps(set) : set),
+  } : w));
 }
 
 function markSetFailed(setIndex) {
@@ -12870,55 +12893,25 @@ function restoreLiftBlockSetWeight(liftIndex, setIndex) {
 
 function toggleAccessorySet(accIndex, setIndex) {
   const workout = workouts[selectedIndex];
+  const accessory = workout?.accessories?.[accIndex];
+  if (!accessory) return;
 
-  if (shouldStartRestTimerAfterToggle(workout, 'accessory', setIndex, accIndex)) {
-    startTimer(restTimeSeconds, {
-      workoutNumber: workout.number,
-      type: 'accessory',
-      accIndex,
-      index: setIndex,
-    });
-  } else {
-    const currentDone = workout?.accessories?.[accIndex]?.done?.[setIndex];
-    if (currentDone === false) {
-      stopTimer();
-    }
-  }
-
-  setWorkouts(prev =>
-    prev.map((w, wi) => {
-      if (wi !== selectedIndex) return w;
-
-      return {
-        ...w,
-        accessories: w.accessories.map((a, ai) => {
-          if (ai !== accIndex) return a;
-
-          const isCurrentlyDone = !!a.done?.[setIndex];
-
-          return {
-            ...a,
-            done: a.done.map((d, di) => (di === setIndex ? !d : d)),
-            failed: (a.failed || a.done.map(() => false)).map((failed, di) =>
-              di === setIndex ? false : failed
-            ),
-            failedWeights: (a.failedWeights || a.done.map(() => null)).map((weight, di) =>
-              di === setIndex ? null : weight
-            ),
-            skipped: (a.skipped || a.done.map(() => false)).map((skipped, di) =>
-              di === setIndex ? false : skipped
-            ),
-            adjustedFromFailedSet: (a.adjustedFromFailedSet || a.done.map(() => false)).map((adjusted, di) =>
-              di === setIndex ? false : adjusted
-            ),
-            adjustedFromOriginal: (a.adjustedFromOriginal || a.done.map(() => false)).map((adjusted, di) =>
-              di === setIndex && !isCurrentlyDone ? false : adjusted
-            ),
-          };
-        }),
-      };
-    })
+  const next = cycleAccessorySetReps(accessory, setIndex);
+  const setState = item => ({
+    done: item.done?.[setIndex],
+    failed: item.failed?.[setIndex],
+    skipped: item.skipped?.[setIndex],
+  });
+  const hasLaterWork = workout.accessories.some((item, index) =>
+    index >= accIndex && (item.done || []).some((done, i) => !done && (index > accIndex || i > setIndex))
   );
+  updateSetCircleTimer(workout, setState(accessory), setState(next), hasLaterWork,
+    { type: 'accessory', accIndex, index: setIndex });
+
+  setWorkouts(prev => prev.map((w, index) => index === selectedIndex ? {
+    ...w,
+    accessories: w.accessories.map((item, i) => i === accIndex ? cycleAccessorySetReps(item, setIndex) : item),
+  } : w));
 }
 
 function changeWeight(type, index, val) {
@@ -13020,6 +13013,18 @@ function toggleMeetWarmup(liftIndex, warmupIndex) {
 function toggleMeetSet(liftIndex, setIndex) {
   const workout = workouts[selectedIndex];
   const currentSet = workout?.lifts?.[liftIndex]?.sets?.[setIndex];
+  if (workout?.type === 'training') {
+    updateSetCircleTimer(workout, currentSet, cycleWorkoutSetReps(currentSet),
+      hasMoreMeetSets(workout, liftIndex, setIndex), { type: 'meetSet', liftIndex, index: setIndex });
+    setWorkouts(prev => prev.map((w, index) => index === selectedIndex ? {
+      ...w,
+      lifts: w.lifts.map((block, i) => i === liftIndex ? {
+        ...block,
+        sets: block.sets.map((set, j) => j === setIndex ? cycleWorkoutSetReps(set) : set),
+      } : block),
+    } : w));
+    return;
+  }
   const shouldComplete = currentSet && !currentSet.done && !currentSet.skipped;
 
   if (shouldComplete) {
@@ -13381,21 +13386,21 @@ function changeAccessoryWeight(accIndex, setIndex, val) {
 
   function completeWorkout(workoutEffortOverride = null) {
     const baseWorkout = workouts[selectedIndex];
-    // A missed set or legacy MAX set is the same TOO HARD outcome as choosing
-    // TOO HARD manually. It overrides the prompt, but remains factual set
-    // data so failed work can never create a PR.
-    const resolvedEffortOverride = resolveWorkoutEffortForCompletion(
+    const workoutEffort = resolveWorkoutEffortForCompletion(
       baseWorkout,
       workoutEffortOverride
     );
-    const workout = resolvedEffortOverride
-      ? { ...baseWorkout, workoutEffort: resolvedEffortOverride }
-      : baseWorkout;
 
-    if (!workout?.workoutEffort) {
+    if (!baseWorkout || !workoutEffort) {
       setShowWorkoutEffortPrompt(true);
       return;
     }
+
+    const workout = {
+      ...baseWorkout,
+      workoutEffort,
+      ...(workoutEffortOverride && { workoutEffortManuallyChosen: true }),
+    };
 
     setShowWorkoutEffortPrompt(false);
     setActiveMilestoneCelebration(null);
@@ -15119,7 +15124,10 @@ if (screen === 'profileLoadError') return (
 function profileSyncEntry(onboarding = false) {
   if (!syncService) return null;
   return <ProfileSyncSection
-    session={syncSession} setSession={setSyncSession}
+    session={syncSession} setSession={session => {
+      if (!session) setSyncNotice(null);
+      setSyncSession(session);
+    }}
     credentialStore={credentialStore}
     t={t}
     language={language}
@@ -15127,7 +15135,14 @@ function profileSyncEntry(onboarding = false) {
     service={syncService}
     storage={localStorage}
     validateProfile={data => validateImportedBackup({ storageKey: STORAGE_KEY, data })}
-    onRestored={() => setProfileLoadRevision(revision => revision + 1)}
+    reviewRequest={syncReviewRequest}
+    onReviewOpened={() => setSyncReviewRequest(null)}
+    onSyncUnconfirmed={() => setSyncNotice(notice => notice?.result === 'synced' ? null : notice)}
+    onSyncResolved={() => setSyncNotice({ account: syncSession?.account, result: 'synced' })}
+    onRestored={() => {
+      setSyncNotice({ account: syncSession?.account, result: 'synced' });
+      setProfileLoadRevision(revision => revision + 1);
+    }}
     exportRecovery={(data, savedAt) => {
       const now = new Date(savedAt);
       const backup = buildBackupPayload(data, { now, appName: t.appName });
@@ -15140,7 +15155,10 @@ function profileSyncEntry(onboarding = false) {
       ? <button type="button" onClick={open} style={compactModalActionButtonStyle('secondary', 0)}>
         {t.profileSyncTitle}
       </button>
-      : <SettingsCard label={t.profileSyncTitle} tone="data" wide onAction={open} />}
+      : syncSettingsHost && createPortal(
+        <SettingsCard label={t.profileSyncTitle} tone="data" wide onAction={open} />,
+        syncSettingsHost
+      )}
     Modal={SettingsModal}
     buttonStyle={compactModalActionButtonStyle}
     inputStyle={modalInputStyle()}
@@ -15519,7 +15537,10 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
         }}
         workoutNumber={displayedWorkoutNumber}
         athleteLevel={athleteLevel} eStrengthRatio={eStrengthRatio} eStrengthMax={eStrengthMax}
+        syncStatus={syncSession && syncNotice?.account === syncSession.account ? syncNotice.result : null}
+        onOpenSync={() => setSyncReviewRequest({ ...syncNotice.review, result: syncNotice.result })}
         recentBodyRatioEvent={dashboardRecentPrEvents.ratioEvent} />
+      {profileSyncEntry()}
       {screen === 'current' && (
         <CurrentWorkout
           workout={programPreview?.workout || workouts[selectedIndex]}
@@ -16049,7 +16070,7 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
         onReset={() => { setResetCredentialError(false); setShowResetConfirm(true); }}
       />
 
-      {profileSyncEntry()}
+      {syncService && <div ref={setSyncSettingsHost} style={{ display: 'contents' }} />}
 
       <SettingsCard
         label={t.calendarTitle} tone="data"
@@ -16185,7 +16206,8 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
             .join(' + ');
 
           const effortLabel = getWorkoutEffortLabel(completedWorkout?.workoutEffort, t);
-          const automaticTooHardSetCount = ['hard', 'tooMuch', 'veryhard', 'max']
+          const automaticTooHardSetCount = !completedWorkout?.workoutEffortManuallyChosen &&
+            ['hard', 'tooMuch', 'veryhard', 'max']
             .includes(completedWorkout?.workoutEffort)
             ? countFailedOrSkippedSetsFromSnapshot(completedWorkout)
             : 0;

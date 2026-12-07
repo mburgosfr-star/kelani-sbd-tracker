@@ -94,6 +94,63 @@ export function markOpenWorkoutSetFailed(set = {}) {
   };
 }
 
+export function cycleWorkoutSetReps(set) {
+  if (!set || set.weightLimitUnavailable) return set;
+
+  const { plannedReps, ...previous } = set;
+  const target = plannedReps ?? set.reps;
+  if (set.failed || set.skipped) {
+    return {
+      ...previous,
+      reps: target,
+      done: false,
+      failed: false,
+      skipped: false,
+      failedAttempts: 0,
+      failedWeight: null,
+      adjustedWeight: null,
+      adjustedFromFailedSet: false,
+      effort: null,
+    };
+  }
+  if (!set.done) return { ...previous, done: true, failed: false };
+  if (set.reps <= 1) {
+    return { ...markOpenWorkoutSetFailed({ ...previous, done: false }), reps: 0, plannedReps: target };
+  }
+  return { ...previous, reps: Number(set.reps) - 1, plannedReps: target, effort: null };
+}
+
+export function cycleAccessorySetReps(accessory, index) {
+  if (!accessory?.done || index >= accessory.done.length) return accessory;
+
+  const done = Boolean(accessory.done[index]);
+  const failed = Boolean(accessory.failed?.[index] || accessory.skipped?.[index]);
+  const reps = accessory.completedReps?.[index] ?? accessory.reps;
+  const countable = !(Number(accessory.durationSeconds) > 0) && Number(accessory.reps) > 0;
+  if (done && !failed && countable && reps <= 1) {
+    const next = markOpenAccessorySetFailed({
+      ...accessory,
+      done: accessory.done.map((value, i) => i === index ? false : value),
+    }, index);
+    return { ...next, completedReps: accessory.done.map((_, i) => i === index ? 0 : accessory.completedReps?.[i] ?? null) };
+  }
+
+  return {
+    ...accessory,
+    done: accessory.done.map((value, i) => i === index
+      ? (!failed && (!done || countable))
+      : value),
+    failed: accessory.done.map((_, i) => i === index ? false : Boolean(accessory.failed?.[i])),
+    skipped: accessory.done.map((_, i) => i === index ? false : Boolean(accessory.skipped?.[i])),
+    failedWeights: accessory.done.map((_, i) => i === index ? null : accessory.failedWeights?.[i] ?? null),
+    adjustedFromFailedSet: accessory.done.map((_, i) => i === index ? false : Boolean(accessory.adjustedFromFailedSet?.[i])),
+    adjustedFromOriginal: accessory.done.map((_, i) => i === index && !done ? false : Boolean(accessory.adjustedFromOriginal?.[i])),
+    completedReps: accessory.done.map((_, i) => i === index
+      ? (done && !failed && countable ? Number(reps) - 1 : null)
+      : accessory.completedReps?.[i] ?? null),
+  };
+}
+
 export function changeOpenMeetAttemptWeights(sets = [], setIndex, requestedWeight) {
   if (!Array.isArray(sets) || !sets[setIndex] || isWorkoutSetFinalized(sets[setIndex])) {
     return sets;

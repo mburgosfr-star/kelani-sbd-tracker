@@ -1,6 +1,6 @@
 Kelani SBD Tracker és una aplicació de seguiment de powerlifting tranquil·la i offline-first per a un entrenament estructurat de Squat, Bench Press i Deadlift.
 
-T'ajuda a planificar, registrar i completar entrenaments SBD sense comptes, anuncis, subscripcions, analítica automàtica, telemetria ni sincronització al núvol de Kelani. Les dades desades a l'aplicació es queden al teu dispositiu, tret que triïs exportar-les o compartir-les. La integració opcional amb el calendari d'Android escriu esdeveniments breus d'entrenament al calendari que triïs; el proveïdor els pot sincronitzar.
+Planifica, registra i completa entrenaments SBD fora de línia i sense compte. No hi ha anuncis, subscripcions ni analítica automàtica. Si la teva versió ofereix un compte de Kelani, pots activar la sincronització del perfil. La integració opcional amb el calendari d’Android escriu esdeveniments breus d’entrenament al calendari que triïs. El proveïdor els pot sincronitzar.
 
 Smart Training:
 
@@ -8,7 +8,7 @@ Smart Training segueix una ruta ideal adaptada al nivell, amb un SBD Meet Day op
 
 - Planifica treball pesant, mitjà i lleuger de Squat, Bench Press i Deadlift per al teu nivell actual
 - Prescriu escalfaments, treball principal, sèries de descens i accessoris
-- Apropa la competició després de Massa fàcil i afegeix recuperació després de Massa dur o de sèries fallides
+- La valoració de l’entrenament pot afegir o saltar un dia de descans just després de l’entrenament
 - Tria un entrenament Smart més lleuger abans de començar i consulta les explicacions de recuperació quan siguin rellevants
 - Mostra els entrenaments anteriors, l'actual i els futurs provisionals entre cicles
 - Tots els càlculs de Smart es fan localment al teu dispositiu
