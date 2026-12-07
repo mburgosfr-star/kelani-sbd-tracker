@@ -10,7 +10,7 @@ Kelani is an open-source powerlifting app for independent lifters, available on 
 
 ### Windows
 
-[Get Kelani from the Microsoft Store](https://apps.microsoft.com/detail/9P8L4HZD8BFD?cid=kelani-github). One-time purchase (€4.99 in the Netherlands).
+[Get Kelani from the Microsoft Store](https://apps.microsoft.com/detail/9P8L4HZD8BFD?cid=kelani-github). One-time purchase.
 
 [Watch the 24-second Windows demo](https://youtu.be/FwmgobVob9U) to see how to log a workout and find your next session.
 
