@@ -645,6 +645,7 @@ function releaseScriptHashes(base = root) {
     "package-lock.json",
     "index.html",
     "vite.config.mjs",
+    ".env.production",
     "android/app/build.gradle",
     "scripts/run-tests.js",
     "scripts/check-public-repository-boundary.js",
@@ -850,6 +851,7 @@ function sanitizedBuildEnv(extra = {}) {
 
   for (const name of Object.keys(env)) {
     if (
+      name.startsWith('VITE_KELANI_SYNC_') ||
       name.startsWith('KELANI_RELEASE_') ||
       name.startsWith('ORG_GRADLE_PROJECT_KELANI_')
     ) {

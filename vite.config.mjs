@@ -1,4 +1,7 @@
-import { defineConfig, loadEnv, transformWithOxc } from 'vite';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { parseEnv } from 'node:util';
+import { defineConfig, transformWithOxc } from 'vite';
 import react from '@vitejs/plugin-react';
 import { configDefaults } from 'vitest/config';
 
@@ -25,9 +28,17 @@ function desktopSyncOrigin() {
   return {
     name: 'kelani-desktop-sync-origin',
     configResolved(config) {
-      const env = loadEnv(config.mode, config.envDir, 'VITE_KELANI_SYNC_');
+      const env = config.env;
       origin = env.VITE_KELANI_SYNC_URL;
-      if (!origin && !env.VITE_KELANI_SYNC_PUBLIC_KEY) return;
+      if (config.command === 'build' && config.mode === 'production') {
+        const pinned = parseEnv(readFileSync(resolve(config.envDir, '.env.production'), 'utf8'));
+        if (origin !== pinned.VITE_KELANI_SYNC_URL ||
+            env.VITE_KELANI_SYNC_PUBLIC_KEY !== pinned.VITE_KELANI_SYNC_PUBLIC_KEY) {
+          throw new Error('Production sync settings must match .env.production');
+        }
+      } else if (!origin && !env.VITE_KELANI_SYNC_PUBLIC_KEY) {
+        return;
+      }
       if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(origin) ||
           !/^sb_publishable_[A-Za-z0-9_-]+$/.test(env.VITE_KELANI_SYNC_PUBLIC_KEY ?? '')) {
         throw new Error('Invalid Kelani sync project URL or publishable key');
