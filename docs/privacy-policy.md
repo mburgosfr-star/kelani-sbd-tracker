@@ -86,6 +86,12 @@ Optional GitHub Sponsors contributions are available through the separate Suppor
 
 The developer may receive purchase or supporter information made available by the chosen service to administer support and transactions. These external transactions do not send your local training records or body data from Kelani. There is no payment SDK, account activation or purchase verification inside the app.
 
+## Request Kelani Account Deletion
+
+To request deletion of your Kelani Account and its synchronized data, use **Settings → Kelani Account → Request account deletion** or [email Kelani](mailto:mburgosfr@gmail.com?subject=Kelani%20Account%20Deletion) from the address associated with your account. Include no sign-in codes or training records. Kelani may verify that you own the account before processing the request.
+
+The request covers the account and its synchronized workouts, records, weigh-ins and preferences. You can remove copies on your devices through **Settings → Data & backups → Manage → Delete all data**. Manage exported backup files and calendar events separately.
+
 ## Data retention and deletion
 
 Your app data is kept locally on your device. Events added to a selected calendar are kept by that calendar and may also be retained by its provider. Removing Kelani or its app data does not necessarily remove events already written to a calendar.
