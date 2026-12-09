@@ -771,7 +771,8 @@ test.each([false, true])('the App confirms a workout conflict before replacing i
     expect(saved.inProgress.workouts.find(workout => workout.number === 2)?.lifts?.[0].sets[0].weight).toBe(110);
   });
   expect(readProfileSyncRecovery(localStorage, 'fixture-account')[0].profile.history).toContainEqual(discarded);
-  const resolved = await header.findByRole('button', { name: translations.en.profileSyncHealthy });
+  // Reloading a merged profile makes the indicator pending until the next automatic check.
+  const resolved = await header.findByRole('button', { name: translations.en.profileSyncHealthy }, { timeout: 3500 });
   expect(resolved).toHaveTextContent('✓');
   fireEvent.click(resolved);
   expect(within(await screen.findByRole('dialog', { name: 'Kelani Account' }))
@@ -1001,4 +1002,68 @@ test('automatic sync preserves and reports different logged workouts even when t
   expect(browser.read().history).toContainEqual(good);
   expect(readProfileSyncRecovery(browser.options.storage, browser.options.session.account)[0].profile.history)
     .toContainEqual(test);
+});
+
+test('Sync opens the account while a remembered sign-in is unavailable', async () => {
+  localStorage.setItem('language', 'en');
+  replaceProfile(localStorage, fixture);
+  localStorage.setItem('kelani-profile-sync-v1', JSON.stringify({ enabled: true, account: 'fixture-account' }));
+  render(<App syncService={{ ...sharedSyncService(), progressPriority: true }} />);
+  const header = within(await screen.findByTestId('app-header', {}, { timeout: 3500 }));
+  const button = header.getByRole('button', { name: translations.en.profileSyncShort });
+  expect(button).toHaveAttribute('data-neutral');
+  fireEvent.click(button);
+  const account = await screen.findByRole('dialog', { name: translations.en.profileSyncTitle });
+  expect(within(account).getByLabelText('Email address')).toBeInTheDocument();
+});
+
+test.each(['phone', 'web', 'neither'])('independent weigh-ins reach both devices when %s is ahead', async ahead => {
+  const service = { ...sharedSyncService(), progressPriority: true };
+  const phone = newDevice(service, 0), web = newDevice(service, 1);
+  const auto = { automatic: true };
+  phone.save(fixture);
+  await phone.sync(auto);
+  await web.sync();
+  const extra = completedRows(2, ['Squat']);
+  const addWeighing = (device, date, weight, leading) => device.save({
+    history: [...device.read().history, ...(leading ? extra : [])],
+    bodyWeights: [...device.read().bodyWeights, { date, bodyWeight: weight, cycle: 1, workoutNumber: 2 }],
+  });
+  addWeighing(phone, '2026-11-29', 79, ahead === 'phone');
+  addWeighing(web, '2026-11-28', 81, ahead === 'web');
+  await web.sync(auto);
+  const first = await phone.sync(auto);
+  if (ahead === 'web') {
+    expect(first).toBe('received-pending');
+    expect((await service.readInitialProfile()).profile.bodyWeights).toHaveLength(2);
+  }
+  await phone.sync(auto);
+  await web.sync(auto);
+  for (const profile of [phone.read(), web.read(), (await service.readInitialProfile()).profile]) {
+    expect(profile.bodyWeights.map(row => row.bodyWeight)).toEqual([80.2, 81, 79]);
+    expect(profile.history).toHaveLength(fixture.history.length + (ahead === 'neither' ? 0 : extra.length));
+  }
+});
+
+test('an unchanged server revision never hides a new local weighing or an edit during a read', async () => {
+  let snapshot;
+  const service = { ...sharedSyncService(), progressPriority: true,
+    readInitialProfile: vi.fn(async () => snapshot),
+  };
+  const device = newDevice(service, 0);
+  device.save(fixture);
+  const options = { automatic: true, confirmation: { current: null }, validateProfile: vi.fn(validateProfile) };
+  await device.sync(options);
+  snapshot = { ...(await service.seedInitialProfile({}, {})), mode: 'records' };
+  await device.sync(options);
+  options.validateProfile.mockClear();
+  expect(await device.sync(options)).toBe('uploaded');
+  expect(options.validateProfile).not.toHaveBeenCalled();
+  service.readInitialProfile.mockImplementationOnce(async () => {
+    device.save({ bodyWeights: [...fixture.bodyWeights, { date: '2026-11-29', bodyWeight: 79 }] });
+    return snapshot;
+  });
+  expect(await device.sync(options)).toBe('changed');
+  expect(await device.sync(options)).toBe('synced');
+  expect(options.validateProfile).toHaveBeenCalled();
 });

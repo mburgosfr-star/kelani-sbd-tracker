@@ -27,7 +27,7 @@ export async function refreshProfileSyncSession({ store, service, session, force
   return next;
 }
 
-export async function restoreProfileSyncSession({ store, service, account }) {
+async function restoreCredential({ store, service, account }) {
   const { credential } = await store.loadCredential();
   if (!credential) return null;
   let saved;
@@ -44,4 +44,17 @@ export async function restoreProfileSyncSession({ store, service, account }) {
   return refreshProfileSyncSession({
     store, service, session: { ...saved, remembered: true }, force: true,
   });
+}
+
+// Opening the account dialog can overlap automatic reconnect. A refresh
+// token may rotate, so both callers must share the same in-flight restore.
+const pendingRestores = new WeakMap();
+export function restoreProfileSyncSession({ store, service, account }) {
+  const prior = pendingRestores.get(store);
+  if (prior?.service === service && prior.account === account) return prior.promise;
+  const promise = restoreCredential({ store, service, account }).finally(() => {
+    if (pendingRestores.get(store)?.promise === promise) pendingRestores.delete(store);
+  });
+  pendingRestores.set(store, { service, account, promise });
+  return promise;
 }

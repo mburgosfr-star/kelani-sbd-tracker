@@ -76,3 +76,14 @@ test('only an expired or expiring access token refreshes during an active sessio
   expect(isInvalidProfileSyncSession({ status: 400, code: 'refresh_token_not_found' })).toBe(true);
   expect(isInvalidProfileSyncSession({ status: 503 })).toBe(false);
 });
+
+test('opening the account during reconnect shares one refresh token rotation', async () => {
+  const store = credentialStore();
+  await saveProfileSyncSession(store, previous);
+  const service = { refreshSession: vi.fn(async () => refreshed) };
+  const options = { store, service, account: previous.account };
+  const [automatic, manual] = await Promise.all([restoreProfileSyncSession(options), restoreProfileSyncSession(options)]);
+  expect(automatic).toEqual(manual);
+  expect(service.refreshSession).toHaveBeenCalledTimes(1);
+  expect(JSON.parse((await store.loadCredential()).credential).refreshToken).toBe(refreshed.refreshToken);
+});

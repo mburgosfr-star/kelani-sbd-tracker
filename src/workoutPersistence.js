@@ -50,6 +50,16 @@ function writeCheckpoint(storage, profile) {
   }
 }
 
+// A sync request must detect edits made while awaiting the server. Compare
+// the stored strings so repeated checks do not decode the full history.
+export function captureProfileStorage(storage) {
+  const values = new Map([PROFILE_KEY, progressKey, 'language'].map(key => [key, storage.getItem(key)]));
+  return {
+    getItem: key => values.get(key),
+    isCurrent: () => [...values].every(([key, value]) => storage.getItem(key) === value),
+  };
+}
+
 export function readProfile(storage) {
   const base = unpackProfileSnapshots(JSON.parse(storage.getItem(PROFILE_KEY)));
   if (!base || !base.progressRevision) return base;

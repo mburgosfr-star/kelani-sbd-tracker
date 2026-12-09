@@ -337,7 +337,8 @@ test.each([
             for (const { prescription } of lifts.filter(item => item.lift === name)) {
               const n = prescription.topSet.reps;
               expect(prescription.backoff).toMatchObject({
-                reps: 2 * n, setCount: n, pct: (95 - 5 * n - 2.5 * ((start - 1) / 7)) / 100,
+                reps: [3, 4, 5, 6, 8, 10][n - 1], setCount: n,
+                pct: ([90, 87.5, 85, 82.5, 77.5, 72.5][n - 1] - 2.5 * ((start - 1) / 7)) / 100,
               });
             }
           }

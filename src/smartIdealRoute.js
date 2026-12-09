@@ -359,7 +359,7 @@ function buildGridPrescription({ definition, includeTopSet, taper = false, power
       kind: 'top-set-with-backoffs',
       basis: SMART_IDEAL_LOAD_POLICY.basis,
       topSet: { ...definition.topSet },
-      backoff: { ...definition.volume, setCount: powerbuilding ? definition.volume.reps / 2 : definition.volume.reps - 2 },
+      backoff: { ...definition.volume, setCount: powerbuilding ? definition.topSet.reps : definition.volume.reps - 2 },
       fullGridRequired: false,
     };
   }
@@ -450,12 +450,12 @@ function buildTrainingWorkout({
 
 // Rows are ordered by session type; columns are the three regular phases.
 const POWERBUILDING_PERCENTAGES = [
-  { top: [92.5, 95, 100], volume: [90, 87.5, 85] },
-  { top: [90, 92.5, 95], volume: [85, 82.5, 80] },
-  { top: [87.5, 90, 92.5], volume: [80, 77.5, 75] },
-  { top: [85, 87.5, 90], volume: [75, 72.5, 70] },
-  { top: [82.5, 85, 87.5], volume: [70, 67.5, 65] },
-  { top: [80, 82.5, 85], volume: [65, 62.5, 60] },
+  { top: [92.5, 95, 100], backoffReps: 3, volume: [90, 87.5, 85] },
+  { top: [90, 92.5, 95], backoffReps: 4, volume: [87.5, 85, 82.5] },
+  { top: [87.5, 90, 92.5], backoffReps: 5, volume: [85, 82.5, 80] },
+  { top: [85, 87.5, 90], backoffReps: 6, volume: [82.5, 80, 77.5] },
+  { top: [82.5, 85, 87.5], backoffReps: 8, volume: [77.5, 75, 72.5] },
+  { top: [80, 82.5, 85], backoffReps: 10, volume: [72.5, 70, 67.5] },
 ];
 
 // Session numbers follow intensity order, then calendar order within each role.
@@ -479,7 +479,7 @@ function applyLevelTopSets(workout, routeTable, rowNumber, phase, trainingApproa
     }
     const definition = {
       topSet,
-      volume: { reps: reps * 2, pct: POWERBUILDING_PERCENTAGES[reps - 1].volume[phaseIndex] / 100 },
+      volume: { reps: POWERBUILDING_PERCENTAGES[reps - 1].backoffReps, pct: POWERBUILDING_PERCENTAGES[reps - 1].volume[phaseIndex] / 100 },
     };
     return { ...item, prescription: buildGridPrescription({ definition, includeTopSet: true, powerbuilding: true }) };
   }) };

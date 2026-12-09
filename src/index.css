@@ -196,6 +196,13 @@ button.kelani-sync-status {
   cursor: pointer;
 }
 
+button.kelani-sync-status[data-neutral] {
+  --sync-foreground: #e2d9cf;
+  --sync-border: #635b54;
+  --sync-background: #24211f;
+  --sync-accent: #d3c7ba;
+}
+
 button.kelani-sync-status[data-success] {
   --sync-foreground: #b6efcf;
   --sync-border: #34674d;

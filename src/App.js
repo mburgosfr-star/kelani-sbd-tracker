@@ -3,6 +3,7 @@ import restDayImage from './assets/rest-day.webp';
 import WeightLimitsEditor from './WeightLimitsEditor';
 import { applyWorkoutWeightLimits, createWorkoutWeightLimiter, EMPTY_WEIGHT_LIMITS, latestLimitBodyWeight,
   normalizeWeightLimits, isValidWeightLimits, setWorkoutWeightLimitDisabled } from './weightLimits';
+import { createProgramForecast } from './programForecast';
 import { buildProgramTimeline, getProgramForecastWindow } from './programTimeline';
 import AdaptiveDialogPanel from './AdaptiveDialogPanel';
 import { DEFAULT_WEIGHT_ROUNDING, normalizeWeightRounding, uniformWeightRounding, resolveStoredWeightRounding, isValidWeightRounding } from './weightRounding';
@@ -152,7 +153,6 @@ import { generateCooldownItems } from './classicProgramTemplates';
 import {
   regenerateSmartWorkoutsAfterCompletion,
   generateWorkoutsForTrainingModel,
-  projectSmartPlanningHorizon,
   isSmartMeetdayReady,
   getSmartMeetCompletedTrainingDays,
   isSmartCycleCompleteAfterHistory,
@@ -180,6 +180,7 @@ import { buildMilestoneCelebration } from './milestoneAchievements';
 import { normalizeStrengthPrecision, STRENGTH_PRECISION_VERSION } from './strengthPrecision';
 import {
   getWorkoutAdjustmentDirections,
+  isOptionalBackoff,
   matchesCompletedSmartGeneration,
   mergeAccessoryPrsFromWorkout,
 } from './completionState';
@@ -3243,6 +3244,7 @@ export function resolveWorkoutEffortForCompletion(
   const { lowered, raised } = canRateAdjustments
     ? getWorkoutAdjustmentDirections(workout)
     : { lowered: false, raised: false };
+  if (workout?.lifts?.some(block => block.sets?.some(set => isOptionalBackoff(workout, set) && !set.done))) return 'hard';
   const hard = lowered || hasAutomaticTooHardWorkoutOutcome(workout);
   const mixed = hard && raised;
 
@@ -3844,12 +3846,11 @@ export function WhatsNewModal({
   onClose,
 }) {
   const items = [
-    t.whatsNewSetsItem,
-    t.whatsNewFeedbackItem,
-    t.whatsNewRestItem,
-    t.whatsNewWorkoutLayoutItem,
-    t.whatsNewSyncItem,
-    t.whatsNewHeaderItem,
+    t.whatsNewBackoffItem,
+    t.whatsNewRepHintItem,
+    t.whatsNewForecastItem,
+    t.whatsNewWeighingItem,
+    t.whatsNewAccountDeletionItem,
   ];
 
   return (
@@ -7610,6 +7611,9 @@ export function CurrentWorkout({
     const allMeetDone = (workout.lifts || []).every(liftBlock =>
       (liftBlock.sets || []).every(s => s.done)
     );
+    const requiredSetsDone = workout.lifts.every(block =>
+      (block.sets || []).every(set => set.done || isOptionalBackoff(workout, set))
+    );
     const allMainLiftSetsDone = allMeetDone;
     const allAccessoriesDone = (workout.accessories || []).every(acc =>
       (acc.done || []).every(Boolean)
@@ -8116,8 +8120,8 @@ export function CurrentWorkout({
             if (isReadOnly) return;
             onComplete();
           }}
-          disabled={!allMeetDone || isReadOnly}
-          enabled={allMeetDone && !isReadOnly}
+          disabled={!requiredSetsDone || isReadOnly}
+          enabled={requiredSetsDone && !isReadOnly}
           active={completionHasDynamicFocus}
           style={{ margin: workoutCompletionButtonMargin({ isMeetDay }) }}
         >
@@ -9574,6 +9578,7 @@ export function AppHeader({ t = translations.en, currentCycle = 1, workoutNumber
   syncStatus, onOpenSync }) {
   const versionLabel = isDesktopRuntime() ? t.desktopPrototypeShort : import.meta.env.VITE_APP_VERSION ? `v${import.meta.env.VITE_APP_VERSION}` : 'dev';
   const syncSucceeded = syncStatus === 'synced';
+  const syncNeutral = syncStatus === 'account';
   return <header data-kelani-app-header data-testid="app-header" style={{
     position: 'fixed', top: 0, left: 0, right: 0, zIndex: 100,
     height: APP_HEADER_SPACE, boxSizing: 'border-box', background: THEME.bg,
@@ -9602,14 +9607,14 @@ export function AppHeader({ t = translations.en, currentCycle = 1, workoutNumber
     </button>
     {syncStatus && (
       <button type="button" data-kelani-button-size="contextual" className="kelani-sync-status"
-        data-success={syncSucceeded || undefined}
-        aria-label={syncSucceeded ? t.profileSyncHealthy
+        data-success={syncSucceeded || undefined} data-neutral={syncNeutral || undefined}
+        aria-label={syncNeutral ? t.profileSyncShort : syncSucceeded ? t.profileSyncHealthy
           : syncStatus === 'started-workout' ? t.profileSyncStartedWorkout : t.profileSyncReviewProfiles}
         onClick={onOpenSync}>
         <span aria-hidden="true" className="kelani-sync-pill">
           <span className="kelani-sync-icon">{syncSucceeded ? '✓' : '⇄'}</span>
           {t.profileSyncShort}
-          {!syncSucceeded && <span className="kelani-sync-dot" />}
+          {!syncSucceeded && !syncNeutral && <span className="kelani-sync-dot" />}
         </span>
       </button>
     )}
@@ -9943,7 +9948,7 @@ export function getSmartProgramTitle(trainingFocus, t) {
   return t.trainingFocusBalanced;
 }
 
-export function AllWorkouts({ workouts, timeline = null, planningUnavailable = false, currentIndex, completedWorkoutNumbers = [], currentCycle = 1, onSelect, programProfile, trainingModel = TRAINING_MODELS.CLASSIC, trainingFocus = SMART_TRAINING_FOCUSES.STANDARD, preparationMode = 'off', accessoryMode = 'off', cooldownMode = 'off', squatVariant = 'standard', benchPressVariant = 'standard', deadliftVariant = 'standard', onChangeProgramProfile, onApplyProgramSettings, t, language = 'en', scheduleDateKeys = [], scheduleToday = new Date(), weightUnit = WEIGHT_UNITS.KG, athleteLevel, eStrengthRatio, eStrengthMax, latestBodyWeight }) {
+export function AllWorkouts({ workouts, timeline = null, planningUnavailable = false, planningPending = false, currentIndex, completedWorkoutNumbers = [], currentCycle = 1, onSelect, programProfile, trainingModel = TRAINING_MODELS.CLASSIC, trainingFocus = SMART_TRAINING_FOCUSES.STANDARD, preparationMode = 'off', accessoryMode = 'off', cooldownMode = 'off', squatVariant = 'standard', benchPressVariant = 'standard', deadliftVariant = 'standard', onChangeProgramProfile, onApplyProgramSettings, t, language = 'en', scheduleDateKeys = [], scheduleToday = new Date(), weightUnit = WEIGHT_UNITS.KG, athleteLevel, eStrengthRatio, eStrengthMax, latestBodyWeight }) {
   const [currentCard, setCurrentCard] = useState(null);
   const programListRef = useRef(null);
   const programEntriesRef = useRef(null);
@@ -10119,6 +10124,7 @@ export function AllWorkouts({ workouts, timeline = null, planningUnavailable = f
         ? getSmartProgramTitle(trainingFocus, t)
         : getProgramProfileTitle(programProfile, t)} />
 
+      {planningPending && <p role="status" style={{ color: THEME.muted, fontSize: responsiveFontSize(14), margin: '4px 0 12px' }}>{t.programPlanningLoading}</p>}
       {planningUnavailable && <p role="alert" style={{ color: THEME.red, fontSize: responsiveFontSize(14), margin: '4px 0 12px' }}>{t.programPlanningError}</p>}
       <div ref={programListRef} data-testid="screen-scroll-content" className="kelani-program-list">
         <div ref={programEntriesRef} className="kelani-program-entries">
@@ -10883,6 +10889,7 @@ export default
 function App({ syncService = null } = {}) {
   const [syncSession, setSyncSession] = useState(null);
   const [syncNotice, setSyncNotice] = useState(null);
+  const syncConfirmation = useRef(null);
   const [syncReviewRequest, setSyncReviewRequest] = useState(null);
   const [syncSettingsHost, setSyncSettingsHost] = useState(null);
   const credentialStore = Capacitor.getPlatform() === 'android' && Capacitor.isPluginAvailable('ProfileSyncCredential')
@@ -11473,16 +11480,15 @@ function App({ syncService = null } = {}) {
       : [],
     [trainingModel, workouts, currentIndex, history, scheduleToday]
   );
-  const programProjection = useMemo(() => {
+  const forecast = useMemo(() => createProgramForecast(() => {
     if (!hasLoadedData || !isSmartTrainingModel(trainingModel) ||
-        !prs.Squat || !prs.Bench || !prs.Deadlift) return { workouts: [], error: false };
+        !prs.Squat || !prs.Bench || !prs.Deadlift) return null;
     const loadMaxes = resolveEstimatedOneRMs({ prs, oneRMs, history });
-    try {
-      return { workouts: projectSmartPlanningHorizon({
+    return {
       programProfile,
-      squat: isSmartTrainingModel(trainingModel) ? loadMaxes.Squat : prs.Squat,
-      bench: isSmartTrainingModel(trainingModel) ? loadMaxes.Bench : prs.Bench,
-      deadlift: isSmartTrainingModel(trainingModel) ? loadMaxes.Deadlift : prs.Deadlift,
+      squat: loadMaxes.Squat,
+      bench: loadMaxes.Bench,
+      deadlift: loadMaxes.Deadlift,
       accessoryMode,
       accessoryPRs,
       preparationMode,
@@ -11509,21 +11515,33 @@ function App({ syncService = null } = {}) {
         currentCycle: currentCycle + 1,
         startCycle: smartIdealRouteStartCycle,
       }),
-      }, 28), error: false };
-    } catch (error) {
-      console.warn('Could not calculate the shared program forecast', error);
-      return { workouts: [], error: true };
-    }
-  }, [hasLoadedData, trainingModel, prs, oneRMs, programProfile,
+    };
+  }), [hasLoadedData, trainingModel, prs, oneRMs, programProfile,
     accessoryMode, accessoryPRs, preparationMode, workoutSetup, weightRounding, weightLimits, trainingFocus,
     athleteLevel, deadliftVariant, benchPressVariant, squatVariant, cooldownMode,
     history, bodyWeights, currentCycle, currentIndex, smartIdealRouteStartCycle]);
-  const futureProgramWorkouts = programProjection.workouts;
-  const programTimeline = useMemo(() => buildProgramTimeline({
-    workouts, history, currentCycle, currentIndex, scheduleDateKeys: smartWorkoutScheduleDateKeys,
-    forecast: futureProgramWorkouts,
+  useEffect(() => () => forecast.dispose(), [forecast]);
+  const [programProjection, setProgramProjection] = useState(null);
+  useEffect(() => {
+    if (screen !== 'all' || !isSmartTrainingModel(trainingModel)) return;
+    let active = true;
+    forecast.read().then(workouts => {
+      if (active) setProgramProjection({ forecast, workouts });
+    }, error => {
+      if (!active || error.name === 'AbortError') return;
+      console.warn('Could not calculate the program forecast', error);
+      setProgramProjection({ forecast, error: true });
+    });
+    return () => { active = false; };
+  }, [screen, trainingModel, forecast]);
+  const buildTimeline = useCallback((projectedWorkouts, loading = false) => buildProgramTimeline({
+    workouts: loading ? workouts.slice(0, currentIndex + 1) : workouts, history, currentCycle, currentIndex, scheduleDateKeys: smartWorkoutScheduleDateKeys,
+    forecast: projectedWorkouts,
     forecastStartDate: smartWorkoutScheduleDateKeys[currentIndex] || getProgramForecastWindow({ scheduleDateKeys: smartWorkoutScheduleDateKeys, today: scheduleToday }).startDate,
-  }), [workouts, history, currentCycle, currentIndex, smartWorkoutScheduleDateKeys, futureProgramWorkouts, scheduleToday]);
+  }), [workouts, history, currentCycle, currentIndex, smartWorkoutScheduleDateKeys, scheduleToday]);
+  const projection = programProjection?.forecast === forecast ? programProjection : null;
+  const programTimeline = useMemo(() => screen === 'all' && isSmartTrainingModel(trainingModel)
+    ? buildTimeline(projection?.workouts, !projection) : null, [screen, trainingModel, buildTimeline, projection]);
   const syncCalendar = useCallback(async (automatic = false, restoreMissingEvents = false) => {
     if (!automatic) calendarFeedbackSessionRef.current = calendarModalSessionRef.current;
     if (calendarSyncInFlightRef.current) {
@@ -11563,9 +11581,9 @@ function App({ syncService = null } = {}) {
           if (!matches) throw new Error('Selected calendar unavailable');
         }
 
-        if (settings.enabled && programProjection.error) throw new Error('Program forecast unavailable');
+        const calendarTimeline = settings.enabled ? buildTimeline(await forecast.read()) : [];
         const desiredEvents = buildTimelineCalendarEventSpecs({
-          timeline: programTimeline, startTime: settings.defaultStartTime,
+          timeline: calendarTimeline, startTime: settings.defaultStartTime,
           today: scheduleToday, titleTemplate: t.calendarEventTitle,
         });
         const completedWorkoutKeys = getCompletedCalendarWorkoutKeys(history);
@@ -11579,7 +11597,7 @@ function App({ syncService = null } = {}) {
           deleteEvent: deleteDeviceWorkoutEvent,
           ensureReminder: ensureDeviceWorkoutEventReminder,
           readManagedEvents: getManagedDeviceWorkoutEvents,
-          restWorkoutKeys: new Set(programTimeline.filter(entry => entry.workout.type === 'rest').map(entry => `${entry.cycle}:${entry.workout.number}`)),
+          restWorkoutKeys: new Set(calendarTimeline.filter(entry => entry.workout.type === 'rest').map(entry => `${entry.cycle}:${entry.workout.number}`)),
           generatedTitleTemplates: [...LEGACY_CALENDAR_TITLE_TEMPLATES, ...Object.values(translations).flatMap(language => [
             language.calendarEventTitle, language.calendarProvisionalEventTitle,
           ])],
@@ -11619,7 +11637,7 @@ function App({ syncService = null } = {}) {
       calendarSyncPendingRef.current = null;
       if (pendingSync) void pendingSync.run();
     }
-  }, [calendarIntegration, workouts, smartWorkoutScheduleDateKeys, programTimeline, programProjection.error, currentIndex, currentCycle, history, scheduleToday, t]);
+  }, [calendarIntegration, buildTimeline, forecast, history, scheduleToday, t]);
 
   useEffect(() => {
     if (!hasLoadedData || !calendarIntegration.hasSynced ||
@@ -12081,16 +12099,27 @@ function App({ syncService = null } = {}) {
   useEffect(() => {
     if (!syncService?.progressPriority || !credentialStore || syncSession) return undefined;
     let cancelled = false;
-    const task = setTimeout(async () => {
+    const restore = async () => {
+      if (cancelled || document.hidden || !navigator.onLine) return;
       try {
         const pref = JSON.parse(localStorage.getItem(PROFILE_SYNC_PREFERENCE_KEY));
         if (!pref?.enabled || !pref.account) return;
         const restored = await restoreProfileSyncSession({ store: credentialStore, service: syncService, account: pref.account });
         const now = JSON.parse(localStorage.getItem(PROFILE_SYNC_PREFERENCE_KEY));
         if (!cancelled && restored && now?.enabled && now.account === pref.account) setSyncSession(restored);
-      } catch { /* Offline startup leaves the existing sign-in available for manual retry. */ }
-    }, 0);
-    return () => { cancelled = true; clearTimeout(task); };
+      } catch { /* Retry a remembered sign-in on reconnect or return to the app. */ }
+    };
+    const task = setTimeout(restore, 0);
+    window.addEventListener('online', restore);
+    window.addEventListener('focus', restore);
+    document.addEventListener('visibilitychange', restore);
+    return () => {
+      cancelled = true;
+      clearTimeout(task);
+      window.removeEventListener('online', restore);
+      window.removeEventListener('focus', restore);
+      document.removeEventListener('visibilitychange', restore);
+    };
   }, [syncService, credentialStore, syncSession]);
 
   useEffect(() => {
@@ -12111,19 +12140,20 @@ function App({ syncService = null } = {}) {
         if (session !== syncSession) { setSyncSession(session); return; }
         let review;
         const result = await synchronizeInitialProfile({ storage: localStorage, service: syncService, session,
-          automatic: true, isActive: enabled, validateProfile: data => validateImportedBackup({ storageKey: STORAGE_KEY, data }),
+          automatic: true, confirmation: syncConfirmation, isActive: enabled, validateProfile: data => validateImportedBackup({ storageKey: STORAGE_KEY, data }),
           onConflict: (comparison, expected) => { review = { comparison, expected }; },
           onMergeConflict: (merged, expected) => { review = { merged, expected }; },
         });
-        if (!enabled() || result === 'changed') return;
+        if (!enabled()) return;
         if (['conflict', 'merge-conflict', 'started-workout'].includes(result)) {
           setSyncNotice({ account: session.account, result, review });
         } else if (['uploaded', 'synced', 'received', 'restored'].includes(result)) {
-          setSyncNotice({ account: session.account, result: 'synced' });
+          setSyncNotice(previous => previous?.account === session.account && previous.result === 'synced'
+            ? previous : { account: session.account, result: 'synced' });
         } else {
           clearSuccess();
         }
-        if (result === 'received' || result === 'restored') {
+        if (['received', 'restored', 'received-pending'].includes(result)) {
           setProfileLoadRevision(revision => revision + 1);
         }
       } catch {
@@ -12132,6 +12162,7 @@ function App({ syncService = null } = {}) {
       }
       finally { busy = false; }
     };
+    clearSuccess();
     const timer = setTimeout(run, 1200);
     const checkVisible = () => { if (!document.hidden) run(); };
     const refresh = setInterval(checkVisible, 30000);
@@ -15139,8 +15170,8 @@ function profileSyncEntry(onboarding = false) {
     onReviewOpened={() => setSyncReviewRequest(null)}
     onSyncUnconfirmed={() => setSyncNotice(notice => notice?.result === 'synced' ? null : notice)}
     onSyncResolved={() => setSyncNotice({ account: syncSession?.account, result: 'synced' })}
-    onRestored={() => {
-      setSyncNotice({ account: syncSession?.account, result: 'synced' });
+    onRestored={(confirmed = true) => {
+      setSyncNotice(confirmed ? { account: syncSession?.account, result: 'synced' } : null);
       setProfileLoadRevision(revision => revision + 1);
     }}
     exportRecovery={(data, savedAt) => {
@@ -15508,6 +15539,8 @@ const displayedWorkoutNumber = programPreview ? programPreview.workout.number : 
   ? (workouts[selectedIndex]?.number || currentIndex + 1)
   : screen === 'completed' ? (completedWorkout?.number || currentIndex + 1)
   : (workouts[currentIndex]?.number || currentIndex + 1);
+const headerSyncNotice = syncSession && syncNotice?.account === syncSession.account &&
+  !(profileSaveFailed && syncNotice.result === 'synced') ? syncNotice : null;
 const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: displayedWorkoutNumber };
     return (
   <div
@@ -15537,8 +15570,8 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
         }}
         workoutNumber={displayedWorkoutNumber}
         athleteLevel={athleteLevel} eStrengthRatio={eStrengthRatio} eStrengthMax={eStrengthMax}
-        syncStatus={syncSession && syncNotice?.account === syncSession.account ? syncNotice.result : null}
-        onOpenSync={() => setSyncReviewRequest({ ...syncNotice.review, result: syncNotice.result })}
+        syncStatus={syncService ? headerSyncNotice?.result ?? 'account' : null}
+        onOpenSync={() => setSyncReviewRequest({ ...headerSyncNotice?.review, result: headerSyncNotice?.result ?? 'account' })}
         recentBodyRatioEvent={dashboardRecentPrEvents.ratioEvent} />
       {profileSyncEntry()}
       {screen === 'current' && (
@@ -15946,7 +15979,8 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
         <AllWorkouts
           workouts={workouts}
           timeline={isSmartTrainingModel(trainingModel) ? programTimeline : null}
-          planningUnavailable={programProjection.error}
+          planningUnavailable={projection?.error}
+          planningPending={isSmartTrainingModel(trainingModel) && !projection}
           currentIndex={currentIndex}
           completedWorkoutNumbers={completedWorkoutNumbers}
           currentCycle={currentCycle}

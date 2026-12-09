@@ -37,9 +37,9 @@ test.each(levels)('%s keeps route days, frequency, phase percentages and taper i
         for (const block of pb.lifts) {
           const { topSet, backoff } = block.prescription;
           seen[block.lift].push(topSet.reps);
-          expect(backoff.reps).toBe(topSet.reps * 2);
+          expect(backoff.reps).toBe([3, 4, 5, 6, 8, 10][topSet.reps - 1]);
           expect(topSet.pct).toBeCloseTo(expectedTopPercentages[topSet.reps - 1][phase] / 100);
-          expect(backoff.pct).toBeCloseTo((95 - topSet.reps * 5 - phase * 2.5) / 100);
+          expect(backoff.pct).toBeCloseTo(([90, 87.5, 85, 82.5, 77.5, 72.5][topSet.reps - 1] - phase * 2.5) / 100);
         }
       }
       for (const reps of Object.values(seen)) expect(reps.sort((a,b) => a-b)).toEqual([1, 5, 3, 4, 2, 6].slice(0, levels.indexOf(athleteLevel) + 2).sort((a,b) => a-b));
@@ -57,12 +57,12 @@ test('generated prescriptions retain high reps, valid grids, labels and lower wa
   const workouts = generateWorkoutsForTrainingModel('smart', base);
   const regular = workouts.filter(x => x.type === 'training' && x.smartIdealRoute?.stage === 'normal');
   expect(regular.length).toBeGreaterThan(0);
-  expect(regular.flatMap(w => w.lifts.flatMap(b => b.sets)).some(s => s.reps === 12)).toBe(true);
+  expect(regular.flatMap(w => w.lifts.flatMap(b => b.sets)).some(s => s.reps === 10)).toBe(true);
   for (const workout of regular) for (const block of workout.lifts) {
     expect(isTopSetLabel(block.sets[0].labelKey)).toBe(true);
     const backoffs = block.sets.slice(1);
     expect(backoffs).toHaveLength(block.sets[0].reps);
-    expect(backoffs.every(s => s.reps === block.sets[0].reps * 2 && s.labelKey === 'backoff')).toBe(true);
+    expect(backoffs.every(s => s.reps === [3, 4, 5, 6, 8, 10][block.sets[0].reps - 1] && s.labelKey === 'backoff')).toBe(true);
     expect(block.warmups.every(s => s.weight < block.sets[0].weight)).toBe(true);
     expect(block.sets.every(s => Number.isInteger(s.weight * 2))).toBe(true);
   }

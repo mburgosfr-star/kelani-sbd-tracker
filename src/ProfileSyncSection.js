@@ -219,13 +219,28 @@ export default function ProfileSyncSection({
   const [error, setError] = useState('');
   const [review, setReview] = useState(null);
   const [mergeReview, setMergeReview] = useState(null);
-  const [recoveries, setRecoveries] = useState(() => session ? readProfileSyncRecovery(storage, session.account) : []);
+  const [recoveries, setRecoveries] = useState([]);
   const canApplyBasis = typeof service.replaceInitialProfile === 'function';
   const pending = useRef(false);
   const dialog = useRef(null);
 
+  const recoveryAccount = open && preference.enabled && !noticeOnly ? session?.account : null;
   useEffect(() => {
-    if (!reviewRequest || !preference.enabled || !session) return;
+    try {
+      setRecoveries(recoveryAccount ? readProfileSyncRecovery(storage, recoveryAccount) : []);
+    } catch {
+      setRecoveries([]);
+      setError(t.profileSyncRecoveryReadError);
+    }
+  }, [storage, recoveryAccount, t.profileSyncRecoveryReadError]);
+
+  useEffect(() => {
+    if (!reviewRequest) return;
+    if (reviewRequest.result === 'account' || !preference.enabled || !session) {
+      openAccount();
+      onReviewOpened?.();
+      return;
+    }
     setOpen(true);
     setNoticeOnly(reviewRequest.result !== 'synced');
     setError(reviewRequest.result === 'started-workout' ? t.profileSyncStartedWorkout : '');
@@ -307,7 +322,6 @@ export default function ProfileSyncSection({
       const restored = await restoreProfileSyncSession({ store: credentialStore, service, account: preference.account });
       if (restored) {
         setSession(restored);
-        setRecoveries(readProfileSyncRecovery(storage, restored.account));
       }
     }, t.profileSyncRestoreSignInError);
   }
@@ -390,7 +404,6 @@ export default function ProfileSyncSection({
         return;
       }
       persist({ ...preference, account: verified.account });
-      if (canApplyBasis) setRecoveries(readProfileSyncRecovery(storage, verified.account));
       const signedIn = { ...verified, email: pendingEmail, remembered: Boolean(secureStorage && remember) };
       if (signedIn.remembered) {
         try {
@@ -443,7 +456,7 @@ export default function ProfileSyncSection({
         },
         onMergeConflict: showMergeReview,
       });
-      if (result === 'restored') onRestored();
+      if (result === 'restored' || result === 'received-pending') onRestored(result !== 'received-pending');
       else if (result === 'conflict') {
         if (!compared) setError(t.profileSyncConflict);
       } else if (result === 'empty') setMessage(t.profileSyncEmpty);
@@ -452,7 +465,11 @@ export default function ProfileSyncSection({
         setMessage(t.profileSyncUploaded);
       }
       else showMergeResult(result);
-    }, t.profileSyncError);
+    }, failure => {
+      if (failure?.name === 'QuotaExceededError') return t.profileSyncStorageFull;
+      if (failure?.name === 'TimeoutError' || failure?.status === 504) return t.profileSyncTimeout;
+      return t.profileSyncError;
+    });
   }
 
   function applyRecords(choices) {
@@ -484,7 +501,7 @@ export default function ProfileSyncSection({
       } finally {
         setRecoveries(readProfileSyncRecovery(storage, session.account));
       }
-      if (result === 'restored') onRestored();
+      if (result === 'restored' || result === 'received-pending') onRestored(result !== 'received-pending');
       else if (result === 'changed') setError(t.profileSyncProfilesChanged);
       else {
         onSyncResolved?.();
@@ -495,7 +512,7 @@ export default function ProfileSyncSection({
 
   function trapFocus(event) {
     if (event.key !== 'Tab') return;
-    const controls = [...dialog.current.querySelectorAll('input:not(:disabled), button:not(:disabled)')];
+    const controls = [...dialog.current.querySelectorAll('input:not(:disabled), button:not(:disabled), a[href]')];
     const first = controls[0];
     const last = controls.at(-1);
     if (event.shiftKey && (document.activeElement === first || document.activeElement === dialog.current)) {
@@ -575,6 +592,11 @@ export default function ProfileSyncSection({
               {!showDetails && closeButton}
             </div>
           </>}
+          <p>
+            <a href="mailto:mburgosfr@gmail.com?subject=Kelani%20Account%20Deletion">
+              {t.profileSyncRequestDeletion}
+            </a>
+          </p>
         </>}
         {busy && <p role="status">{t.profileSyncBusy}</p>}
         {message && <p role="status">{message}</p>}

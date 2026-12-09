@@ -69,3 +69,30 @@ test('a beginner horizon spans the end of one cycle and the following cycle acro
   expect(horizon[0].workout.type).toBe('rest');
   expect(JSON.stringify(history)).toBe(before);
 });
+
+test('program and calendar share one on-demand worker and discard an outdated forecast', async () => {
+  const { createProgramForecast } = await import('./programForecast');
+  const jobs = [];
+  class TestWorker {
+    constructor() { jobs.push(this); }
+    postMessage = vi.fn();
+    terminate = vi.fn();
+  }
+  vi.stubGlobal('Worker', TestWorker);
+  try {
+    const forecast = createProgramForecast(() => options);
+    expect(jobs).toHaveLength(0);
+    const program = forecast.read();
+    expect(forecast.read()).toBe(program);
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0].postMessage).toHaveBeenCalledWith(options);
+    jobs[0].onmessage({ data: [{ cycle: 2, workout: { number: 1 } }] });
+    await expect(program).resolves.toHaveLength(1);
+    expect(jobs[0].terminate).toHaveBeenCalledOnce();
+    forecast.dispose();
+    const obsolete = forecast.read();
+    forecast.dispose();
+    await expect(obsolete).rejects.toMatchObject({ name: 'AbortError' });
+    expect(jobs[1].terminate).toHaveBeenCalledOnce();
+  } finally { vi.unstubAllGlobals(); }
+});

@@ -1,3 +1,8 @@
+export function isOptionalBackoff(workout, set) {
+  return workout?.type === 'training' && workout.trainingApproach === 'powerbuilding' &&
+    workout.smartIdealRoute?.stage !== 'taper' && set?.labelKey === 'backoff';
+}
+
 export function getWorkoutAdjustmentDirections(workout = {}) {
   let lowered = false;
   let raised = false;

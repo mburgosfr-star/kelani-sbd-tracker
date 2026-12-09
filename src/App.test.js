@@ -2885,7 +2885,7 @@ test.each(['training', 'rest', 'meet'])(
       i > before.inProgress.currentIndex && workout.type === type && workout.smartVisible !== false
     );
     expect(index).toBeGreaterThan(0);
-    const card = screen.getByTestId(`program-workout-${before.inProgress.workouts[index].number}`);
+    const card = await screen.findByTestId(`program-workout-${before.inProgress.workouts[index].number}`);
     expect(card).toHaveAttribute('aria-disabled', 'false');
     if (type === 'rest') fireEvent.keyDown(card, { key: 'Enter' });
     else fireEvent.click(card);
@@ -3524,7 +3524,7 @@ test('Program opens earlier and next-cycle workouts read-only without replacing 
   fireEvent.click(await screen.findByRole('button', { name: 'Program' }, { timeout: 5000 }));
   const before = JSON.parse(localStorage.getItem(key));
   expect(screen.getByText('C1W1')).toBeInTheDocument();
-  fireEvent.click(screen.getByTestId('program-workout-C3W1'));
+  fireEvent.click(await screen.findByTestId('program-workout-C3W1'));
   expect(screen.getByTestId('app-header')).toHaveTextContent('Cycle 3');
   expect(screen.getByRole('button', { name: translations.en.previewNotCompletable })).toBeDisabled();
   const after = JSON.parse(localStorage.getItem(key));
@@ -3560,4 +3560,27 @@ test.each([[1, [4, 6]], [2, [3, 5, 7]], [3, [2, 4, 6, 8]], [4, [1, 3, 5, 7, 9]]]
     ...columns.map(column => ['1', column + ' / span 2']),
     ...[1, 3, 5, 7, 9].map(column => ['2', column + ' / span 2']),
   ]);
+});
+
+test('Powerbuilding can finish after three of five backoffs once every required lift is logged', () => {
+  const block = lift => ({
+    lift,
+    sets: [
+      { labelKey: 'topSet', weight: 80, reps: 5, done: true },
+      ...Array.from({ length: 5 }, (_, i) => ({ labelKey: 'backoff', weight: 70, reps: 8, done: i < 3 })),
+    ],
+  });
+  const workout = { number: 1, type: 'training', trainingApproach: 'powerbuilding',
+    lifts: [block('Squat'), block('Bench')] };
+  const props = { currentCycle: 1, totalWorkouts: 28, trainingModel: 'smart', onComplete: vi.fn(), t: translations.en };
+  const view = render(<CurrentWorkout workout={workout} {...props} />);
+  const finish = () => screen.getByRole('button', { name: translations.en.completeWorkout });
+  fireEvent.click(finish());
+  expect(props.onComplete).toHaveBeenCalledOnce();
+  expect(resolveWorkoutEffortForCompletion(workout)).toBe('hard');
+  view.rerender(<CurrentWorkout workout={{ ...workout, trainingApproach: 'powerlifting' }} {...props} />);
+  expect(finish()).toBeDisabled();
+  workout.lifts[1].sets[0].done = false;
+  view.rerender(<CurrentWorkout workout={workout} {...props} />);
+  expect(finish()).toBeDisabled();
 });
