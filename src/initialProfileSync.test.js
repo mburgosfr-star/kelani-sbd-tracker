@@ -1067,3 +1067,28 @@ test('an unchanged server revision never hides a new local weighing or an edit d
   expect(await device.sync(options)).toBe('synced');
   expect(options.validateProfile).toHaveBeenCalled();
 });
+
+test('appending a completed rest day uploads even when recovery storage is full', async () => {
+  const service = { ...sharedSyncService(), progressPriority: true };
+  const phone = newDevice(service, 0);
+  phone.save(fixture);
+  await phone.sync({ automatic: true });
+  const storage = phone.options.storage;
+  const originalSetItem = storage.setItem;
+  const recoveryKey = 'kelani-profile-sync-recovery-v1';
+  const existingArchive = '[]';
+  originalSetItem(recoveryKey, existingArchive);
+  storage.setItem = (key, value) => {
+    if (key === recoveryKey) throw new DOMException('Recovery storage full', 'QuotaExceededError');
+    originalSetItem(key, value);
+  };
+
+  const restDay = {
+    cycle: 1, workoutNumber: 2, date: '26-11-2026', restDay: true,
+    workoutSnapshot: { number: 2, type: 'rest', completed: true },
+  };
+  phone.save({ history: [...phone.read().history, restDay] });
+  await expect(phone.sync({ automatic: true })).resolves.toBe('uploaded');
+  expect((await service.readInitialProfile()).profile.history).toEqual([...fixture.history, restDay]);
+  expect(storage.getItem(recoveryKey)).toBe(existingArchive);
+});

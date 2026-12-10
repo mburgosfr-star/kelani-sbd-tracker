@@ -361,9 +361,15 @@ export async function synchronizeInitialProfile({
           expected: { local, snapshot: remote }, basis: 'account', mergedBodyWeights: merged.bodyWeights, onConflict, isActive });
       }
       if (order > 0 || (automatic && Number.isSafeInteger(remote.revision) && base?.revision === remote.revision)) {
-        saveRecovery(storage, { account: session.account, side: 'account', profile: remote.profile,
-          savedAt: new Date().toISOString() });
         const profile = { ...sharedValues(account), ...device, bodyWeights: merged.bodyWeights };
+        // A pure append keeps every account value. A duplicate recovery copy
+        // would consume storage without protecting any replaced data.
+        const appendOnly = profile.history.length > account.history.length &&
+          sameValue(account, { ...profile, history: profile.history.slice(0, account.history.length) });
+        if (!appendOnly) {
+          saveRecovery(storage, { account: session.account, side: 'account', profile: remote.profile,
+            savedAt: new Date().toISOString() });
+        }
         const result = await service.replaceInitialProfile(session, { expected: remote,
           replacement: { formatVersion: 1, profile }, isLocalCurrent: current });
         if (!result.applied || !current() || !sameValue(projectProfile(readSnapshot(result.snapshot, validateProfile)), profile)) return 'changed';

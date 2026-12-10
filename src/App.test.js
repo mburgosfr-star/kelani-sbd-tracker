@@ -1,6 +1,6 @@
 import { readProfile } from './workoutPersistence';
 import { screenContentPadding } from './appChromeLayout';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { StatsScreen, capRunningBestChart, getStatsHistoricalOneRM, mergeStatsHistoricalMaxes, replaceCurrentChartEndpoint, statsScreenStyle, statsScrollableContentStyle, statsTabListStyle } from './StatsScreen';
 import App, { StartNewCycleSection, AllWorkouts, ProgramCompletedSetSummary, AppHeader, BOTTOM_NAV_ICON_SIZE, BOTTOM_NAV_SPACE, BodyDataSection, BottomNav, CompletedScreenHeader, CurrentWorkout, DashboardCycleWorkoutLabel, DataSection, FAILED_SET_COLOR, MeetDayDashboardPlan, MeetPlanContent, MilestoneCelebrationModal, SetRow, SettingsCard, SmartWorkoutHeader, WeightUnitSection, WorkoutCompletionButton, activeWorkoutLiftBlockStyle, activeWorkoutScreenStyle, appHeaderDividerStyle, appHeaderSecondaryStyle, appViewportStyle, bottomNavButtonStyle, bottomNavDividerStyle, bottomNavLabelStyle, bottomNavStyle, buildBodyRatioRecord, buildDashboardE1RMMetrics, buildDashboardRecentPrEvents, canSwitchClassicToSmart, compactModalActionButtonStyle, compactPrepLabelStyle, compactProgramActionButtonStyle, completedWorkoutScreenStyle, countDashboardRecentPrLines, fixedChromeScreenStyle, fixedScreenHeaderStyle, formatStrengthRatioWithMax, formatWorkoutSetPercentDisplay, getDashboardE1RMValue, getDashboardMeetState, getDashboardPrimaryBlockerLift, getDisplayedSmartIntensityRole, getLatestBodyDataValues, getSmartDecisionReasonDisplayText, getSmartModalDetailRows, getSmartProgramTitle, getWorkoutSetPhaseTag, isCompletedSuccessfulThirdAttempt, meetCompletedAchievedWeightStyle, meetDayDashboardContentStyle, meetDayDashboardScreenStyle, meetPlanModalBackButtonStyle, meetWorkoutLiftBlockStyle, meetWorkoutLiftCollectionStyle, meetWorkoutScreenStyle, preparationGridStyle, programHeaderStyle, programScreenStyle, regularDashboardContentStyle, regularDashboardScreenStyle, regularSettingsClusterStyle, resolveStoredWeightUnit, resolveWorkoutEffortForCompletion, restDayCompletedContentStyle, restDayCompletedScreenStyle, restWorkoutContentStyle, restWorkoutScreenStyle, screenContentNeedsScroll, scrollRegionNeedsScroll, scrollableScreenContentStyle, selectionModalButtonStyle, settingsContentLayoutStyle, settingsModalPanelStyle, shouldAllowAppVerticalScroll, shouldFocusWorkoutCompletion, shouldMeasureScreenMutations, shouldReserveWorkoutBottomNavSpace, shouldShowAutomaticBackupStatus, shouldShowCompletedWorkoutMetadata, shouldShowSmartDecisionReason, shouldUseCompactDashboardLayout, shouldUseExpandedDashboardLayout, shouldShowSmartReasonWithStructuredDetails, workoutCompletionButtonMargin, workoutCompletionButtonStyle, workoutSetupModalButtonStyle } from './App';
 import { translations } from './translations';
@@ -3010,6 +3010,54 @@ test('Program opens the whole timeline around the current workout and lets the u
     expect(list.scrollTop).toBe(638);
     expect(card(12)).toHaveAttribute('aria-current', 'step');
     view.unmount();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+test('a long Program opens around the current workout and loads details on scroll or focus', () => {
+  let notify;
+  const disconnect = vi.fn();
+  vi.stubGlobal('IntersectionObserver', class {
+    constructor(callback) { notify = callback; }
+    observe() {}
+    disconnect() { disconnect(); }
+  });
+  try {
+    const workouts = Array.from({ length: 240 }, (_, index) => ({ number: index + 1, type: 'rest' }));
+    const onSelect = vi.fn();
+    const renderProgram = entries => <AllWorkouts workouts={entries} currentIndex={210}
+      trainingModel="smart" onSelect={onSelect} t={translations.en} />;
+    const view = render(renderProgram(workouts.slice(0, 211)));
+    const region = screen.getByTestId('screen-scroll-content');
+    const card = n => within(region).getByTestId(`program-workout-${n}`);
+    const detailCount = () => region.querySelectorAll('.kelani-program-card-header').length;
+    expect(card(211)).toHaveAttribute('aria-current', 'step');
+    expect(card(211)).toHaveTextContent(translations.en.restAndRecovery);
+    expect(detailCount()).toBe(5);
+
+    // The forecast arriving must not replace the active workout or mount every detail.
+    const current = card(211);
+    view.rerender(renderProgram(workouts));
+    expect(card(211)).toBe(current);
+    expect(detailCount()).toBe(9);
+    expect(card(1)).toHaveAttribute('data-deferred');
+    const intersect = (target, isIntersecting) => act(() =>
+      notify([{ target, isIntersecting, boundingClientRect: { height: 75 } }]));
+    intersect(card(1), true);
+    expect(card(1)).toHaveTextContent(translations.en.restAndRecovery);
+    intersect(card(1), false);
+    expect(card(1)).toHaveAttribute('data-deferred');
+    expect(card(1)).toHaveStyle({ blockSize: '75px' });
+
+    fireEvent.focus(card(240));
+    expect(card(240)).toHaveTextContent(translations.en.restAndRecovery);
+    fireEvent.keyDown(card(240), { key: 'Enter' });
+    expect(onSelect).toHaveBeenCalledWith(239);
+    fireEvent.blur(card(240));
+    expect(card(240)).toHaveAttribute('data-deferred');
+    view.unmount();
+    expect(disconnect).toHaveBeenCalled();
   } finally {
     vi.unstubAllGlobals();
   }

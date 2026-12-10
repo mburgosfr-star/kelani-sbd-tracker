@@ -52,7 +52,19 @@ function desktopSyncOrigin() {
 
 export default defineConfig({
   base: './',
-  plugins: [desktopSyncOrigin(), transformSourceJsAsJsx(), react()],
+  plugins: [
+    {
+      name: 'kelani-webtest-cache',
+      config(config, { command, mode }) {
+        // A diagnostic middleware server or test run can rebuild Vite's default
+        // dependency cache while an open browser still requests the old files.
+        if (command === 'serve' && mode === 'development' && !config.server?.middlewareMode && !config.cacheDir) {
+          return { cacheDir: `.vite/web-${config.server?.port ?? 3000}` };
+        }
+      },
+    },
+    desktopSyncOrigin(), transformSourceJsAsJsx(), react(),
+  ],
   server: {
     port: 3000,
     strictPort: true,

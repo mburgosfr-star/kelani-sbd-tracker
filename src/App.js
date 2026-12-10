@@ -3846,11 +3846,9 @@ export function WhatsNewModal({
   onClose,
 }) {
   const items = [
-    t.whatsNewBackoffItem,
-    t.whatsNewRepHintItem,
-    t.whatsNewForecastItem,
-    t.whatsNewWeighingItem,
-    t.whatsNewAccountDeletionItem,
+    t.whatsNewProgramSpeedItem,
+    t.whatsNewRestSyncItem,
+    t.whatsNewCalendarSyncItem,
   ];
 
   return (
@@ -9948,6 +9946,82 @@ export function getSmartProgramTitle(trainingFocus, t) {
   return t.trainingFocusBalanced;
 }
 
+function formatCompletedAt(value, fallbackDate = null) {
+  if (!value && fallbackDate) return fallbackDate;
+  if (!value) return null;
+
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return fallbackDate;
+
+  return date.toLocaleString(decimalLocale(), {
+    day: '2-digit',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+const ProgramCardContents = React.memo(function ProgramCardContents({ workout, code, isDone, smartModel, dateKey, projectedNextCycle,
+  language, scheduleToday, t, weightUnit, benchPressVariant }) {
+  const completedAtLabel = isDone ? formatCompletedAt(workout.completedAt, workout.completedDate || workout.date) : null;
+  const scheduleDateLabel = smartModel && !isDone
+    ? formatWorkoutScheduleDate(dateKey, {
+        language,
+        today: scheduleToday,
+        todayLabel: t.today,
+        tomorrowLabel: t.tomorrow,
+        compact: true,
+        omitTomorrowDate: true,
+        omitTodayDate: true,
+      })
+    : '';
+  const todayKey = localDateKey(scheduleToday);
+  const relativeDateBadge = Boolean(scheduleDateLabel &&
+    [todayKey, addLocalDays(todayKey, 1)].includes(dateKey));
+  const focusColor = workoutDateColor(workout);
+  const planGroups = isDone || workout.type === 'meet'
+    ? []
+    : getWorkoutPlanGroups(workout, t, weightUnit, benchPressVariant).filter(group => group.lines.length);
+  return <>
+    <div className="kelani-program-card-header">
+      <div className="kelani-program-workout-name">
+        <ProgramWorkoutTitleRows workout={workout} t={t} benchPressVariant={benchPressVariant} />
+      </div>
+      {relativeDateBadge && (
+        <WorkoutDateBadge testId={`program-workout-schedule-date-${workout.number}`} color={focusColor} compact>
+          {scheduleDateLabel}
+        </WorkoutDateBadge>
+      )}
+      <span className="kelani-program-workout-code">{code}</span>
+      {isDone && (
+        <div className="kelani-program-date">
+          <span className="kelani-program-completed-mark" role="img" aria-label={t.workoutCompleted}>✓</span>
+          {completedAtLabel && ` ${completedAtLabel}`}
+        </div>
+      )}
+      {scheduleDateLabel && !relativeDateBadge && (
+        <div className="kelani-program-date" data-testid={`program-workout-schedule-date-${workout.number}`}>
+          {scheduleDateLabel}
+        </div>
+      )}
+      {projectedNextCycle && (
+        <div className="kelani-program-date" title={t.programProjectedHelp}>{t.programProjected}</div>
+      )}
+    </div>
+    {workout.type !== 'rest' && (isDone || planGroups.length > 0) && (
+      <div className="kelani-program-details">
+        {isDone ? <ProgramCompletedSetSummary
+          workout={workout} t={t} weightUnit={weightUnit} benchPressVariant={benchPressVariant}
+        /> : planGroups.map(({ lift, label, lines }, index) => (
+          <ProgramLiftSets key={index} lift={lift} label={label}>
+            {lines.map((line, lineIndex) => <div key={lineIndex}>{line}</div>)}
+          </ProgramLiftSets>
+        ))}
+      </div>
+    )}
+  </>;
+});
+
 export function AllWorkouts({ workouts, timeline = null, planningUnavailable = false, planningPending = false, currentIndex, completedWorkoutNumbers = [], currentCycle = 1, onSelect, programProfile, trainingModel = TRAINING_MODELS.CLASSIC, trainingFocus = SMART_TRAINING_FOCUSES.STANDARD, preparationMode = 'off', accessoryMode = 'off', cooldownMode = 'off', squatVariant = 'standard', benchPressVariant = 'standard', deadliftVariant = 'standard', onChangeProgramProfile, onApplyProgramSettings, t, language = 'en', scheduleDateKeys = [], scheduleToday = new Date(), weightUnit = WEIGHT_UNITS.KG, athleteLevel, eStrengthRatio, eStrengthMax, latestBodyWeight }) {
   const [currentCard, setCurrentCard] = useState(null);
   const programListRef = useRef(null);
@@ -9955,26 +10029,45 @@ export function AllWorkouts({ workouts, timeline = null, planningUnavailable = f
   const [showProgramInfo, setShowProgramInfo] = useState(false);
   const smartModel = isSmartTrainingModel(trainingModel);
   const completedWorkoutNumberSet = new Set(completedWorkoutNumbers.map(Number));
-  const programSummary = summarizeProgramWorkouts(workouts);
+  const programSummary = !smartModel && showProgramInfo ? summarizeProgramWorkouts(workouts) : null;
 
-  const workoutEntries = timeline ?? workouts
+  const workoutEntries = useMemo(() => timeline ?? workouts
     .map((workout, idx) => ({ workout, idx }))
-    .filter(({ workout }) => !smartModel || workout.smartVisible !== false);
+    .filter(({ workout }) => !smartModel || workout.smartVisible !== false), [timeline, workouts, smartModel]);
+  const activePosition = Math.max(0, workoutEntries.findIndex(entry =>
+    (entry.cycle || currentCycle) === currentCycle && entry.idx === currentIndex));
+  const windowed = workoutEntries.length > 16 && typeof IntersectionObserver === 'function';
+  const [nearby, setNearby] = useState(() => new Set());
+  const [focusedCode, setFocusedCode] = useState(null);
+  const measuredHeights = useRef(new Map());
 
-  function formatCompletedAt(value, fallbackDate = null) {
-    if (!value && fallbackDate) return fallbackDate;
-    if (!value) return null;
-
-    const date = new Date(value);
-    if (Number.isNaN(date.getTime())) return fallbackDate;
-
-    return date.toLocaleString(decimalLocale(), {
-      day: '2-digit',
-      month: 'short',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-  }
+  // Keep the entire timeline scrollable and keyboard-accessible. Only build
+  // set summaries and format dates for cards in or approaching the viewport.
+  useEffect(() => {
+    if (!windowed) return;
+    let active = true;
+    const observer = new IntersectionObserver(changes => {
+      if (!active) return;
+      for (const { target, boundingClientRect } of changes) {
+        if (!target.hasAttribute('data-deferred') && boundingClientRect.height > 0) {
+          measuredHeights.current.set(target.dataset.workoutCode, boundingClientRect.height);
+        }
+      }
+      setNearby(previous => {
+        let next = previous;
+        for (const { target, isIntersecting } of changes) {
+          const code = target.dataset.workoutCode;
+          if (next.has(code) === isIntersecting) continue;
+          if (next === previous) next = new Set(previous);
+          if (isIntersecting) next.add(code);
+          else next.delete(code);
+        }
+        return next;
+      });
+    }, { root: programListRef.current, rootMargin: '320px 0px' });
+    programEntriesRef.current.querySelectorAll('[data-workout-code]').forEach(card => observer.observe(card));
+    return () => { active = false; observer.disconnect(); };
+  }, [windowed, workoutEntries]);
 
   useLayoutEffect(() => {
     const region = programListRef.current;
@@ -10126,7 +10219,7 @@ export function AllWorkouts({ workouts, timeline = null, planningUnavailable = f
 
       {planningPending && <p role="status" style={{ color: THEME.muted, fontSize: responsiveFontSize(14), margin: '4px 0 12px' }}>{t.programPlanningLoading}</p>}
       {planningUnavailable && <p role="alert" style={{ color: THEME.red, fontSize: responsiveFontSize(14), margin: '4px 0 12px' }}>{t.programPlanningError}</p>}
-      <div ref={programListRef} data-testid="screen-scroll-content" className="kelani-program-list">
+      <div ref={programListRef} data-testid="screen-scroll-content" className="kelani-program-list" style={windowed ? { overflowAnchor: 'auto' } : undefined}>
         <div ref={programEntriesRef} className="kelani-program-entries">
           {!smartModel && (
             <button type="button" data-kelani-button-layout="selection"
@@ -10135,9 +10228,12 @@ export function AllWorkouts({ workouts, timeline = null, planningUnavailable = f
                 color: THEME.primary }}>i</button>
           )}
 
-          {workoutEntries.map(entry => {
+          {workoutEntries.map((entry, position) => {
             const { workout, idx } = entry;
             const entryCycle = entry.cycle || currentCycle;
+            const code = `C${entryCycle}W${workout.number}`;
+            const deferred = windowed && Math.abs(position - activePosition) > 4 &&
+              !nearby.has(code) && focusedCode !== code;
             const isCurrent = entryCycle === currentCycle && idx === currentIndex;
             const isFuture = Boolean(entry.projected) || (smartModel && idx > currentIndex);
             // Future plans can be inspected without activating their training slot.
@@ -10145,29 +10241,9 @@ export function AllWorkouts({ workouts, timeline = null, planningUnavailable = f
               isFuture || workout.smartSelectable !== false
             );
             const isDone = (entryCycle === currentCycle && completedWorkoutNumberSet.has(Number(workout.number))) || Boolean(workout.completed);
-            const completedAtLabel = isDone ? formatCompletedAt(workout.completedAt, workout.completedDate || workout.date) : null;
-            const scheduleDateLabel = smartModel && !isDone
-              ? formatWorkoutScheduleDate(entry.dateKey || scheduleDateKeys[idx], {
-                  language,
-                  today: scheduleToday,
-                  todayLabel: t.today,
-                  tomorrowLabel: t.tomorrow,
-                  compact: true,
-                  omitTomorrowDate: true,
-                  omitTodayDate: true,
-                })
-              : '';
-            const todayKey = localDateKey(scheduleToday);
-            const relativeDateBadge = Boolean(scheduleDateLabel &&
-              [todayKey, addLocalDays(todayKey, 1)].includes(entry.dateKey || scheduleDateKeys[idx]));
-            const focusColor = workoutDateColor(workout);
-            const planGroups = isDone || workout.type === 'meet'
-              ? []
-              : getWorkoutPlanGroups(workout, t, weightUnit, benchPressVariant).filter(group => group.lines.length);
-
             return (
               <div
-                key={entry.key || `C${entryCycle}W${workout.number}`}
+                key={entry.key || code}
                 ref={isCurrent ? setCurrentCard : null}
                 data-testid={entryCycle === currentCycle ? `program-workout-${workout.number}` : `program-workout-C${entryCycle}W${workout.number}`}
                 role="button"
@@ -10190,43 +10266,20 @@ export function AllWorkouts({ workouts, timeline = null, planningUnavailable = f
                 }}
                 className="kelani-program-card"
                 data-future={isFuture || undefined}
-                style={{ '--workout-accent': focusColor }}
+                data-workout-code={code}
+                data-deferred={deferred || undefined}
+                aria-label={deferred ? `${t.cycle} ${entryCycle}, ${t.workout} ${workout.number}` : undefined}
+                onFocus={windowed ? () => setFocusedCode(code) : undefined}
+                onBlur={windowed ? () => setFocusedCode(null) : undefined}
+                style={{ '--workout-accent': workoutDateColor(workout),
+                  blockSize: deferred ? measuredHeights.current.get(code) || (workout.type === 'rest' ? 52 : 140) : undefined }}
               >
-                <div className="kelani-program-card-header">
-                  <div className="kelani-program-workout-name">
-                    <ProgramWorkoutTitleRows workout={workout} t={t} benchPressVariant={benchPressVariant} />
-                  </div>
-                  {relativeDateBadge && (
-                    <WorkoutDateBadge testId={`program-workout-schedule-date-${workout.number}`} color={focusColor} compact>
-                      {scheduleDateLabel}
-                    </WorkoutDateBadge>
-                  )}
-                  <span className="kelani-program-workout-code">{`C${entryCycle}W${workout.number}`}</span>
-                  {isDone && (
-                    <div className="kelani-program-date">
-                      <span className="kelani-program-completed-mark" role="img" aria-label={t.workoutCompleted}>✓</span>
-                      {completedAtLabel && ` ${completedAtLabel}`}
-                    </div>
-                  )}
-                  {scheduleDateLabel && !relativeDateBadge && (
-                    <div className="kelani-program-date" data-testid={`program-workout-schedule-date-${workout.number}`}>
-                      {scheduleDateLabel}
-                    </div>
-                  )}
-                  {entry.projected && entryCycle !== currentCycle && (
-                    <div className="kelani-program-date" title={t.programProjectedHelp}>{t.programProjected}</div>
-                  )}
-                </div>
-                {workout.type !== 'rest' && (isDone || planGroups.length > 0) && (
-                  <div className="kelani-program-details">
-                    {isDone ? <ProgramCompletedSetSummary
-                      workout={workout} t={t} weightUnit={weightUnit} benchPressVariant={benchPressVariant}
-                    /> : planGroups.map(({ lift, label, lines }, index) => (
-                      <ProgramLiftSets key={index} lift={lift} label={label}>
-                        {lines.map((line, lineIndex) => <div key={lineIndex}>{line}</div>)}
-                      </ProgramLiftSets>
-                    ))}
-                  </div>
+                {deferred ? code : (
+                  <ProgramCardContents workout={workout} code={code} isDone={isDone}
+                    dateKey={entry.dateKey || scheduleDateKeys[idx]} smartModel={smartModel}
+                    projectedNextCycle={entry.projected && entryCycle !== currentCycle}
+                    language={language} scheduleToday={scheduleToday} t={t}
+                    weightUnit={weightUnit} benchPressVariant={benchPressVariant} />
                 )}
               </div>
             );
@@ -11637,14 +11690,21 @@ function App({ syncService = null } = {}) {
       calendarSyncPendingRef.current = null;
       if (pendingSync) void pendingSync.run();
     }
-  }, [calendarIntegration, buildTimeline, forecast, history, scheduleToday, t]);
+  }, [buildTimeline, forecast, history, scheduleToday, t]);
 
+  // Event mappings are output from calendar sync. Updating them must not
+  // schedule another automatic sync while the current one is still running.
+  const { enabled: calendarEnabled, hasSynced: calendarHasSynced, calendarId,
+    calendarName, calendarAccountName, calendarAccountType, defaultStartTime,
+    deleteCompletedWorkouts } = calendarIntegration;
   useEffect(() => {
-    if (!hasLoadedData || !calendarIntegration.hasSynced ||
+    if (!hasLoadedData || !calendarHasSynced ||
       localStorage.getItem(CALENDAR_SYNC_CONSENT_KEY) !== '1' ||
       !isNativeCalendarAvailable()) return;
     syncCalendar(true);
-  }, [hasLoadedData, calendarIntegration.hasSynced, syncCalendar]);
+  }, [hasLoadedData, calendarHasSynced, calendarEnabled, calendarId, calendarName,
+    calendarAccountName, calendarAccountType, defaultStartTime, deleteCompletedWorkouts,
+    syncCalendar]);
   const PROGRAM_VERSION = 'kelani-program-profiles-v6';
 
   useEffect(() => {
