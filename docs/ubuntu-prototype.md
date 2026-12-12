@@ -2,6 +2,59 @@
 
 Kelani SBD Tracker is available for Ubuntu 24.04 or newer on amd64 (x86-64).
 
+## Install and Update with APT
+
+On Ubuntu 24.04 (64-bit Intel or AMD), you can add the official Kelani APT repository once and receive future Kelani releases through Ubuntu's normal updates. If you already installed the official .deb, APT updates the same app and keeps your local training profile.
+
+Run this setup once in Terminal. Ubuntu asks for your administrator password. The setup checks the archive's public key and limits this repository to the Kelani package.
+
+```sh
+(
+  set -eu
+  work=$(mktemp -d)
+  trap 'rm -rf -- "$work"' EXIT
+  export GNUPGHOME="$work/gnupg"
+  mkdir -m 700 "$GNUPGHOME"
+  base=https://mburgosfr-star.github.io/kelani-apt
+
+  curl -fsS "$base/kelani-archive-keyring.gpg" -o "$work/key.gpg"
+  fingerprint=$(gpg --batch --show-keys --with-colons "$work/key.gpg" |
+    awk -F: '$1 == "pub" { primary = 1 } $1 == "fpr" && primary { print $10; primary = 0 }')
+  if [ "$fingerprint" != "4C695FA855F89F35390EBDEC5D8D29F11A8DC699" ]; then
+    printf '%s\n' 'Unexpected Kelani archive key. Setup stopped.' >&2
+    exit 1
+  fi
+
+  sudo install -d -m 0755 /etc/apt/keyrings
+  sudo install -m 0644 "$work/key.gpg" /etc/apt/keyrings/kelani-archive-keyring.gpg
+  sudo tee /etc/apt/sources.list.d/kelani.sources >/dev/null <<SOURCES
+Types: deb
+URIs: $base
+Suites: noble
+Components: main
+Architectures: amd64
+Signed-By: /etc/apt/keyrings/kelani-archive-keyring.gpg
+SOURCES
+
+  sudo tee /etc/apt/preferences.d/kelani >/dev/null <<'PREFERENCES'
+Package: kelani-desktop-prototype
+Pin: release o=Kelani,n=noble
+Pin-Priority: 500
+
+Package: *
+Pin: release o=Kelani,n=noble
+Pin-Priority: -1
+PREFERENCES
+
+  sudo apt update
+  sudo apt install kelani-desktop-prototype
+)
+```
+
+Open **Kelani SBD Tracker** from the applications menu. The package keeps its original internal name so Ubuntu can update existing installations.
+
+If you prefer manual installation, [download the official Ubuntu .deb from itch.io](https://kelburgos.itch.io/kelani-sbd-tracker-ubuntu). To update a manual installation, close Kelani and install the new .deb over the existing one. Keep an independent JSON backup of your training data.
+
 ## Install and Update
 
 [Download the official Ubuntu package on itch.io](https://kelburgos.itch.io/kelani-sbd-tracker-ubuntu). The download is free, with an optional contribution.
