@@ -72,15 +72,14 @@ Regular training targets are percentages of e1RM, in phase 1 / 2 / 3 order.
 | Reps per set | Powerlifting top set | Powerlifting volume | Powerbuilding top set | Powerbuilding volume |
 | ---: | --- | --- | --- | --- |
 | 1 | 92.5 / 95 / 100% | — | 92.5 / 95 / 100% | — |
-| 2 | 90 / 92.5 / 95% | — | 90 / 92.5 / 95% | — |
-| 3 | 87.5 / 90 / 92.5% | 87.5 / 85 / 82.5% | 87.5 / 90 / 92.5% | 90 / 87.5 / 85% |
-| 4 | 85 / 87.5 / 90% | 85 / 82.5 / 80% | 85 / 87.5 / 90% | 87.5 / 85 / 82.5% |
-| 5 | 82.5 / 85 / 87.5% | 82.5 / 80 / 77.5% | 82.5 / 85 / 87.5% | 85 / 82.5 / 80% |
-| 6 | — | — | 80 / 82.5 / 85% | 82.5 / 80 / 77.5% |
-| 8 | — | — | — | 77.5 / 75 / 72.5% |
-| 10 | — | — | — | 72.5 / 70 / 67.5% |
+| 2 | 90 / 92.5 / 95% | — | 90 / 92.5 / 95% | 90 / 87.5 / 85% |
+| 3 | 87.5 / 90 / 92.5% | 87.5 / 85 / 82.5% | 87.5 / 90 / 92.5% | 87.5 / 85 / 82.5% |
+| 4 | 85 / 87.5 / 90% | 85 / 82.5 / 80% | 85 / 87.5 / 90% | 85 / 82.5 / 80% |
+| 5 | 82.5 / 85 / 87.5% | 82.5 / 80 / 77.5% | 82.5 / 85 / 87.5% | 82.5 / 80 / 77.5% |
+| 6 | — | — | 80 / 82.5 / 85% | 80 / 77.5 / 75% |
+| 8 | — | — | — | 75 / 72.5 / 70% |
 
-Both approaches start with singles and fives. Intermediate adds triples. Advanced adds fours in Powerbuilding and doubles in Powerlifting. Elite adds the remaining doubles or fours. Superhuman adds sixes in Powerbuilding and a light work-only session in Powerlifting. Lower-rep top sets go on the heavier sessions. In Powerbuilding, a prescribed top set of N reps has up to N backoff sets (3, 4, 5, 6, 8 or 10 reps respectively for top sets of 1–6) at the corresponding volume percentage in the table. After logging all required sets, you can finish with backoffs remaining. This records Too hard; unperformed backoffs earn no records and do not count as failed sets. Percentages use the established e1RM; rounding and equipment limits still apply. Limits can increase repetitions above these base prescriptions. Higher-repetition top sets receive the same top-set rest policy and successful-history handling as other top sets.
+Both approaches start with singles and fives. Intermediate adds triples. Advanced adds fours in Powerbuilding and doubles in Powerlifting. Elite adds the remaining doubles or fours. Superhuman adds sixes in Powerbuilding and a light work-only session in Powerlifting. Lower-rep top sets go on the heavier sessions. In Powerbuilding, top sets of 1 through 6 reps allow up to 1×2, 1×3, 2×4, 2×5, 3×6 and 3×8 backoffs respectively. Read the volume percentage from the row for the reps per backoff set. After logging all required sets, you can finish with backoffs remaining. This records Too hard; unperformed backoffs earn no records and do not count as failed sets. Percentages use the established e1RM; rounding and equipment limits still apply. Limits can increase repetitions above these base prescriptions. Higher-repetition top sets receive the same top-set rest policy and successful-history handling as other top sets.
 
 The existing taper, fourth-period transition and meet-attempt rules remain shared. Powerbuilding changes training volume substantially, especially at higher frequencies; the name does not promise superior strength or muscle growth. Switching approaches preserves started sessions and completed history; untouched sessions and future cycles use the new choice. The preference is stored locally and included in backups.
 

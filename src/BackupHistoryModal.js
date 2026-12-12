@@ -60,7 +60,7 @@ export default function BackupHistoryModal({ t, Modal, buttonStyle, getHistory, 
     <p style={{ lineHeight: 1.4, textAlign: 'center' }}>{t.backupHistoryDescription}</p>
     <label style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 12 }}>
       <strong>{t.backupHistoryRetention}</strong>
-      <select value={days} onChange={changeDays} style={{ minHeight: 44, background: '#101010', color: '#fff4e6', border: '1px solid #ff8a3d', borderRadius: 8, padding: 8, fontSize: 'inherit', maxWidth: '100%' }}>
+      <select value={days} onChange={changeDays} style={{ minHeight: 44, background: '#101010', color: '#fff4e6', border: '2px solid #ff8a3d', borderRadius: 8, padding: 8, fontSize: 'inherit', maxWidth: '100%' }}>
         {BACKUP_HISTORY_OPTIONS.map(value => <option key={value} value={value}>{value === 0 ? t.backupHistoryLatestOnly : t.backupHistoryDays.replace('{days}', value)}</option>)}
       </select>
     </label>

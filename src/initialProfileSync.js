@@ -103,12 +103,14 @@ function saveRecovery(storage, record) {
     const data = JSON.stringify([record, ...records].map(backup => ({
       ...backup, profile: packProfileSnapshots(backup.profile),
     })));
+    const compressed = compressedRecoveryPrefix + LZString.compressToUTF16(data);
+    const archive = compressed.length < data.length ? compressed : data;
     try {
-      storage.setItem(PROFILE_SYNC_RECOVERY_KEY, data);
+      storage.setItem(PROFILE_SYNC_RECOVERY_KEY, archive);
     } catch (error) {
       if (error.name !== 'QuotaExceededError') throw error;
       compactProfileCheckpoint(storage);
-      storage.setItem(PROFILE_SYNC_RECOVERY_KEY, compressedRecoveryPrefix + LZString.compressToUTF16(data));
+      storage.setItem(PROFILE_SYNC_RECOVERY_KEY, archive);
     }
   }
 }

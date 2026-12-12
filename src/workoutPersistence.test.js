@@ -58,3 +58,30 @@ test('completion at the quota preserves distinct snapshots and pending progress 
   replaceProfile(storage, data);
   expect(readProfile(storage)).toEqual(data);
 });
+
+test('a newer checkpoint fits under quota with lossless compression and survives reload', () => {
+  const values = new Map();
+  const storage = {
+    getItem: key => values.get(key) ?? null,
+    setItem(key, value) {
+      if (value.length > 500) throw new DOMException('Full', 'QuotaExceededError');
+      values.set(key, value);
+    },
+    removeItem: key => values.delete(key),
+  };
+  const profile = {
+    history: Array.from({ length: 30 }, (_, index) => ({
+      workoutNumber: index + 1, lift: 'Squat',
+      workoutSnapshot: { notes: 'Long recorded workout with warmups and work sets' },
+    })),
+    bodyWeights: [{ bodyWeight: 85.5 }],
+  };
+
+  replaceProfile(storage, profile);
+  expect(storage.getItem(PROFILE_KEY)).toMatch(/^lz-utf16:/);
+  expect(readProfile(storage)).toEqual(profile);
+  const updated = { ...profile, bodyWeights: [{ bodyWeight: 85.8 }] };
+  replaceProfile(storage, updated);
+  expect(storage.getItem(PROFILE_KEY)).toMatch(/^lz-utf16:/);
+  expect(readProfile(storage)).toEqual(updated);
+});

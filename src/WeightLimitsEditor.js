@@ -19,7 +19,7 @@ export default function WeightLimitsEditor({ value, onSave, onClose, bodyWeight,
       <span>{labels[key]} ({weightUnit})</span>
       <input type="text" inputMode="decimal" value={fields[key]} aria-label={`${labels[key]} (${weightUnit})`}
         placeholder={t.weightLimitsOff} onChange={event => { setFields({ ...fields, [key]: event.target.value }); setError(false); }}
-        style={{ width: '100%', minWidth: 0, boxSizing: 'border-box', minHeight: 48, font: 'inherit', color: 'inherit', background: '#000', border: '1px solid #ff8c32', borderRadius: 6, padding: '8px 10px' }} />
+        style={{ width: '100%', minWidth: 0, boxSizing: 'border-box', minHeight: 48, font: 'inherit', color: 'inherit', background: '#000', border: '2px solid #ff8c32', borderRadius: 6, padding: '8px 10px' }} />
     </label>)}
     <p>{t.weightLimitsBenchHelp}</p>
     {error && <p role="alert">{t.weightLimitsInvalid}</p>}

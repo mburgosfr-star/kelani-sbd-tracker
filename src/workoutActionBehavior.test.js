@@ -210,7 +210,7 @@ function renderCurrentWorkout(workout, { t = translations.en, isReadOnly = false
   };
 }
 
-test.each([false, true])('colors missed sets by weight adjustment and omits the generic message (adjusted: %s)', adjusted => {
+test.each([false, true])('keeps missed set labels red regardless of weight adjustment and omits the generic message (adjusted: %s)', adjusted => {
   const missedBackoff = {
     labelKey: 'backoff',
     weight: 80,
@@ -247,8 +247,8 @@ test.each([false, true])('colors missed sets by weight adjustment and omits the 
   renderCurrentWorkout(workout);
 
   expect(screen.queryByText('Set missed. Continue with the next set.')).not.toBeInTheDocument();
-  expect(screen.getByText('80 kg').parentElement).toHaveStyle({
-    color: adjusted ? '#f39c12' : '#ff6b6b',
+  expect(screen.getByText('80 kg').closest('[data-workout-circle-item]').firstElementChild).toHaveStyle({
+    color: FAILED_SET_COLOR,
   });
   expect(Boolean(screen.queryByLabelText(translations.en.weightLimitAdjusted))).toBe(adjusted);
 });
@@ -649,7 +649,7 @@ test('a set editor accepts a decimal comma and reopens a half-kilogram load accu
   expect(onWeightChange).toHaveBeenCalledWith(104.5);
 });
 
-test('adjusted weights and reps share the orange text and direction indicator', () => {
+test('adjusted sets use orange labels and circles with black reps when completed', () => {
   const view = renderCurrentWorkout({
     number: 1, type: 'training', lift: 'Squat',
     sets: [
@@ -673,9 +673,9 @@ test('adjusted weights and reps share the orange text and direction indicator', 
   expect(screen.getAllByRole('img', { name: translations.en.workoutWeightAdjusted }).map(marker => marker.textContent))
     .toEqual(['↑', '↓']);
   for (const weight of ['100 kg', '90 kg', '80 kg']) {
-    expect(screen.getByText(weight).parentElement).toHaveStyle({ color: '#f39c12' });
+    expect(screen.getByText(weight).closest('[data-workout-circle-item]').firstElementChild).toHaveStyle({ color: '#f39c12' });
   }
-  expect(screen.getByText('20 kg')).toHaveStyle({ color: '#f39c12' });
+  expect(screen.getByText('20 kg').closest('[data-workout-circle-item]').firstElementChild).toHaveStyle({ color: '#f39c12' });
   const limitArrow = screen.getByRole('img', { name: translations.en.weightLimitAdjusted });
   expect(limitArrow).toHaveTextContent('↓');
   expect(limitArrow.style.fontSize).toBe('1.2em');

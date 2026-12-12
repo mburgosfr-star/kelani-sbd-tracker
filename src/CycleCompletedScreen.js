@@ -19,7 +19,7 @@ export default function CycleCompletedScreen({ history, currentCycle, t, weightU
     x: points.length === 1 ? 180 : 48 + index * 264 / (points.length - 1),
     y: 112 - (point.total - min) / range * 70,
   }));
-  const panel = { padding: '10px 6px', borderTop: `1px solid ${theme.border}` };
+  const panel = { padding: '10px 6px', borderTop: `2px solid ${theme.border}` };
   return (
     <div style={containerStyle} data-testid="cycle-completed-screen">
       <div data-testid="screen-scroll-content" style={{ ...contentStyle, padding: '4px 0' }}>

@@ -67,7 +67,7 @@ export default function AchievementShareModal({ card, t, onClose, Modal, buttonS
         }
       }}>
     <p style={{ fontSize: responsiveFontSize(14), lineHeight: 1.4, margin: '0 0 12px' }}>{t.sharePrivacyHint}</p>
-    {image ? <div style={{ border: '1px solid #8a623f', borderRadius: 8, background: '#000', overflow: 'hidden' }}><img src={image} alt={t.sharePreviewAlt} style={{ display: 'block', width: '100%', height: 'auto' }} /></div>
+    {image ? <div style={{ border: '2px solid #8a623f', borderRadius: 8, background: '#000', overflow: 'hidden' }}><img src={image} alt={t.sharePreviewAlt} style={{ display: 'block', width: '100%', height: 'auto' }} /></div>
       : !error && <p role="status">{t.sharePreparing}</p>}
     <p style={{ fontSize: responsiveFontSize(14), margin: '14px 0' }}><a href={card.url} target="_blank" rel="noopener noreferrer" style={{ color: '#ff8a3d', fontWeight: 700 }}>{card.downloadLabel}</a></p>
     {error && <p role="alert">{error}</p>}

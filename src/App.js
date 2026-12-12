@@ -1635,7 +1635,7 @@ const THEME = {
 
 };
 
-const SUBTLE_DIVIDER = '1px solid rgba(255, 244, 230, 0.34)';
+const SUBTLE_DIVIDER = '2px solid rgba(255, 244, 230, 0.34)';
 const HEADER_CONTENT_GAP = 'clamp(9px, 1.2dvh, 12px)';
 const BOTTOM_NAV_DIVIDER_OFFSET = NAV_DIVIDER_INSET;
 const RESPONSIVE_SCREEN_PADDING = screenContentPadding();
@@ -2550,14 +2550,13 @@ function WorkoutCircle({
   const hasReps = Number.isFinite(numericReps) && numericReps > 0;
   const circleValue = displayValue ?? (hasReps ? numericReps : null);
 
-  const setColor = repsAdjustment ? ADJUSTED_SET_COLOR : accentColor;
-  const borderColor = skipped ? FAILED_SET_COLOR : setColor;
+  const borderColor = skipped ? FAILED_SET_COLOR : accentColor;
   const background = skipped
     ? FAILED_SET_COLOR
     : done
-      ? setColor
+      ? accentColor
       : `${accentColor}14`;
-  const color = repsAdjustment && !skipped ? '#000' : skipped || done ? THEME.bg : THEME.text;
+  const color = isOpen ? (accentColor === ADJUSTED_SET_COLOR ? accentColor : '#fff') : '#000';
 
   return (
     <>
@@ -2579,7 +2578,7 @@ function WorkoutCircle({
 
       <button
         type="button"
-        aria-label={repsAdjustment ? `${label}. ${repsAdjustment}: ${circleValue}` : label}
+        aria-label={repsAdjustment ? `${label}. ${repsAdjustment.label}: ${circleValue}` : label}
         data-kelani-button-size="contextual"
         title={label}
         onClick={event => {
@@ -2594,7 +2593,7 @@ function WorkoutCircle({
           minWidth: RESPONSIVE_WORKOUT_UI.circleSize,
           flex: `0 0 ${RESPONSIVE_WORKOUT_UI.circleSize}`,
           borderRadius: '50%',
-          border: `${isActiveOpen ? 3 : 2}px solid ${borderColor}`,
+          border: `${isActiveOpen ? 4 : 3}px solid ${borderColor}`,
           background,
           color,
           display: 'inline-flex',
@@ -2605,7 +2604,7 @@ function WorkoutCircle({
           fontSize: RESPONSIVE_WORKOUT_UI.circleFontSize,
           lineHeight: 1,
           padding: 0,
-          opacity: disabled && isOpen ? 0.8 : 1,
+          opacity: 1,
           boxShadow: isActiveOpen
             ? '0 0 0 4px rgba(255, 138, 61, 0.30)'
             : isOpen
@@ -2621,7 +2620,7 @@ function WorkoutCircle({
               whiteSpace: 'nowrap',
             } : undefined}>
               {circleValue}
-              <WorkoutValueAdjustment label={repsAdjustment} />
+              <WorkoutValueAdjustment label={repsAdjustment?.label} increase={repsAdjustment?.increase} />
             </span>
             {(done || skipped) && (
               <span
@@ -2638,7 +2637,7 @@ function WorkoutCircle({
                   alignItems: 'center',
                   justifyContent: 'center',
                   boxSizing: 'border-box',
-                  border: `1px solid ${borderColor}`,
+                  border: `3px solid ${borderColor}`,
                   background: THEME.bg,
                   color: borderColor,
                   fontSize: 10,
@@ -2663,7 +2662,6 @@ function WorkoutCircle({
 function WorkoutWeightPercentLabel({
   weightText,
   percentText = null,
-  color = THEME.muted,
   showPlateCalculatorIcon = false,
   phaseTag = null,
   adjustment = null,
@@ -2676,7 +2674,6 @@ function WorkoutWeightPercentLabel({
         flexDirection: 'column',
         alignItems: 'center',
         justifyContent: 'center',
-        color,
         lineHeight: 'var(--workout-weight-label-line-height, 1.08)',
         whiteSpace: 'nowrap',
       }}
@@ -2689,7 +2686,7 @@ function WorkoutWeightPercentLabel({
             bottom: '100%',
             left: '50%',
             transform: 'translateX(-50%)',
-            color: color === ADJUSTED_SET_COLOR ? color : THEME.muted,
+            color: 'inherit',
             fontSize: '0.66em',
             fontWeight: 800,
             lineHeight: 1,
@@ -2709,7 +2706,6 @@ function WorkoutWeightPercentLabel({
             marginTop: 'var(--workout-weight-percent-margin-top, 2px)',
             fontSize: '0.82em',
             fontWeight: 700,
-            opacity: 0.9,
             display: 'inline-flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -2729,8 +2725,7 @@ function WorkoutWeightPercentLabel({
                 height: 15,
                 boxSizing: 'border-box',
                 borderRadius: '50%',
-                background: `${THEME.primary}20`,
-                color: THEME.primary,
+                background: '#ffffff20',
                 flex: '0 0 15px',
               }}
             >
@@ -2895,6 +2890,7 @@ function formatWarmupPercentDisplay(warmupWeight, referenceSets = []) {
 
 function WorkoutCircleItem({
   label,
+  labelColor = '#fff',
   children,
   footer = null,
   testId,
@@ -2928,7 +2924,7 @@ function WorkoutCircleItem({
       <div style={{
         width: '100%',
         minWidth: 0,
-        color: THEME.text,
+        color: labelColor,
         fontSize: RESPONSIVE_WORKOUT_UI.textFontSize,
         fontWeight: 800,
         lineHeight: 1.15,
@@ -2982,7 +2978,6 @@ function PrepRow({ item, isActive, isReadOnly, onToggle, t, compact = false }) {
           <div
             title={prescription}
             style={{
-              color: THEME.muted,
               fontSize: compact
                 ? compactStyle.fontSize
                 : 'clamp(14px, 3.3vw, 17px)',
@@ -3069,6 +3064,7 @@ export function WarmupGrid({ warmups = [], referenceSets = [], isReadOnly, activ
           lift,
           benchPressVariant
         );
+        const warmupColor = warmup.weightLimitWarmupWeight ? ADJUSTED_SET_COLOR : getLiftThemeColor(lift);
         const warmupAriaLabel = `${warmup.reps} × ${warmupWeight}${warmupPct ? `, ${warmupPct}%` : ''}`;
         const plateCalculatorLabel = `${t.plateCalculatorTitle}: ${warmupWeight}`;
         const warmupDescription = (
@@ -3080,7 +3076,6 @@ export function WarmupGrid({ warmups = [], referenceSets = [], isReadOnly, activ
           >
             <WorkoutWeightPercentLabel
               weightText={warmupWeight}
-              color={warmup.weightLimitWarmupWeight ? '#f39c12' : undefined}
               percentText={warmupPct}
               showPlateCalculatorIcon={Boolean(onShowPlateCalculator)}
               phaseTag={showPhaseTags ? t.warmupShort : null}
@@ -3096,6 +3091,7 @@ export function WarmupGrid({ warmups = [], referenceSets = [], isReadOnly, activ
               testId={`warmup-row-${index}`}
               autoScrollActive={isActive}
               label={warmupDescription}
+              labelColor={warmup.weightLimitWarmupWeight ? warmupColor : undefined}
               gridSpan={gridSpan}
               gridPosition={centeredMeetRow ? centeredMeetItemStyle(rowItemCount, index) : null}
             >
@@ -3105,7 +3101,7 @@ export function WarmupGrid({ warmups = [], referenceSets = [], isReadOnly, activ
                 disabled={isReadOnly || warmup.weightLimitUnavailable}
                 onClick={() => onToggle(index)}
                 label={warmupAriaLabel}
-                accentColor={getLiftThemeColor(lift)}
+                accentColor={warmupColor}
                 reps={warmup.reps}
               />
             </WorkoutCircleItem>
@@ -3272,7 +3268,7 @@ function SetActionButton({ title, onClick, borderColor, disabled = false, childr
         height: WORKOUT_ACTION_BUTTON_SIZE,
         minWidth: WORKOUT_ACTION_BUTTON_SIZE,
         borderRadius: '50%',
-        border: `2px solid ${borderColor}`,
+        border: `3px solid ${borderColor}`,
         background: `${borderColor}18`,
         color: '#ffffff',
         display: 'inline-flex',
@@ -3315,7 +3311,8 @@ export function formatWorkoutSetPercentDisplay(set = {}) {
 export function SetRow({ set, index, label, isWarmup = false, compactGrid = false, gridSpan = null, gridPosition = null, phaseTag = null, onToggle, onWeightChange, onMarkFailed, onRestoreWeight, isActive, isReadOnly, t, weightUnit = WEIGHT_UNITS.KG, lift, benchPressVariant = 'standard' , onShowPlateCalculator, onToggleWeightLimit }) {
   const weightAdjustment = getWorkoutWeightAdjustment(set, t);
   const repsAdjustment = getWorkoutRepsAdjustment(set, t);
-  const labelColor = getWorkoutSetLabelColor(set, weightAdjustment || repsAdjustment);
+  const labelColor = getWorkoutSetStatusColor(set, weightAdjustment || repsAdjustment);
+  const circleColor = labelColor ?? getLiftThemeColor(lift);
   const displayPct = formatWorkoutSetPercentDisplay(set);
   const effortLabel = getSetEffortLabel(set.effort, t);
   const [editing, setEditing] = useState(false);
@@ -3364,7 +3361,7 @@ export function SetRow({ set, index, label, isWarmup = false, compactGrid = fals
     <WorkoutWeightCalculatorTrigger
       onShowPlateCalculator={canShowPlateCalculator ? onShowPlateCalculator : null}
       weightKg={set.weight}
-      adjustmentNote={set.weightLimitPrescription && t.weightLimitAdjusted}
+      adjustmentNote={getPlateCalculatorWeightLimitNote(set, t, weightUnit)}
       onToggleWeightLimit={set.weightLimitPrescription || set.weightLimitDisabled ? onToggleWeightLimit : null}
       weightLimitDisabled={Boolean(set.weightLimitDisabled)}
       label={plateCalculatorLabel}
@@ -3372,7 +3369,6 @@ export function SetRow({ set, index, label, isWarmup = false, compactGrid = fals
       <WorkoutWeightPercentLabel
         weightText={set.weightLimitUnavailable ? '-' : setWeightText}
         percentText={displayPct}
-        color={labelColor}
         showPlateCalculatorIcon={canShowPlateCalculator}
         phaseTag={phaseTag}
         adjustment={weightAdjustment}
@@ -3386,7 +3382,7 @@ export function SetRow({ set, index, label, isWarmup = false, compactGrid = fals
       marginTop: 0,
       padding: '2px 7px',
       borderRadius: 999,
-      border: `1px solid ${THEME.primary}`,
+      border: `2px solid ${THEME.primary}`,
       color: THEME.primary,
       fontSize: RESPONSIVE_WORKOUT_UI.compactTextFontSize,
       fontWeight: 800,
@@ -3500,6 +3496,7 @@ export function SetRow({ set, index, label, isWarmup = false, compactGrid = fals
           testId="workout-set-circle-item"
           autoScrollActive={isActive}
           label={circleLabel}
+          labelColor={labelColor}
           fullWidth={!compactGrid}
           gridSpan={gridSpan}
           gridPosition={gridPosition}
@@ -3523,10 +3520,10 @@ export function SetRow({ set, index, label, isWarmup = false, compactGrid = fals
             disabled={isReadOnly || set.weightLimitUnavailable}
             onClick={onToggle}
             label={`${label}${set.weightLimitUnavailable ? `. ${t.weightLimitUnavailable}` : set.weightLimitPrescription ? `. ${t.weightLimitAdjusted}` : ''}`}
-            accentColor={getLiftThemeColor(lift)}
+            accentColor={circleColor}
             reps={set.reps}
             repsAdjustment={repsAdjustment}
-            displayValue={set.failed && set.plannedReps != null ? 0 : null}
+            displayValue={set.failed && (set.done || set.skipped) ? 0 : null}
           />
         </WorkoutCircleItem>
       </div>
@@ -3561,7 +3558,7 @@ export function SettingsCard({ label, detail, onAction, tone, wide = false }) {
 export function settingsModalPanelStyle() {
   return {
     background: THEME.card,
-    border: `1px solid ${THEME.primary}`,
+    border: `2px solid ${THEME.primary}`,
     borderRadius: 12,
     padding: 'clamp(16px, 4vw, 22px)',
     maxWidth: 440,
@@ -3846,9 +3843,9 @@ export function WhatsNewModal({
   onClose,
 }) {
   const items = [
-    t.whatsNewProgramSpeedItem,
-    t.whatsNewRestSyncItem,
-    t.whatsNewCalendarSyncItem,
+    t.whatsNewPowerbuildingBackoffsItem,
+    t.whatsNewSetDisplayItem,
+    t.whatsNewSyncStorageItem,
   ];
 
   return (
@@ -4112,7 +4109,7 @@ function modalInputStyle() {
     borderRadius: 4,
     background: THEME.bg,
     color: THEME.text,
-    border: `1px solid ${THEME.primary}`,
+    border: `2px solid ${THEME.primary}`,
     boxSizing: 'border-box'
   };
 }
@@ -4166,7 +4163,7 @@ function Toast({ message }) {
       transform: 'translateX(-50%)',
       zIndex: 700,
       background: THEME.card,
-      border: `1px solid ${THEME.primary}`,
+      border: `2px solid ${THEME.primary}`,
       borderRadius: 999,
       padding: '10px 16px',
       color: THEME.text,
@@ -4611,7 +4608,7 @@ export function DataSection({ t, importOnly = false, triggerOnly = false, onRese
           </p>
 
           <div data-dialog-body-text="true" data-dialog-summary="true" style={{
-            border: `1px solid ${THEME.border}`,
+            border: `2px solid ${THEME.border}`,
             borderRadius: 8,
             padding: 12,
             marginBottom: 14,
@@ -5457,7 +5454,7 @@ function MobileRestTimeSection({ t }) {
             <div data-dialog-body-text="true" style={{
               padding: 8,
               borderRadius: 8,
-              border: `1px solid ${THEME.red}`,
+              border: `2px solid ${THEME.red}`,
               color: THEME.red,
               fontSize: 12,
               fontWeight: 800,
@@ -5472,7 +5469,7 @@ function MobileRestTimeSection({ t }) {
             <div data-dialog-body-text="true" style={{
               padding: 8,
               borderRadius: 8,
-              border: `1px solid ${THEME.border}`,
+              border: `2px solid ${THEME.border}`,
               color: THEME.muted,
               fontSize: 12,
               fontWeight: 800,
@@ -5706,7 +5703,7 @@ function NewCycleModal({ prs, onStart, t, weightUnit = WEIGHT_UNITS.KG }) {
         </p>
         <div style={{
           background: THEME.card,
-          border: `1px solid ${THEME.border}`,
+          border: `2px solid ${THEME.border}`,
           color: THEME.text,
           borderRadius: 8,
           padding: 12,
@@ -5759,15 +5756,33 @@ function getWorkoutWeightAdjustment(set, t) {
   return null;
 }
 
-function getWorkoutRepsAdjustment(set, t) {
-  return set.done && !set.failed && !set.skipped && set.reps > 0 && set.reps < set.plannedReps
-    ? t.workoutRepsAdjusted
-    : null;
+function getPlateCalculatorWeightLimitNote(set, t, weightUnit) {
+  const original = set.weightLimitPrescription;
+  if (!original || set.weightLimitUnavailable) return null;
+  if (!(original.weight > set.weight) || !t.plateCalculatorLimitWeightChange) return t.weightLimitAdjusted;
+
+  const weightChange = t.plateCalculatorLimitWeightChange
+    .replace('{original}', formatWeightFromKg(original.weight, weightUnit))
+    .replace('{adjusted}', formatWeightFromKg(set.weight, weightUnit));
+  const targetReps = set.plannedReps ?? set.reps;
+  if (!(original.reps > 0 && targetReps > original.reps) || set.failed || set.skipped) return weightChange;
+
+  const repsChange = t.plateCalculatorLimitRepsChange
+    .replace('{original}', original.reps)
+    .replace('{adjusted}', targetReps);
+  return `${weightChange} ${repsChange}`;
 }
 
-function getWorkoutSetLabelColor(set, adjustment, defaultColor = THEME.muted) {
-  if (adjustment) return ADJUSTED_SET_COLOR;
-  return set.failed || set.skipped ? '#ff6b6b' : defaultColor;
+function getWorkoutRepsAdjustment(set, t) {
+  if (set.failed || set.skipped || !(set.reps > 0)) return null;
+  if (set.done && set.reps < set.plannedReps) return { label: t.workoutRepsAdjusted, increase: false };
+  if (set.reps > set.weightLimitPrescription?.reps) return { label: t.workoutRepsIncreased, increase: true };
+  return null;
+}
+
+function getWorkoutSetStatusColor(set, adjustment) {
+  if (set.skipped || (set.done && set.failed)) return FAILED_SET_COLOR;
+  return adjustment ? ADJUSTED_SET_COLOR : undefined;
 }
 
 function getSkippedSetMessage(set, t, isLastSet = false) {
@@ -5879,7 +5894,7 @@ export function BackoffGroup({ entries, workSetPosition, activeIndex, isReadOnly
           fontSize: 14,
           fontWeight: 800,
           borderRadius: 4,
-          border: `1px solid ${THEME.primary}`,
+          border: `2px solid ${THEME.primary}`,
           background: THEME.bg,
           color: THEME.text,
           textAlign: 'right',
@@ -5944,7 +5959,7 @@ export function BackoffGroup({ entries, workSetPosition, activeIndex, isReadOnly
       padding: '7px 9px',
       gridColumn: compactGrid ? '1 / -1' : undefined,
       order: compactGrid ? 1 : undefined,
-      border: `1px solid ${FAILED_SET_COLOR}`,
+      border: `2px solid ${FAILED_SET_COLOR}`,
       borderRadius: 8,
       color: '#ffffff',
       background: FAILED_SET_BACKGROUND,
@@ -5989,13 +6004,14 @@ export function BackoffGroup({ entries, workSetPosition, activeIndex, isReadOnly
             benchPressVariant
           )}${set.perSide ? ` ${t.perSideSuffix}` : ''}`;
           const canShowPlateCalculator = Boolean(onShowPlateCalculator && !set.perSide && !set.weightLimitUnavailable);
-          const weightLimitNote = set.weightLimitPrescription && !set.weightLimitUnavailable
-            ? t.weightLimitAdjusted : null;
+          const weightLimitNote = getPlateCalculatorWeightLimitNote(set, t, weightUnit);
           const weightAdjustment = getWorkoutWeightAdjustment(set, t);
           const repsAdjustment = getWorkoutRepsAdjustment(set, t);
           const plateCalculatorLabel = `${t.plateCalculatorTitle}: ${setWeightText}${weightAdjustment ? `. ${weightAdjustment.label}` : ''}`;
           const toggleWeightLimit = (set.weightLimitPrescription || set.weightLimitDisabled) && !isReadOnly
             ? onToggleWeightLimit ? () => onToggleWeightLimit(index) : null : null;
+          const labelColor = getWorkoutSetStatusColor(set, weightAdjustment || repsAdjustment);
+          const circleColor = labelColor ?? getLiftThemeColor(lift);
           const setDescription = (
             <WorkoutWeightCalculatorTrigger
               onShowPlateCalculator={canShowPlateCalculator ? onShowPlateCalculator : null}
@@ -6008,7 +6024,6 @@ export function BackoffGroup({ entries, workSetPosition, activeIndex, isReadOnly
               <WorkoutWeightPercentLabel
                 weightText={set.weightLimitUnavailable ? '-' : setWeightText}
                 percentText={setDisplayPct}
-                color={getWorkoutSetLabelColor(set, weightAdjustment || repsAdjustment)}
                 showPlateCalculatorIcon={canShowPlateCalculator}
                 phaseTag={showPhaseTags ? getWorkoutSetPhaseTag(set, t) : null}
                 adjustment={weightAdjustment}
@@ -6023,6 +6038,7 @@ export function BackoffGroup({ entries, workSetPosition, activeIndex, isReadOnly
               gridPosition={workSetPosition?.(index)}
               autoScrollActive={index === activeIndex}
               label={setDescription}
+              labelColor={labelColor}
             >
               <WorkoutCircle
                 done={set.done}
@@ -6031,10 +6047,10 @@ export function BackoffGroup({ entries, workSetPosition, activeIndex, isReadOnly
                 disabled={isReadOnly || set.weightLimitUnavailable}
                 onClick={() => onToggle(index)}
                 label={`${t.set} ${index + 1}`}
-                accentColor={getLiftThemeColor(lift)}
+                accentColor={circleColor}
                 reps={set.reps}
                 repsAdjustment={repsAdjustment}
-                displayValue={set.failed && set.plannedReps != null ? 0 : null}
+                displayValue={set.failed && (set.done || set.skipped) ? 0 : null}
               />
             </WorkoutCircleItem>
           );
@@ -6118,7 +6134,7 @@ export function AccessoryGroup({ acc, accIndex, isActiveGroup, isReadOnly, hasMo
           fontSize: 14,
           fontWeight: 800,
           borderRadius: 4,
-          border: `1px solid ${THEME.primary}`,
+          border: `2px solid ${THEME.primary}`,
           background: THEME.bg,
           color: THEME.text,
           textAlign: 'right',
@@ -6180,6 +6196,7 @@ export function AccessoryGroup({ acc, accIndex, isActiveGroup, isReadOnly, hasMo
             setWeight;
           const weightState = {
             weight: setWeight,
+            done,
             originalWeight,
             adjustedFromFailedSet: acc.adjustedFromFailedSet?.[index],
             adjustedFromOriginal: acc.adjustedFromOriginal?.[index],
@@ -6191,11 +6208,14 @@ export function AccessoryGroup({ acc, accIndex, isActiveGroup, isReadOnly, hasMo
             ? (t.bodyweight)
             : `${formatWeightFromKg(setWeight, weightUnit)}` +
               `${acc.perSide ? ` ${t.perSideSuffix}` : ''}`;
-          const completedReps = acc.completedReps?.[index] ?? acc.reps;
+          const completedReps = weightState.failed && (done || weightState.skipped)
+            ? 0
+            : acc.completedReps?.[index] ?? acc.reps;
           const repsAdjustment = getWorkoutRepsAdjustment({
             ...weightState, done, reps: completedReps, plannedReps: acc.reps,
           }, t);
-          const labelColor = getWorkoutSetLabelColor(weightState, weightAdjustment || repsAdjustment, THEME.text);
+          const labelColor = getWorkoutSetStatusColor(weightState, weightAdjustment || repsAdjustment);
+          const circleColor = labelColor ?? THEME.primary;
           const setTargetText = durationSeconds > 0
             ? `${durationSeconds} s`
             : `${completedReps} reps`;
@@ -6208,6 +6228,7 @@ export function AccessoryGroup({ acc, accIndex, isActiveGroup, isReadOnly, hasMo
             <WorkoutCircleItem
               key={index}
               testId={`workout-accessory-set-item-${index}`}
+              labelColor={labelColor}
               gridPosition={centeredMeetItemStyle(acc.done.length, index)}
               autoScrollActive={isActiveGroup && index === firstOpenIndex}
               label={(
@@ -6218,7 +6239,6 @@ export function AccessoryGroup({ acc, accIndex, isActiveGroup, isReadOnly, hasMo
                 >
                   <span
                     style={{
-                      color: labelColor,
                       fontSize: RESPONSIVE_WORKOUT_UI.textFontSize,
                       fontWeight: 800,
                     }}
@@ -6238,8 +6258,7 @@ export function AccessoryGroup({ acc, accIndex, isActiveGroup, isReadOnly, hasMo
                         height: 15,
                         boxSizing: 'border-box',
                         borderRadius: '50%',
-                        background: `${THEME.primary}20`,
-                        color: THEME.primary,
+                        background: '#ffffff20',
                         flex: '0 0 15px',
                         marginLeft: 2,
                       }}
@@ -6257,6 +6276,7 @@ export function AccessoryGroup({ acc, accIndex, isActiveGroup, isReadOnly, hasMo
                 disabled={isReadOnly}
                 onClick={() => onToggle(index)}
                 label={`${accessoryLabel} ${index + 1}: ${weightText}, ${setTargetText}`}
+                accentColor={circleColor}
                 reps={completedReps}
                 repsAdjustment={repsAdjustment}
                 displayValue={durationSeconds > 0 ? `${durationSeconds}s` : completedReps === 0 ? 0 : null}
@@ -6351,7 +6371,7 @@ function ExerciseGuideModal({ lift, t, onClose }) {
     }}>
       <AdaptiveDialogPanel style={{
         background: THEME.card,
-        border: `1px solid ${THEME.primary}`,
+        border: `2px solid ${THEME.primary}`,
         borderRadius: 14,
         padding: 18,
         maxWidth: 420,
@@ -6376,7 +6396,7 @@ function ExerciseGuideModal({ lift, t, onClose }) {
             marginBottom: 14,
             borderRadius: 10,
             overflow: 'hidden',
-            border: `1px solid ${THEME.primary}`,
+            border: `2px solid ${THEME.primary}`,
             background: '#000'
           }}>
             <video
@@ -6401,7 +6421,7 @@ function ExerciseGuideModal({ lift, t, onClose }) {
             padding: 11,
             marginBottom: 14,
             borderRadius: 8,
-            border: `1px solid ${THEME.primary}`,
+            border: `2px solid ${THEME.primary}`,
             color: THEME.muted,
             textAlign: 'center',
             fontSize: 13,
@@ -7453,7 +7473,7 @@ export function CurrentWorkout({
           <div style={{
             marginTop: 10,
             padding: 10,
-            border: `1px solid ${THEME.primary}`,
+            border: `2px solid ${THEME.primary}`,
             borderRadius: 8,
             background: THEME.bg,
             color: THEME.text,
@@ -7799,7 +7819,7 @@ export function CurrentWorkout({
                           flex: `0 0 ${RESPONSIVE_WORKOUT_UI.infoIconSize}`,
                           borderRadius: 999,
                           background: `${liftColor}26`,
-                          border: `1px solid ${liftColor}`,
+                          border: `2px solid ${liftColor}`,
                           color: liftColor,
                           fontSize: RESPONSIVE_WORKOUT_UI.infoIconFontSize,
                           fontWeight: 900,
@@ -7970,8 +7990,8 @@ export function CurrentWorkout({
                     <div style={{
                       margin: 0,
                       padding: `8px ${RESPONSIVE_WORKOUT_UI.rowPaddingX}`,
-                      borderTop: `1px solid ${FAILED_SET_COLOR}`,
-                      borderBottom: `1px solid ${FAILED_SET_COLOR}`,
+                      borderTop: `2px solid ${FAILED_SET_COLOR}`,
+                      borderBottom: `2px solid ${FAILED_SET_COLOR}`,
                       color: '#ffffff',
                       background: FAILED_SET_BACKGROUND,
                       fontSize: 12,
@@ -8303,8 +8323,8 @@ export function CurrentWorkout({
                 <div style={{
                   margin: 0,
                   padding: '10px 14px',
-                  borderTop: `1px solid ${FAILED_SET_COLOR}`,
-                  borderBottom: `1px solid ${FAILED_SET_COLOR}`,
+                  borderTop: `2px solid ${FAILED_SET_COLOR}`,
+                  borderBottom: `2px solid ${FAILED_SET_COLOR}`,
                   color: '#ffffff',
                   background: FAILED_SET_BACKGROUND,
                   fontSize: 13,
@@ -8651,7 +8671,7 @@ export function MeetPlanContent({
                       boxSizing: 'border-box',
                       padding: dashboardLayout ? 'clamp(6px, 0.9dvh, 9px) 4px' : '5px 4px',
                       borderRadius: 6,
-                      border: `1px solid ${color}`,
+                      border: `2px solid ${color}`,
                       background: `${color}12`,
                       color,
                       textAlign: 'center',
@@ -8764,7 +8784,7 @@ function TrainingApproachChoice({ value, onChange, t }) {
     <span>{t.trainingApproach}</span>
     <select aria-label={t.trainingApproach} value={value || 'powerlifting'} onChange={event => onChange(event.target.value)}
       style={{ minHeight: 44, minWidth: 0, maxWidth: '58%', padding: '6px 8px', background: THEME.bg,
-        color: THEME.text, border: `1px solid ${THEME.primary}`, borderRadius: 6, fontSize: 14 }}>
+        color: THEME.text, border: `2px solid ${THEME.primary}`, borderRadius: 6, fontSize: 14 }}>
       <option value="powerlifting">{t.powerliftingApproach}</option>
       <option value="powerbuilding">{t.powerbuildingApproach}</option>
     </select>
@@ -9607,7 +9627,8 @@ export function AppHeader({ t = translations.en, currentCycle = 1, workoutNumber
       <button type="button" data-kelani-button-size="contextual" className="kelani-sync-status"
         data-success={syncSucceeded || undefined} data-neutral={syncNeutral || undefined}
         aria-label={syncNeutral ? t.profileSyncShort : syncSucceeded ? t.profileSyncHealthy
-          : syncStatus === 'started-workout' ? t.profileSyncStartedWorkout : t.profileSyncReviewProfiles}
+          : syncStatus === 'error' ? t.profileSyncError
+            : syncStatus === 'started-workout' ? t.profileSyncStartedWorkout : t.profileSyncReviewProfiles}
         onClick={onOpenSync}>
         <span aria-hidden="true" className="kelani-sync-pill">
           <span className="kelani-sync-icon">{syncSucceeded ? '✓' : '⇄'}</span>
@@ -9698,7 +9719,7 @@ function TapInfoIcon({ color = THEME.primary, size = 13 }) {
         flex: `0 0 ${size}px`,
         borderRadius: 999,
         background: `${color}26`,
-        border: `1px solid ${color}`,
+        border: `2px solid ${color}`,
         color,
         fontSize: Math.max(size - 6, 7),
         fontWeight: 900,
@@ -10127,7 +10148,7 @@ export function AllWorkouts({ workouts, timeline = null, planningUnavailable = f
           <div data-dialog-body-text="true" style={{
             display: 'grid',
             gridTemplateColumns: '1.15fr repeat(3, 1fr)',
-            border: `1px solid ${THEME.primary}`,
+            border: `2px solid ${THEME.primary}`,
             borderRadius: 10,
             overflow: 'hidden',
             fontSize: 12,
@@ -10135,7 +10156,7 @@ export function AllWorkouts({ workouts, timeline = null, planningUnavailable = f
             lineHeight: 1.25,
             background: THEME.card
           }}>
-            <div style={{ padding: 8, color: THEME.primary, borderBottom: `1px solid ${THEME.border}` }}>
+            <div style={{ padding: 8, color: THEME.primary, borderBottom: `2px solid ${THEME.border}` }}>
               {t.programTrainingFactors}
             </div>
             {LIFT_ORDER.map(lift => (
@@ -10145,8 +10166,8 @@ export function AllWorkouts({ workouts, timeline = null, planningUnavailable = f
                   padding: 8,
                   color: getLiftThemeColor(lift),
                   textAlign: 'center',
-                  borderBottom: `1px solid ${THEME.border}`,
-                  borderLeft: `1px solid ${THEME.border}`
+                  borderBottom: `2px solid ${THEME.border}`,
+                  borderLeft: `2px solid ${THEME.border}`
                 }}
               >
                 {lift}
@@ -10157,25 +10178,25 @@ export function AllWorkouts({ workouts, timeline = null, planningUnavailable = f
               {t.programFrequency}
             </div>
             {LIFT_ORDER.map(lift => (
-              <div key={`program-info-frequency-${lift}`} style={{ padding: 8, textAlign: 'center', borderLeft: `1px solid ${THEME.border}` }}>
+              <div key={`program-info-frequency-${lift}`} style={{ padding: 8, textAlign: 'center', borderLeft: `2px solid ${THEME.border}` }}>
                 {programSummary.byLift[lift].exposures}×
               </div>
             ))}
 
-            <div style={{ padding: 8, color: THEME.muted, borderTop: `1px solid ${THEME.border}` }}>
+            <div style={{ padding: 8, color: THEME.muted, borderTop: `2px solid ${THEME.border}` }}>
               {t.programVolume}
             </div>
             {LIFT_ORDER.map(lift => (
-              <div key={`program-info-volume-${lift}`} style={{ padding: 8, textAlign: 'center', borderTop: `1px solid ${THEME.border}`, borderLeft: `1px solid ${THEME.border}` }}>
+              <div key={`program-info-volume-${lift}`} style={{ padding: 8, textAlign: 'center', borderTop: `2px solid ${THEME.border}`, borderLeft: `2px solid ${THEME.border}` }}>
                 {programSummary.byLift[lift].reps}
               </div>
             ))}
 
-            <div style={{ padding: 8, color: THEME.muted, borderTop: `1px solid ${THEME.border}` }}>
+            <div style={{ padding: 8, color: THEME.muted, borderTop: `2px solid ${THEME.border}` }}>
               {t.programIntensity}
             </div>
             {LIFT_ORDER.map(lift => (
-              <div key={`program-info-intensity-${lift}`} style={{ padding: 8, textAlign: 'center', borderTop: `1px solid ${THEME.border}`, borderLeft: `1px solid ${THEME.border}` }}>
+              <div key={`program-info-intensity-${lift}`} style={{ padding: 8, textAlign: 'center', borderTop: `2px solid ${THEME.border}`, borderLeft: `2px solid ${THEME.border}` }}>
                 {programSummary.byLift[lift].avgIntensity}%
               </div>
             ))}
@@ -10514,7 +10535,7 @@ function Onboarding({ onStart, t, syncEntry }) {
             margin: 0,
             padding: '10px 12px',
             borderRadius: 8,
-            border: `1px solid ${THEME.red}`,
+            border: `2px solid ${THEME.red}`,
             background: 'rgba(231, 76, 60, 0.12)',
             color: THEME.text,
             fontSize: 14,
@@ -10539,7 +10560,7 @@ function Onboarding({ onStart, t, syncEntry }) {
                 padding: 8,
                 fontSize: 16,
                 borderRadius: 5,
-                border: `1px solid ${THEME.primary}`,
+                border: `2px solid ${THEME.primary}`,
                 boxSizing: 'border-box',
                 background: THEME.bg,
                 color: THEME.text,
@@ -10569,7 +10590,7 @@ function Onboarding({ onStart, t, syncEntry }) {
                   padding: '8px 38px 8px 9px',
                   fontSize: 16,
                   borderRadius: 5,
-                  border: `1px solid ${THEME.primary}`,
+                  border: `2px solid ${THEME.primary}`,
                   boxSizing: 'border-box',
                   background: THEME.bg,
                   color: THEME.text,
@@ -10628,7 +10649,7 @@ function Onboarding({ onStart, t, syncEntry }) {
                   padding: '8px 36px 8px 9px',
                   fontSize: 16,
                   borderRadius: 5,
-                  border: `1px solid ${liftColor}`,
+                  border: `2px solid ${liftColor}`,
                   boxSizing: 'border-box',
                   background: THEME.bg,
                   color: THEME.text
@@ -10660,7 +10681,7 @@ function Onboarding({ onStart, t, syncEntry }) {
                 fontSize: 16,
                 textAlign: 'center',
                 borderRadius: 5,
-                border: `1px solid ${liftColor}`,
+                border: `2px solid ${liftColor}`,
                 boxSizing: 'border-box',
                 background: THEME.bg,
                 color: THEME.text,
@@ -12192,9 +12213,10 @@ function App({ syncService = null } = {}) {
     };
     const clearSuccess = () => setSyncNotice(notice => notice?.result === 'synced' ? null : notice);
     const run = async () => {
-      if (busy || !enabled() || !navigator.onLine) return;
+      if (busy || !navigator.onLine) return;
       busy = true;
       try {
+        if (!enabled()) return;
         const session = await refreshProfileSyncSession({ store: credentialStore, service: syncService, session: syncSession });
         if (!enabled()) return;
         if (session !== syncSession) { setSyncSession(session); return; }
@@ -12216,8 +12238,13 @@ function App({ syncService = null } = {}) {
         if (['received', 'restored', 'received-pending'].includes(result)) {
           setProfileLoadRevision(revision => revision + 1);
         }
-      } catch {
-        if (active) clearSuccess();
+      } catch (error) {
+        if (active) {
+          const errorKey = error?.name === 'QuotaExceededError' ? 'profileSyncStorageFull'
+            : error?.name === 'TimeoutError' || error?.status === 504 ? 'profileSyncTimeout'
+              : 'profileSyncError';
+          setSyncNotice({ account: syncSession.account, result: 'error', review: { errorKey } });
+        }
         // Keep local changes; retry on reconnect, focus, or the next save.
       }
       finally { busy = false; }
@@ -16685,7 +16712,7 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
   }}>
     <AdaptiveDialogPanel style={{
       background: THEME.card,
-      border: `1px solid ${THEME.primary}`,
+      border: `2px solid ${THEME.primary}`,
       borderRadius: 12,
       padding: 20,
       maxWidth: 380,
@@ -16777,7 +16804,7 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
   }}>
     <AdaptiveDialogPanel style={{
       background: THEME.card,
-      border: `1px solid ${THEME.primary}`,
+      border: `2px solid ${THEME.primary}`,
       borderRadius: 12,
       padding: 20,
       maxWidth: 380,

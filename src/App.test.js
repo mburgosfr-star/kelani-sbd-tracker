@@ -1058,7 +1058,7 @@ test('bottom navigation combines large icons, visible labels and a subtle divide
   expect(bottomNavDividerStyle()).toMatchObject({
     position: 'absolute',
     top: 'clamp(4px, 0.7dvh, 6px)',
-    borderTop: '1px solid rgba(255, 244, 230, 0.34)',
+    borderTop: '2px solid rgba(255, 244, 230, 0.34)',
   });
   expect(bottomNavButtonStyle(true)).toMatchObject({
     height: '100%',
@@ -2694,14 +2694,14 @@ test('the plate calculator shows the current weight-limit note every time it ope
   };
 
   await openCalculator(adjustedWeight);
-  expect(screen.getByText(t.weightLimitAdjusted)).toBeVisible();
+  expect(screen.getByText(/Your weight limit reduces this set from .* to 70 kg\./)).toBeVisible();
   closeCalculator();
-  expect(screen.queryByText(t.weightLimitAdjusted)).not.toBeInTheDocument();
+  expect(screen.queryByText(/Your weight limit reduces this set/)).not.toBeInTheDocument();
   await openCalculator(ordinaryWeight);
-  expect(screen.queryByText(t.weightLimitAdjusted)).not.toBeInTheDocument();
+  expect(screen.queryByText(/Your weight limit reduces this set/)).not.toBeInTheDocument();
   closeCalculator();
   await openCalculator(adjustedWeight);
-  expect(screen.getByText(t.weightLimitAdjusted)).toBeVisible();
+  expect(screen.getByText(/Your weight limit reduces this set from .* to 70 kg\./)).toBeVisible();
 });
 
 test('Smart practical route is available above beginner and immediately replaces an untouched workout', async () => {

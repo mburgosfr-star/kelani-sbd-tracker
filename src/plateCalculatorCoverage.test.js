@@ -1,7 +1,8 @@
 import fs from 'fs';
 import path from 'path';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { AccessoryGroup, BackoffGroup, SetRow, WarmupGrid } from './App';
+import { FAILED_SET_COLOR, AccessoryGroup, BackoffGroup, SetRow, WarmupGrid } from './App';
+import PlateCalculator from './PlateCalculator';
 import { translations } from './translations';
 
 const appSource = fs.readFileSync(
@@ -51,7 +52,12 @@ test('manual and limited backoffs share the arrow and explain the cause', () => 
   const ordinary = screen.getByRole('button', { name: baseLabel });
   expect(ordinary).not.toHaveTextContent(/[↑↓]/);
   fireEvent.click(limited);
-  expect(onShowPlateCalculator).toHaveBeenCalledWith(80, t.weightLimitAdjusted);
+  const [weightKg, adjustmentNote] = onShowPlateCalculator.mock.calls[0];
+  expect(weightKg).toBe(80);
+  render(<PlateCalculator weightKg={weightKg} adjustmentNote={adjustmentNote} t={t} theme={{}} />);
+  expect(screen.getByText(/reduces this set from 90 kg to 80 kg/)).toHaveTextContent(
+    'raises the target from 3 to 5 reps to compensate for the lighter load'
+  );
 });
 
 function componentBlock(startMarker, endMarker) {
@@ -63,6 +69,18 @@ function componentBlock(startMarker, endMarker) {
 
   return appSource.slice(start, end);
 }
+
+test.each([
+  [{}, '#fff'],
+  [{ done: true, reps: 2, plannedReps: 3 }, '#f39c12'],
+  [{ done: true, failed: true, skipped: true }, FAILED_SET_COLOR],
+])('the plate indicator follows the label color for %j', (state, color) => {
+  render(<SetRow set={{ weight: 100, reps: 3, pct: 0.8, ...state }} lift="Squat"
+    index={0} label="Squat" onShowPlateCalculator={noop} t={translations.nl} />);
+  const icon = screen.getByTestId('workout-weight-plate-icon');
+  expect(icon.closest('[data-workout-circle-item]').firstElementChild).toHaveStyle({ color });
+  expect(icon.querySelector('circle')).toHaveAttribute('stroke', 'currentColor');
+});
 
 test('the complete weight label opens the plate calculator without taking extra grid width', () => {
   window.HTMLElement.prototype.scrollIntoView = jest.fn();

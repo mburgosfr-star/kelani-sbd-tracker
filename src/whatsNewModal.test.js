@@ -24,9 +24,9 @@ describe('WhatsNewModal', () => {
     expect(screen.getByText(t.whatsNewTitle)).toBeInTheDocument();
     expect(screen.getByText(`v${LATEST_WHATS_NEW_VERSION}`)).toBeInTheDocument();
     expect(screen.getAllByRole('listitem').map(item => item.textContent)).toEqual([
-      t.whatsNewProgramSpeedItem,
-      t.whatsNewRestSyncItem,
-      t.whatsNewCalendarSyncItem,
+      t.whatsNewPowerbuildingBackoffsItem,
+      t.whatsNewSetDisplayItem,
+      t.whatsNewSyncStorageItem,
     ]);
 
     const checkbox = screen.getByLabelText(

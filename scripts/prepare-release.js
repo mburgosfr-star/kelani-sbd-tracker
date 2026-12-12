@@ -172,15 +172,25 @@ function main() {
     fail(`Local tag ${tag} already exists.`);
   }
 
-  const remoteTag = output('git', [
+  const remoteRefs = output('git', [
     'ls-remote',
     'origin',
+    'refs/heads/main',
     `refs/tags/${tag}`,
     `refs/tags/${tag}^{}`,
-  ]);
-
-  if (remoteTag) {
+  ]).split('\n').map(line => line.split('\t'));
+  const remoteMain = remoteRefs.find(([, ref]) => ref === 'refs/heads/main')?.[0];
+  if (!remoteMain) fail('Could not verify the current origin/main.');
+  if (remoteRefs.some(([, ref]) => ref?.startsWith('refs/tags/'))) {
     fail(`Remote tag ${tag} already exists.`);
+  }
+
+  const ancestry = spawnSync('git', ['merge-base', '--is-ancestor', remoteMain, sourceCommit], {
+    cwd: root,
+    stdio: 'ignore',
+  });
+  if (ancestry.status !== 0) {
+    fail('The candidate does not include current origin/main. Fetch and integrate main before preparing the version.');
   }
 
   // Verify live security reports before changing version fields or writing proof.

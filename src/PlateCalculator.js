@@ -46,7 +46,7 @@ export default function PlateCalculator({
         onClick={(e) => e.stopPropagation()}
         style={{
           background: theme.card,
-          border: `1px solid ${theme.primary}`,
+          border: `2px solid ${theme.primary}`,
           borderRadius: 12,
           padding: 20,
           maxWidth: 380,
@@ -92,7 +92,7 @@ export default function PlateCalculator({
                   justifyContent: 'space-between',
                   padding: '6px 10px',
                   borderRadius: 8,
-                  border: `1px solid ${theme.border}`,
+                  border: `2px solid ${theme.border}`,
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -102,7 +102,7 @@ export default function PlateCalculator({
                       height: 14,
                       borderRadius: '50%',
                       background: PLATE_COLORS[p.weightKg] || theme.primary,
-                      border: '1px solid rgba(0,0,0,0.25)',
+                      border: '2px solid rgba(0,0,0,0.25)',
                       display: 'inline-block',
                     }}
                   />

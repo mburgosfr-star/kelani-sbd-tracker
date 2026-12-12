@@ -527,7 +527,7 @@ export default function StatsScreen({ history, bodyWeights, currentCycle, curren
         data-testid="stats-chart-card"
         style={{
           background: THEME.card,
-          border: `1px solid ${THEME.border}`,
+          border: `2px solid ${THEME.border}`,
           borderRadius: 10,
           padding: RESPONSIVE_STATS_UI.cardPadding,
           minWidth: 0,

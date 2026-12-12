@@ -1,5 +1,6 @@
 import { render } from '@testing-library/react';
-import { BackoffGroup, SetRow } from './App';
+import { BackoffGroup, SetRow, FAILED_SET_COLOR } from './App';
+import { cycleWorkoutSetReps, markOpenWorkoutSetFailed } from './workoutSetActions';
 
 beforeAll(() => {
   Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
@@ -108,7 +109,31 @@ test('hides temporary skipped-set feedback after workout completion', () => {
     />
   );
 
-  expect(view.getByTestId('workout-set-group-item-0')).toBeTruthy();
+  expect(view.getByTestId('workout-circle-reps').textContent).toBe('0');
   expect(view.queryByText('Set skipped.')).toBeNull();
   expect(view.queryByText('Set skipped. Continue with the next set.')).toBeNull();
+});
+
+test('shows zero for either failure route and the target again after reset', () => {
+  const planned = { reps: 1, weight: 150, labelKey: 'topSingle' };
+  const row = set => <SetRow set={set} index={0} label="Top single" phaseTag="TOP" t={t} lift="Deadlift" />;
+  const view = render(row(planned));
+  const tapped = cycleWorkoutSetReps(cycleWorkoutSetReps(planned));
+  for (const failed of [markOpenWorkoutSetFailed(planned), tapped]) {
+    view.rerender(row(failed));
+    expect(view.getByTestId('workout-circle-reps').textContent).toBe('0');
+    const phase = view.getByTestId('workout-phase-tag');
+    expect(phase.closest('[data-workout-circle-item]').firstElementChild).toHaveStyle({ color: FAILED_SET_COLOR });
+    expect(view.getByTestId('workout-circle-reps').closest('button')).toHaveStyle({ color: '#000' });
+    view.rerender(row(cycleWorkoutSetReps(failed)));
+    expect(view.getByTestId('workout-circle-reps').textContent).toBe('1');
+  }
+});
+
+test('shows increased reps in orange on an open capped set, including preview', () => {
+  const view = render(<SetRow set={{ reps: 2, weight: 170, weightLimitPrescription: { reps: 1, weight: 175 } }}
+    label="Top" index={0} lift="Deadlift" isReadOnly t={{ ...t, workoutRepsIncreased: 'Reps increased' }} />);
+  const reps = view.getByTestId('workout-circle-reps');
+  expect(reps.textContent).toBe('2↑');
+  expect(reps.closest('button')).toHaveStyle({ color: '#f39c12', opacity: '1' });
 });

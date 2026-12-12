@@ -29,7 +29,7 @@ button {
 button:not([data-kelani-button-size='contextual']) {
   background: var(--kelani-action-fill, linear-gradient(160deg, #322d29, #211e1c 80%));
   color: var(--kelani-action-ink, #fff4e6);
-  border: 1px solid var(--kelani-action-edge, #806e60);
+  border: 2px solid var(--kelani-action-edge, #806e60);
   border-radius: 8px;
   max-inline-size: 100%;
   white-space: normal;
@@ -217,7 +217,7 @@ button.kelani-sync-status[data-success] {
   gap: 7px;
   min-height: 32px;
   padding: 0 9px 0 5px;
-  border: 1px solid var(--sync-border);
+  border: 2px solid var(--sync-border);
   border-radius: 999px;
   background: var(--sync-background);
   font-size: 12px;
@@ -268,7 +268,7 @@ button.kelani-sync-status[data-success] {
 .kelani-sync-option {
   min-width: 0;
   padding: 0 8px 8px;
-  border: 1px solid #594735;
+  border: 2px solid #594735;
   border-radius: 8px;
   background: #1d1712;
   overflow-wrap: anywhere;
@@ -430,7 +430,7 @@ body,
   gap: calc(var(--kelani-dashboard-text-gap, 4px) + var(--dashboard-extra, 0px) * 0.6);
   min-width: 0;
   padding: calc(5px + var(--kelani-dashboard-card-padding, 2px)) clamp(8px, 2vw, 12px);
-  border: 1px solid #36312d;
+  border: 2px solid #36312d;
   border-radius: 10px;
   background: #151413;
   color: #fff4e6;
@@ -512,7 +512,7 @@ body,
   padding: 7px clamp(12px, 3vw, 16px);
   display: grid;
   align-content: center;
-  border: 1px solid #36312d;
+  border: 2px solid #36312d;
   border-radius: 10px;
   color: #fff4e6;
   background: #151413;
@@ -585,7 +585,7 @@ body,
 }
 
 .kelani-program-details:not(:empty) {
-  border-top: 1px solid #39322d;
+  border-top: 2px solid #39322d;
   margin-top: 6px;
   padding-top: 5px;
 }
@@ -643,7 +643,7 @@ body,
 .onboarding-step-heading,
 .onboarding-strength-inputs {
   box-sizing: border-box;
-  border: 1px solid #40352e;
+  border: 2px solid #40352e;
   border-radius: 12px;
   padding: clamp(10px, 2.5vw, 16px);
 }
@@ -684,7 +684,7 @@ button.onboarding-route-option {
   overflow-wrap: anywhere;
   color: #fff5e9;
   background: #171412;
-  border: 1px solid #51453b;
+  border: 2px solid #51453b;
   border-radius: 9px;
   cursor: pointer;
 }
@@ -719,7 +719,7 @@ button.onboarding-route-option:disabled {
   margin: 0;
   padding: 8px 12px;
   background: #171412;
-  border: 1px solid #40352e;
+  border: 2px solid #40352e;
   border-radius: 10px;
 }
 
@@ -750,7 +750,7 @@ button.onboarding-route-option:disabled {
   display: grid;
   box-sizing: border-box;
   background: #171412;
-  border: 1px solid #40352e;
+  border: 2px solid #40352e;
   border-radius: 12px;
 }
 
@@ -768,7 +768,7 @@ button.onboarding-route-option:disabled {
   line-height: 1.35;
 }
 
-.onboarding-guide li + li { border-top: 1px solid #40352e; }
+.onboarding-guide li + li { border-top: 2px solid #40352e; }
 .onboarding-guide li::marker { color: #ff943f; font-weight: bold; }
 .onboarding-guide strong { display: block; margin-bottom: 2px; font-size: 16px; }
 
@@ -778,7 +778,7 @@ button.onboarding-route-option:disabled {
   margin-top: 14px;
   padding: 12px;
   background: #1c1815;
-  border: 1px solid #40352e;
+  border: 2px solid #40352e;
   border-radius: 10px;
   overflow-wrap: anywhere;
 }
@@ -795,7 +795,7 @@ button.onboarding-route-option:disabled {
   padding: 6px 8px;
   color: inherit;
   background: #101010;
-  border: 1px solid #806e60;
+  border: 2px solid #806e60;
   border-radius: 8px;
   font: inherit;
 }

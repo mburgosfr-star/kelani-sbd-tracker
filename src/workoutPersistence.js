@@ -1,3 +1,5 @@
+import LZString from 'lz-string';
+
 // The full record remains a checkpoint. A progress edit atomically replaces only
 // the smaller in-progress record. Imports and new checkpoints invalidate old edits.
 export const PROFILE_KEY = 'kel-powerlifting-user-data-v1';
@@ -35,18 +37,45 @@ export function unpackProfileSnapshots(profile) {
   return profile;
 }
 
+const compressedCheckpointPrefix = 'lz-utf16:';
+
+function parseCheckpoint(raw) {
+  if (raw?.startsWith(compressedCheckpointPrefix)) {
+    const json = LZString.decompressFromUTF16(raw.slice(compressedCheckpointPrefix.length));
+    if (json == null) throw new Error('Invalid compressed profile checkpoint');
+    return JSON.parse(json);
+  }
+  return JSON.parse(raw);
+}
+
+function compressCheckpoint(json) {
+  const compressed = compressedCheckpointPrefix + LZString.compressToUTF16(json);
+  return compressed.length < json.length ? compressed : json;
+}
+
 export function compactProfileCheckpoint(storage) {
-  const original = JSON.parse(storage.getItem(PROFILE_KEY));
-  const compact = packProfileSnapshots(original);
-  if (compact !== original) storage.setItem(PROFILE_KEY, JSON.stringify(compact));
+  const raw = storage.getItem(PROFILE_KEY);
+  if (raw == null) return;
+  const compact = compressCheckpoint(JSON.stringify(packProfileSnapshots(parseCheckpoint(raw))));
+  if (compact.length < raw.length) storage.setItem(PROFILE_KEY, compact);
 }
 
 function writeCheckpoint(storage, profile) {
+  const wasCompressed = storage.getItem?.(PROFILE_KEY)?.startsWith(compressedCheckpointPrefix);
+  const preferred = wasCompressed
+    ? compressCheckpoint(JSON.stringify(packProfileSnapshots(profile)))
+    : JSON.stringify(profile);
   try {
-    storage.setItem(PROFILE_KEY, JSON.stringify(profile));
+    storage.setItem(PROFILE_KEY, preferred);
   } catch (error) {
     if (error.name !== 'QuotaExceededError' || !Array.isArray(profile.history)) throw error;
-    storage.setItem(PROFILE_KEY, JSON.stringify(packProfileSnapshots(profile)));
+    const packed = JSON.stringify(packProfileSnapshots(profile));
+    try {
+      storage.setItem(PROFILE_KEY, packed);
+    } catch (packedError) {
+      if (packedError.name !== 'QuotaExceededError') throw packedError;
+      storage.setItem(PROFILE_KEY, compressCheckpoint(packed));
+    }
   }
 }
 
@@ -61,7 +90,7 @@ export function captureProfileStorage(storage) {
 }
 
 export function readProfile(storage) {
-  const base = unpackProfileSnapshots(JSON.parse(storage.getItem(PROFILE_KEY)));
+  const base = unpackProfileSnapshots(parseCheckpoint(storage.getItem(PROFILE_KEY)));
   if (!base || !base.progressRevision) return base;
   const { progressRevision, ...data } = base;
   const progress = JSON.parse(storage.getItem(progressKey));

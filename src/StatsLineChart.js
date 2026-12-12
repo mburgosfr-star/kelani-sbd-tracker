@@ -187,7 +187,7 @@ function StatsLineChart({
             right: 2,
             maxWidth: '72%',
             padding: '5px 7px',
-            border: '1px solid #8b5e3c',
+            border: '2px solid #8b5e3c',
             borderRadius: 5,
             background: '#171717',
             color: '#ffffff',

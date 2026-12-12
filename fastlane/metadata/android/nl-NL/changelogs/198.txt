@@ -1,0 +1,3 @@
+Powerbuilding heeft kortere backoffs. Overgeslagen backoffs tellen nog steeds niet als mislukte sets.
+Mislukte sets tonen 0 herhalingen. Kleuren en pijlen maken aanpassingen zichtbaar. De schijfjescalculator legt uit wat je gewichtslimiet aanpast.
+Lokale herstelkopieën nemen minder opslagruimte in. Bij een syncfout geeft Kelani aan wat er misgaat.

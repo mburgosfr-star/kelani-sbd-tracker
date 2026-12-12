@@ -1,0 +1,3 @@
+El Powerbuilding redueix el volum de les sèries de descàrrega. Les que omets continuen sense comptar com a fallades.
+Les sèries fallades mostren 0 repeticions. Els colors i les fletxes indiquen els ajustos. La calculadora de discos explica què canvia amb el límit de pes.
+Les còpies de recuperació locals ocupen menys espai. Si la sincronització falla, el Kelani n’indica el motiu.

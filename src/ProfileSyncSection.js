@@ -242,13 +242,14 @@ export default function ProfileSyncSection({
       return;
     }
     setOpen(true);
-    setNoticeOnly(reviewRequest.result !== 'synced');
-    setError(reviewRequest.result === 'started-workout' ? t.profileSyncStartedWorkout : '');
+    setNoticeOnly(!['synced', 'error'].includes(reviewRequest.result));
+    setError(reviewRequest.result === 'error' ? t[reviewRequest.errorKey] || t.profileSyncError
+      : reviewRequest.result === 'started-workout' ? t.profileSyncStartedWorkout : '');
     setMessage(reviewRequest.result === 'synced' ? t.profileSyncHealthy : '');
     setMergeReview(reviewRequest.result === 'merge-conflict' ? reviewRequest : null);
     setReview(reviewRequest.result === 'conflict' ? reviewRequest : null);
     onReviewOpened?.();
-  }, [reviewRequest, preference.enabled, session, onReviewOpened, t.profileSyncStartedWorkout, t.profileSyncHealthy]);
+  }, [reviewRequest, preference.enabled, session, onReviewOpened, t]);
 
   useEffect(() => {
     if (!open) return;
