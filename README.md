@@ -68,7 +68,7 @@ Core training works offline. On builds that offer Kelani Account, you can option
 
 [Volunteer for the upcoming Google Play test](docs/user-guide.md#google-play-testing) or [support development through GitHub Sponsors](https://github.com/sponsors/mburgosfr-star?frequency=one-time). Contributions are optional and unlock no app features.
 
-The [experimental Ubuntu version](https://github.com/mburgosfr-star/kelani-sbd-tracker/blob/main/docs/ubuntu-prototype.md) has a separate training profile.
+The [official Ubuntu version](https://kelburgos.itch.io/kelani-sbd-tracker-ubuntu) is free to download, with an optional contribution on itch.io.
 
 ## Development
 
