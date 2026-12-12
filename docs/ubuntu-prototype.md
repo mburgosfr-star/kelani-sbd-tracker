@@ -88,7 +88,7 @@ package versions and steps to reproduce the problem. Do not attach personal
 training backups to a public issue.
 
 If Kelani helps your training, you can optionally
-[support development ($5 once)](https://github.com/sponsors/mburgosfr-star/sponsorships?amount=5&frequency=one-time).
+[support development with a one-time contribution](https://github.com/sponsors/mburgosfr-star?frequency=one-time).
 Support is not required to use the app.
 
 ## Remove
