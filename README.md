@@ -20,7 +20,7 @@ Train at home with limited plates? [See how to set a weight limit for each lift 
 
 Requires **Android 7.0 or later**.
 
-[Get Kelani on Google Play](https://play.google.com/store/apps/details?id=com.kelani.sbdtracker). One-time purchase. Free downloads are available below.
+[Get Kelani on Google Play](https://play.google.com/store/apps/details?id=com.kelani.sbdtracker&referrer=utm_source%3Dgithub%26utm_medium%3Dreferral%26utm_campaign%3Dkelani_android). One-time purchase. Free downloads are available below.
 
 - [GitHub Releases](https://github.com/mburgosfr-star/kelani-sbd-tracker/releases/latest): open **Assets**, download the `.apk` and follow Android’s installation prompts.
 - [IzzyOnDroid](https://apt.izzysoft.de/packages/com.kelani.sbdtracker): install and update through a compatible F-Droid client, such as Neo Store.
