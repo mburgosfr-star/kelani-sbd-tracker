@@ -184,10 +184,10 @@ On Android, choose an app and recipient in the system share sheet. The download 
 
 About & Updates has one email action, one link to the GitHub project, and one link to IzzyOnDroid, also usable with clients such as NeoStore. Email opens a blank draft; GitHub provides downloads, feedback and issue reporting. **Support Kelani** remains a separate, optional GitHub Sponsors action. Completing training or reaching a milestone no longer prompts you to email feedback.
 
-## Support and Desktop Prototypes
+## Support and Desktop Downloads
 
 Report bugs and suggestions through [GitHub Issues](https://github.com/mburgosfr-star/kelani-sbd-tracker/issues). Do not attach personal training backups publicly.
 
 You can [support development through GitHub Sponsors](https://github.com/sponsors/mburgosfr-star). Contributions are optional, require GitHub sign-in and unlock no additional training features. GitHub and IzzyOnDroid downloads remain free.
 
-The [Ubuntu prototype](ubuntu-prototype.md) and the [earlier Windows ZIP](windows-prototype.md) each store training data in a separate local profile.
+Download Kelani for [Ubuntu](https://kelburgos.itch.io/kelani-sbd-tracker-ubuntu) or [Windows](https://apps.microsoft.com/detail/9P8L4HZD8BFD).
