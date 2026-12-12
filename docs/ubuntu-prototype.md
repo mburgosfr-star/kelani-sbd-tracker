@@ -1,43 +1,24 @@
-# Ubuntu Desktop Prototype
+# Kelani SBD Tracker for Ubuntu
 
-This is the same experimental desktop app as the Windows prototype, packaged
-for Ubuntu 24.04 or newer on an amd64 (x86-64) computer. It lets you test the
-shared screens, training logic, local data, JSON backup/restore and notifications
-without switching to Windows. It does not prove Windows-specific behavior.
+Kelani SBD Tracker is available for Ubuntu 24.04 or newer on amd64 (x86-64).
 
-## Install and Open
+## Install and Update
 
-Download the [Kelani Ubuntu test package on itch.io](https://kelburgos.itch.io/kelani-sbd-tracker-ubuntu) for free, or choose your own price to support development.
+[Download the official Ubuntu package on itch.io](https://kelburgos.itch.io/kelani-sbd-tracker-ubuntu). The download is free, with an optional contribution.
 
-Ubuntu test downloads are published separately from Android, as GitHub
-prereleases titled **Kelani Ubuntu Test** on the
-[official releases page](https://github.com/mburgosfr-star/kelani-sbd-tracker/releases).
-Look for an Ubuntu release and its `.deb` and `.deb.sha256` assets. If no Ubuntu
-test release is listed, use the source-build instructions below. The stable
-Android **Latest** release does not contain the Ubuntu package.
+Open the downloaded `.deb` with your Ubuntu software installer. If the installer cannot install or update the package, open a terminal in the download folder and specify the downloaded file:
 
-Open `Kelani-Ubuntu-Prototype-amd64.deb` with your Ubuntu software installer and
-install it. Installing a local package requires your normal administrator
-authorization. Then open **Kelani SBD Tracker Prototype** from the applications
-menu. No development server or terminal is needed to use the installed app.
+```sh
+sudo apt install ./Kelani-Ubuntu-2.0.98-amd64.deb
+```
+
+Open Kelani from the applications menu. Version 2.0.98 may still appear as **Kelani SBD Tracker Prototype** there.
+
+Before updating, export a JSON backup. Close Kelani and install the newer `.deb` over the existing installation. Keep your existing application data.
 
 On GNOME, pinning the app to the dock can hide it from the applications grid.
 It remains installed and can be opened from the dock or application search.
 Unpin it if you prefer to see it in the grid.
-
-For an update, close Kelani and install the newer DEB over the existing app.
-Do not uninstall or delete its data folder. Some Ubuntu App Center versions
-show an installed local package without offering an update. In that case,
-open a terminal in the download folder and run:
-
-```sh
-sudo apt install ./Kelani-Ubuntu-Prototype-amd64.deb
-```
-
-The package manager asks for administrator authorization and preserves the
-desktop profile. Package revisions, such as `2.0.59~prototype.4`, distinguish
-desktop fixes without changing the Android app version. There is no automatic
-update service. Keep an independent JSON backup before updating.
 
 The package installs the app in `/opt/kelani-desktop-prototype`, an application
 menu entry, an icon and a dedicated AppArmor profile. The profile allows user
@@ -65,23 +46,17 @@ Notifications during sleep are not guaranteed; the deadline is checked on
 resume. Windows notification registration and Microsoft Store packaging still
 need a separate Windows test later.
 
-## Data
+## Profile and Sync
 
-The prototype uses its own local data folder. On a default Ubuntu installation:
+Kelani stores your profile on this device. To synchronize it with your other devices, enable synchronization and sign in to the same Kelani account on each device. Keep a separate JSON backup for recovery.
+
+Kelani uses its own local data folder. On a default Ubuntu installation:
 
 ```text
 ~/.config/Kelani SBD Tracker Desktop Prototype
 ```
 
 Automatic JSON backups and the previous copy are in its `Backups` folder. Daily recovery points and the safety copy used before restoration are in `Backups/History`. Manage retention and restoration in **Settings → Data & backups → Manage → Backup History**; see the [backup guide](user-guide.md#automatic-backup-history).
-Manual exports can be saved to a folder you choose. These are separate from
-your Android installation and browser profile. Import replaces the desktop
-prototype profile; it does not merge histories or synchronize with your phone.
-Keep an independent exported copy for recovery.
-
-Android calendar synchronization, automatic desktop updates and Store purchases
-are not implemented. Builds configured for Kelani Account offer optional manual profile sync. Staying signed in requires a supported secure system keyring. Choosing a cloud-backed export folder may let that provider sync
-the exported file.
 
 ## Snap Notification Integration
 
