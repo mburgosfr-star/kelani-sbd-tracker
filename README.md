@@ -32,6 +32,8 @@ Existing users: export a JSON backup before updating. Official Android package: 
 
 The [official Ubuntu version](https://kelburgos.itch.io/kelani-sbd-tracker-ubuntu) is free to download, with an optional contribution on itch.io.
 
+[Set up APT updates](https://github.com/mburgosfr-star/kelani-sbd-tracker/blob/main/docs/ubuntu-prototype.md#install-and-update-with-apt) to receive new Kelani versions through Ubuntu’s package manager.
+
 ## How Smart Training Works
 
 Kelani builds an adaptive SBD route. By default, new profiles finish each cycle with a transition week using the percentages from week 2. If you include Meet Day, the cycle finishes with a taper, the meet and recovery. Your confirmed strength determines the weights; workout feedback adjusts the route.
