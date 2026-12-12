@@ -188,6 +188,6 @@ About & Updates has one email action, one link to the GitHub project, and one li
 
 Report bugs and suggestions through [GitHub Issues](https://github.com/mburgosfr-star/kelani-sbd-tracker/issues). Do not attach personal training backups publicly.
 
-You can [support development through GitHub Sponsors](https://github.com/sponsors/mburgosfr-star). Contributions are optional, require GitHub sign-in and unlock no additional training features. GitHub and IzzyOnDroid downloads remain free.
+You can [support development through GitHub Sponsors](https://github.com/sponsors/mburgosfr-star?frequency=one-time). Contributions are optional, require GitHub sign-in and unlock no additional training features. GitHub and IzzyOnDroid downloads remain free.
 
 Download Kelani for [Ubuntu](https://kelburgos.itch.io/kelani-sbd-tracker-ubuntu) or [Windows](https://apps.microsoft.com/detail/9P8L4HZD8BFD).
