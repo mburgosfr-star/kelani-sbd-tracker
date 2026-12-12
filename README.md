@@ -4,7 +4,7 @@
 
 **Plan your Squat, Bench Press and Deadlift training, log your sets and follow your strength progress offline.**
 
-Kelani is an open-source powerlifting app for independent lifters, available on Android and Windows. You can train offline without an account. There are no ads or subscriptions. Available in **English, Dutch and Catalan**.
+Kelani is an open-source powerlifting app for independent lifters, available on Android, Windows, and Ubuntu. You can train offline without an account. There are no ads or subscriptions. Available in **English, Dutch and Catalan**.
 
 ## Download
 
