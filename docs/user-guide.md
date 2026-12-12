@@ -184,10 +184,6 @@ On Android, choose an app and recipient in the system share sheet. The download 
 
 About & Updates has one email action, one link to the GitHub project, and one link to IzzyOnDroid, also usable with clients such as NeoStore. Email opens a blank draft; GitHub provides downloads, feedback and issue reporting. **Support Kelani** remains a separate, optional GitHub Sponsors action. Completing training or reaching a milestone no longer prompts you to email feedback.
 
-## Google Play Testing
-
-The Google Play closed test is running. Enrolled testers can install and update Kelani through Google Play. To express interest, [see the volunteer invitation](https://www.reddit.com/r/alphaandbetausers/comments/1xfunxi/android_looking_for_volunteer_testers_for_kelani/). Please do not post your email address publicly. Trying the current APK does not enroll you in a Play test.
-
 ## Support and Desktop Prototypes
 
 Report bugs and suggestions through [GitHub Issues](https://github.com/mburgosfr-star/kelani-sbd-tracker/issues). Do not attach personal training backups publicly.
