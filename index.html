@@ -28,6 +28,9 @@ footer h2{font-size:1rem}
 a:hover{filter:brightness(1.22);text-decoration:underline}
 a:focus-visible{outline:3px solid #ffd25a;outline-offset:4px}
 @media(max-width:500px){section a{width:100%}section{padding:14px;gap:9px}}
+.windows-links{display:flex;flex-direction:column;gap:6px}
+.windows-links a[hidden]{display:none}
+@media(max-width:500px){.windows-links{width:100%}}
 </style>
 </head>
 <body>
@@ -41,7 +44,10 @@ a:focus-visible{outline:3px solid #ffd25a;outline-offset:4px}
 <section id="android"><div><h2>Android 7.0+</h2><small>One-time purchase</small></div>
 <a href="https://play.google.com/store/apps/details?id=com.kelani.sbdtracker&amp;referrer=utm_source%3Dkelani_download%26utm_medium%3Dreferral">Google Play</a></section>
 <section id="windows"><div><h2>Windows</h2><small>7-day free trial · One-time purchase</small></div>
-<a href="https://apps.microsoft.com/detail/9P8L4HZD8BFD?cid=kelani-download">Microsoft Store</a></section>
+<div class="windows-links">
+<a href="https://apps.microsoft.com/detail/9P8L4HZD8BFD?cid=kelani-download">Microsoft Store</a>
+<a id="windows-store-app" href="ms-windows-store://pdp/?ProductId=9P8L4HZD8BFD" hidden>Open in Microsoft Store</a>
+</div></section>
 <section id="ubuntu"><div><h2>Ubuntu · amd64</h2><small>Free download · Optional contribution</small></div>
 <a href="https://kelburgos.itch.io/kelani-sbd-tracker-ubuntu">itch.io (.deb)</a></section>
 </div>
@@ -67,6 +73,9 @@ if (preferred) {
   const store = document.getElementById(preferred);
   store.classList.add("preferred");
   document.getElementById("stores").prepend(store);
+  if (preferred === 'windows') {
+    document.getElementById('windows-store-app').hidden = false;
+  }
 }
 </script>
 </body>
