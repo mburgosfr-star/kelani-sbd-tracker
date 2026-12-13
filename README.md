@@ -8,6 +8,8 @@ Kelani is an open-source powerlifting app for independent lifters, available on 
 
 ## Download
 
+[See all download options](https://mburgosfr-star.github.io/kelani-sbd-tracker/)
+
 ### Windows
 
 [Get Kelani from the Microsoft Store](https://apps.microsoft.com/detail/9P8L4HZD8BFD?cid=kelani-github). One-time purchase.
