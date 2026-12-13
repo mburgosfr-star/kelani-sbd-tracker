@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Download Kelani SBD Tracker</title>
+<meta name="description" content="Plan your squat, bench press and deadlift, log workouts and track your progress offline. Get Kelani for Android, Windows or Ubuntu.">
+<link rel="icon" href="kelani.png">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at top,#2c1a0d,transparent 28rem),#090909;color:#fff7ef;font:1rem/1.5 system-ui,sans-serif}
+main{width:min(100% - 32px,620px);margin:auto;padding:clamp(22px,6vh,60px) 0}
+header{text-align:center}
+img{border-radius:23%}
+h1{font-size:clamp(1.6rem,6vw,2.1rem);letter-spacing:-.03em;margin:8px 0}
+p{color:#d8cdc3;margin:0 auto 24px;max-width:48ch}
+section{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;padding:18px;margin:12px 0;border-radius:16px;background:#1a1816;border:1px solid #433a32}
+h2{font-size:1.18rem;margin:0}
+small{display:block;color:#d8cdc3;font-size:.92rem}
+a{color:#ffb36e;text-underline-offset:4px;display:inline-flex;align-items:center;justify-content:center;min-height:46px}
+section a{padding:10px 16px;font-weight:700;text-decoration:none;background:#38302a;border-radius:10px;color:#fff5ee;min-width:172px}
+section.preferred{border-color:#ff943e;background:linear-gradient(120deg,#301e10,#191715)}
+section.preferred a{background:#ff983f;color:#180e05}
+nav{display:flex;flex-wrap:wrap;gap:0 20px;justify-content:center}
+footer{text-align:center;margin-top:24px;padding-top:20px;border-top:1px solid #423831}
+footer h2{font-size:1rem}
+a:hover{filter:brightness(1.22);text-decoration:underline}
+a:focus-visible{outline:3px solid #ffd25a;outline-offset:4px}
+@media(max-width:500px){section a{width:100%}section{padding:14px;gap:9px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<img src="kelani.png" width="80" height="80" alt="">
+<h1>Download Kelani SBD Tracker</h1>
+<p>Plan your squat, bench press and deadlift, log workouts and track your progress offline.</p>
+</header>
+<div id="stores">
+<section id="android"><div><h2>Android 7.0+</h2><small>One-time purchase</small></div>
+<a href="https://play.google.com/store/apps/details?id=com.kelani.sbdtracker&amp;referrer=utm_source%3Dkelani_download%26utm_medium%3Dreferral">Google Play</a></section>
+<section id="windows"><div><h2>Windows</h2><small>One-time purchase</small></div>
+<a href="https://apps.microsoft.com/detail/9P8L4HZD8BFD?cid=kelani-download">Microsoft Store</a></section>
+<section id="ubuntu"><div><h2>Ubuntu · amd64</h2><small>Free download · Optional contribution</small></div>
+<a href="https://kelburgos.itch.io/kelani-sbd-tracker-ubuntu">itch.io (.deb)</a></section>
+</div>
+<footer>
+<h2>Free Android downloads</h2>
+<nav aria-label="Free Android downloads">
+<a href="https://github.com/mburgosfr-star/kelani-sbd-tracker/releases/latest">GitHub Releases</a>
+<a href="https://apt.izzysoft.de/packages/com.kelani.sbdtracker">IzzyOnDroid</a>
+<a href="https://kelburgos.itch.io/kelani-sbd-tracker-android">itch.io</a>
+</nav>
+<a href="https://github.com/mburgosfr-star/kelani-sbd-tracker">Kelani on GitHub</a>
+</footer>
+</main>
+<script>
+const ua = navigator.userAgent;
+const platform = navigator.userAgentData?.platform || '';
+const preferred = /Android/i.test(platform || ua) ? 'android'
+  : /Windows/i.test(platform || ua) ? 'windows'
+  : /Ubuntu/i.test(ua) && /x86_64|amd64/i.test(ua) ? 'ubuntu' : null;
+if (preferred) {
+  const store = document.getElementById(preferred);
+  store.classList.add("preferred");
+  document.getElementById("stores").prepend(store);
+}
+</script>
+</body>
+</html>
