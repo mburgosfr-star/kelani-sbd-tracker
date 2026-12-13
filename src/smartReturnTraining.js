@@ -165,3 +165,81 @@ export function restoreSmartReturnTraining(workout) {
     ? workout.smartReturnBaseline
     : workout;
 }
+
+export const LOAD_REDUCTIONS = [0, 10, 20, 30];
+
+export function normalizeLiftReductions(value) {
+  return Object.fromEntries(['Squat', 'Bench', 'Deadlift'].map(lift =>
+    [lift, LOAD_REDUCTIONS.includes(value?.[lift]) ? value[lift] : 0]));
+}
+
+export function buildReducedWorkout(workout, choices, ongoing = false) {
+  if (workout?.completed) return workout;
+  const baseline = restoreSmartReturnTraining(workout);
+  if (!canChooseSmartReturnTraining(baseline)) return workout;
+  const reductions = normalizeLiftReductions(choices);
+  const increment = normalizeWeightRounding(baseline.weightRounding).training;
+  const lifts = baseline.lifts.map(block => {
+    const reduction = reductions[block.lift];
+    if (!reduction) return block;
+    const max = baseline.smartLoadMaxes?.[block.lift] || trainingMaxForBlock(block);
+    const sets = block.sets.map(set => {
+      if (set.weightLimitUnavailable || !(set.weight > 0)) return set;
+      // Start from the equipment-adjusted plan, including its rep target.
+      const weight = Math.min(set.weight, roundedLoad(set.weight, 1 - reduction / 100, increment));
+      const exact = max > 0 ? weight / max : 0;
+      const pct = exact ? roundPercent(exact) : set.pct;
+      const adjusted = { ...set, weight, originalWeight: weight, pct, originalPct: pct,
+        returnOriginalWeight: set.weight };
+      delete adjusted.weightLimitPrescription;
+      if (exact) adjusted.precisePct = exact;
+      if (set.prescribedPct) adjusted.prescribedPct = pct;
+      return adjusted;
+    });
+    const warmups = sets.some(set => set.weightLimitUnavailable) ? block.warmups : generateWarmups(sets, block.lift);
+    return { ...block, sets, warmups };
+  });
+  if (lifts.every((block, i) => block === baseline.lifts[i])) return baseline;
+  return { ...baseline, smartReturnTraining: true, smartReturnTrainingVersion: SMART_RETURN_TRAINING.version,
+    smartReturnBaseline: baseline, liftReductions: reductions, ongoingReduction: ongoing,
+    lifts, sets: lifts[0].sets, warmups: lifts[0].warmups };
+}
+
+const recorded = set => set.done || set.failed || set.skipped;
+
+export function hasOpenLoad(block) {
+  return block.sets?.some(set => !recorded(set) && !set.weightLimitUnavailable);
+}
+
+export function adjustRemainingLoads(workout, choices, ongoing = false) {
+  if (workout?.type !== 'training' || workout.completed || !workout.lifts?.some(hasOpenLoad)) return workout;
+  const started = workout.lifts.some(block =>
+    block.warmups?.some(recorded) || block.sets.some(recorded) || block.prepItems?.some(item => item.done)
+  ) || workout.prepItems?.some(item => item.done);
+  const baseline = restoreSmartReturnTraining(workout);
+  const reductions = normalizeLiftReductions({ ...workout.liftReductions, ...choices });
+  const plan = buildReducedWorkout(baseline, reductions, ongoing);
+  if (!started) return plan;
+
+  const lifts = workout.lifts.map((block, index) => {
+    if (!hasOpenLoad(block) || reductions[block.lift] === (workout.liftReductions?.[block.lift] || 0)) return block;
+    const target = plan.lifts[index];
+    const sets = block.sets.map((set, i) => {
+      if (recorded(set) || set.weightLimitUnavailable) return set;
+      const next = target.sets[i];
+      if (!next) return set;
+      return { ...next, effortBaselineWeight: set.effortBaselineWeight ?? set.originalWeight ?? set.weight };
+    });
+    const previous = block.warmups || [];
+    const logged = previous.filter(recorded);
+    // Never reintroduce a warm-up once the work sets have started.
+    const warmups = block.sets.some(recorded) || (previous.length && logged.length === previous.length)
+      ? previous
+      : [...logged, ...(target.warmups || []).filter(set => !recorded(set) &&
+          set.weight > (logged.at(-1)?.weight || 0))];
+    return { ...block, sets, warmups };
+  });
+  return { ...workout, smartReturnTraining: true, smartReturnTrainingVersion: SMART_RETURN_TRAINING.version,
+    smartReturnBaseline: baseline, liftReductions: reductions, ongoingReduction: ongoing,
+    lifts, sets: lifts[0].sets, warmups: lifts[0].warmups };
+}

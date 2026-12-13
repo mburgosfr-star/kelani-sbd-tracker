@@ -54,10 +54,11 @@ function chart(data, dataKeys = ['oneRM', 'e1rm']) {
   />;
 }
 
-test('the 1RM band follows both solid lines and tapers where the values meet', () => {
+test.each([['oneRM', 'e1rm'], ['strength', 'eStrength'], ['strengthMax', 'eStrengthMax']])(
+  'the %s band follows both solid lines and tapers where the values meet', (actual, estimatedKey) => {
   render(chart([
-    { oneRM: 100, e1rm: 100 }, { oneRM: 100, e1rm: 110 }, { oneRM: 110, e1rm: 110 },
-  ]));
+    { [actual]: 4, [estimatedKey]: 4 }, { [actual]: 4, [estimatedKey]: 4.5 }, { [actual]: 4.5, [estimatedKey]: 4.5 },
+  ], [actual, estimatedKey]));
   const plot = screen.getByTestId('stats-line-chart');
   const [band, recorded, estimated] = plot.querySelectorAll('path');
   expect(band).toHaveAttribute('fill', '#ff8a3d');
@@ -77,7 +78,7 @@ test.each([
   ['a single workout', [{ oneRM: 100, e1rm: 105 }]],
   ['a missing estimate between workouts', [{ oneRM: 100, e1rm: 105 }, { oneRM: 100, e1rm: null }, { oneRM: 105, e1rm: 110 }]],
   ['a single series', [{ oneRM: 100, e1rm: 105 }, { oneRM: 105, e1rm: 110 }], ['oneRM']],
-  ['strength ratios', [{ strength: 3, eStrength: 3.1 }, { strength: 3, eStrength: 3.2 }], ['strength', 'eStrength']],
+  ['unrelated metrics', [{ a: 3, b: 3.1 }, { a: 3, b: 3.2 }], ['a', 'b']],
 ])('no 1RM band is drawn for %s', (_, data, keys) => {
   render(chart(data, keys));
   expect(screen.getByTestId('stats-line-chart').querySelector('path:not([fill="none"])')).toBeNull();

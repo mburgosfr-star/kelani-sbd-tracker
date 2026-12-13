@@ -208,3 +208,13 @@ test('manual and automatic starts use exactly the same new-cycle prescriptions',
   };
   expect(buildNextTrainingCycle(options)).toEqual(buildAutomaticNextSmartCycle(options));
 });
+
+test.each(['training', 'rest'])('the review and automatic transition recognise a final %s without a meet', type => {
+  const workoutSnapshot = { type, completed: true, number: 35, smartIdealRoute: { endsCycle: true } };
+  const history = [{ cycle: 3, workoutNumber: 35, workoutSnapshot }];
+  const context = { trainingModel: TRAINING_MODELS.SMART, currentCycle: 3, history };
+  expect(shouldAutomaticallyStartNextSmartCycle(context)).toBe(true);
+  expect(shouldAutomaticallyStartNextSmartCycle({ ...context, currentCycle: 4 })).toBe(false);
+  workoutSnapshot.smartIdealRoute.transitionPending = true;
+  expect(shouldAutomaticallyStartNextSmartCycle(context)).toBe(false);
+});

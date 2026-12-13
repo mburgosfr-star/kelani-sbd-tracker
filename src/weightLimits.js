@@ -129,11 +129,12 @@ export function applyWorkoutWeightLimits(workout, limits, bodyWeight, rounding) 
       // Use the effective load and rep count, even if the cap was applied
       // earlier and this workout is now being restored from storage.
       const recorded = previousWarmups.filter(finalized);
-      const lastRecordedWeight = Number(recorded.at(-1)?.weight) || 0;
+      const last = recorded.at(-1);
+      const lastRecordedWeight = Number(last?.originalWeight ?? last?.weight) || 0;
       const open = generateWarmups(sets).filter(set => set.weight > lastRecordedWeight);
       warmups = [...recorded, ...open.map(set => previousWarmups.find(previous =>
         !finalized(previous) && !previous.weightLimitUnavailable &&
-        previous.weight === set.weight && previous.reps === set.reps
+        (previous.originalWeight ?? previous.weight) === set.weight && previous.weight <= maximum && previous.reps === set.reps
       ) || set)];
 
       if (!block.smartPrescription?.fixedBackoffCount && block.smartPrescription?.completeGrid && !sets.some(setHasUserState) &&

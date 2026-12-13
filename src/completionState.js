@@ -1,8 +1,3 @@
-export function isOptionalBackoff(workout, set) {
-  return workout?.type === 'training' && workout.trainingApproach === 'powerbuilding' &&
-    workout.smartIdealRoute?.stage !== 'taper' && set?.labelKey === 'backoff';
-}
-
 export function getWorkoutAdjustmentDirections(workout = {}) {
   let lowered = false;
   let raised = false;
@@ -18,7 +13,7 @@ export function getWorkoutAdjustmentDirections(workout = {}) {
   for (const set of workSets) {
     if (!set || (!set.done && !set.failed && !set.skipped) || set.weightLimitUnavailable) continue;
     // originalWeight is the load offered to the lifter, after equipment limits.
-    compareWeight(set.weight, set.originalWeight);
+    compareWeight(set.weight, set.effortBaselineWeight ?? set.originalWeight);
     lowered ||= set.plannedReps != null && Number(set.reps) < Number(set.plannedReps);
   }
 

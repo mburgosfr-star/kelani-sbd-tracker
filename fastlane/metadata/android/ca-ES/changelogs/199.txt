@@ -1,0 +1,3 @@
+Registra cada sèrie per ordre. Prem × per marcar una sèrie com a fallada o ometre-la. Pots corregir les sèries anteriors.
+Redueix el pes de cada exercici durant la sessió. Només canvien les sèries pendents.
+Al final de cada cicle, consulta i comparteix els rècords i el progrés des que vas començar.

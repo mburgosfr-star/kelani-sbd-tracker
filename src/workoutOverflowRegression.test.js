@@ -162,6 +162,14 @@ test('Smart C1W1 keeps preparation, all accessories and completion reachable', (
   const complete = screen.getByRole('button', {
     name: translations.en.completeWorkout,
   });
+  expect(complete).toBeDisabled();
+  const finishedLifts = finishedMainSets.lifts.map(block => ({
+    ...block, warmups: block.warmups.map(w => ({ ...w, done: true, skipped: true })),
+  }));
+  view.rerender(<CurrentWorkout {...props} workout={{ ...finishedMainSets, lifts: finishedLifts }} />);
+  expect(complete).toBeDisabled();
+  const accessories = workout.accessories.map(acc => ({ ...acc, done: acc.done.map(() => true) }));
+  view.rerender(<CurrentWorkout {...props} workout={{ ...finishedMainSets, lifts: finishedLifts, accessories }} />);
   expect(complete).toBeEnabled();
   fireEvent.click(complete);
   expect(onComplete).toHaveBeenCalledOnce();

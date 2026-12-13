@@ -34,7 +34,7 @@ test.each(['en', 'nl', 'ca'])('milestone and generic cards use localized copy in
   expect(card.rows[0].gain).toMatch(/^\+.* kg$/);
   expect(card.rows[1].label).toBe(`${t.total} e1RM`);
   expect(card.rows[2].value).toBe(t.athleteLevelIntermediate);
-  expect(achievementShareText(card)).toContain(KELANI_DOWNLOAD_URL);
+  expect(achievementShareText(card)).toContain('https://mburgosfr-star.github.io/kelani-sbd-tracker/');
   expect(buildAchievementCard({ t }).footer).toBe(t.shareCardFooter);
   expect(buildAchievementCard({ t, kind: 'rest' }).rows).toEqual([]);
 });
@@ -79,7 +79,7 @@ test('milestone PNG shows the result and its gain separately, with the download 
     expect(ctx.fillRect.mock.calls[0][3]).toBeGreaterThanOrEqual(1080);
     const lastResult = drawings.filter(item => item.value.includes('kg')).at(-1);
     expect(lastResult.y).toBeLessThan(ctx.fillRect.mock.calls[0][3]);
-    expect(drawings.some(item => item.value.includes('github.com') || item.value === card.downloadLabel)).toBe(false);
+    expect(drawings.some(item => /github[.](com|io)/.test(item.value) || item.value === card.downloadLabel)).toBe(false);
     expect(achievementShareText(card)).toBe(`${card.downloadLabel}: ${card.url}`);
     expect(drawings.every(item => item.x >= 56 && item.x <= 1024)).toBe(true);
     const result = drawings.find(item => item.value === card.rows[0].value);
@@ -143,7 +143,7 @@ test('cycle renderer lays out every translated results panel and the progress ch
       const height = ctx.fillRect.mock.calls.filter(call => call[0] === 0).at(-1)[3];
       expect(drawings.every(item => item.y > 0 && item.y < height && item.x > 0 && item.x < 1080)).toBe(true);
       expect(drawings.some(item => item.value === translations[language].e1RM)).toBe(true);
-      expect(drawings.some(item => item.value.includes('github.com'))).toBe(false);
+      expect(drawings.some(item => /github[.](com|io)/.test(item.value))).toBe(false);
     }
     expect(ctx.arc).toHaveBeenCalled();
   } finally { context.mockRestore(); data.mockRestore(); vi.unstubAllGlobals(); }
@@ -239,7 +239,7 @@ test.each(['en', 'nl', 'ca'])('all six share types stay inside their image with 
       }
       if (kind !== 'milestone' && kind !== 'about') expect(drawings.every(item => item.align === 'center')).toBe(true);
       expect(drawings.some(item => item.value === t.dashboard)).toBe(false);
-      expect(drawings.some(item => item.value.includes('github.com'))).toBe(false);
+      expect(drawings.some(item => /github[.](com|io)/.test(item.value))).toBe(false);
       if (kind === 'workout') expect(drawings.some(item => item.value.includes(' · ') && item.value.includes('lb'))).toBe(false);
     }
   } finally { context.mockRestore(); data.mockRestore(); vi.unstubAllGlobals(); }

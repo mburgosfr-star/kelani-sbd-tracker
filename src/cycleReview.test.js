@@ -52,3 +52,11 @@ test('recognizes initial maxes in older backups without treating later manual up
   expect(review.points[0]).toEqual({ cycle: 0, total: 285 });
   expect(review.trainingDays).toBe(1);
 });
+
+test('counts distinct improved lift metrics and sessions once, including a recorded level change', () => {
+  const end = session(2, 1, [105, 80, 125]);
+  end[0].workoutSnapshot.milestoneCelebration = { achievements: [{ type: 'level', value: 'advanced' }] };
+  const review = buildCycleReview([...seeds, ...session(1, 1, [100, 75, 125]), ...end], 2);
+  expect(review).toMatchObject({ records: 4, lifetimeDays: 2, newLevel: 'advanced' });
+  expect(review.lifts.map(item => item.sinceStartEstimate)).toEqual([10, 10, 5]);
+});

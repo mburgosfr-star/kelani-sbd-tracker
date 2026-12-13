@@ -1,5 +1,6 @@
+import { readProfile } from './workoutPersistence';
 import {
-  buildSmartReturnTraining,
+  adjustRemainingLoads, buildReducedWorkout, buildSmartReturnTraining,
   SMART_RETURN_TRAINING,
   getDaysSinceLastCompletedWorkout,
   restoreSmartReturnTraining,
@@ -15,7 +16,8 @@ import { mergeGeneratedWorkoutStructure } from './workoutStateMerge';
 import { warmupLoadJumpsNeverIncrease } from './warmupAndPrepGeneration';
 import { formatSetPercentDisplay } from './workoutHistoryStats';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { CurrentWorkout } from './App';
+import { applyWorkoutWeightLimits } from './weightLimits';
+import App, { CurrentWorkout, resolveWorkoutEffortForCompletion } from './App';
 import { translations } from './translations';
 
 const options = {
@@ -261,7 +263,11 @@ test('the Workout screen places the reversible lighter choice beside completion'
   expect(actions).toContainElement(screen.getByRole('button', { name: translations.nl.smartReturnTrainingChoose }));
   expect(actions).toHaveStyle({ display: 'flex', gap: '8px' });
   fireEvent.click(screen.getByRole('button', { name: translations.nl.smartReturnTrainingChoose }));
-  expect(choose).toHaveBeenCalledWith(true);
+  expect(choose).not.toHaveBeenCalled();
+  fireEvent.click(screen.getAllByRole('button', { name: '−20%' })[0]);
+  fireEvent.click(screen.getByLabelText(translations.nl.liftLoadOngoing));
+  fireEvent.click(screen.getByRole('button', { name: translations.nl.save }));
+  expect(choose).toHaveBeenCalledWith(expect.objectContaining({ [workout.lifts[0].lift]: 20 }), true);
 
   view.rerender(<CurrentWorkout {...props} workout={buildSmartReturnTraining(workout)} />);
   expect(screen.getByTestId('smart-workout-explanation')).toHaveTextContent(translations.nl.smartReturnTrainingShort);
@@ -270,7 +276,7 @@ test('the Workout screen places the reversible lighter choice beside completion'
 });
 
 
-test.each(['nl', 'en', 'ca'])('lighter action is available in %s only for an untouched active Smart training workout', language => {
+test.each(['nl', 'en', 'ca'])('lighter action is available in %s until the active Smart workout has no open work sets', language => {
   const t = translations[language];
   const workout = generateWorkoutsForTrainingModel(TRAINING_MODELS.SMART, options)[0];
   const props = { trainingModel: TRAINING_MODELS.SMART, workout, currentCycle: 1,
@@ -278,6 +284,13 @@ test.each(['nl', 'en', 'ca'])('lighter action is available in %s only for an unt
     onChooseReturnTraining: vi.fn(), onComplete: vi.fn(), preparationMode: 'off', t };
   const view = render(<CurrentWorkout {...props} />);
   expect(screen.getByRole('button', { name: t.smartReturnTrainingChoose })).toBeEnabled();
+  const started = { ...workout, lifts: workout.lifts.map((block, i) => i ? block : {
+    ...block, warmups: block.warmups.map(set => ({ ...set, done: true })),
+  }) };
+  view.rerender(<CurrentWorkout {...props} workout={started} />);
+  fireEvent.click(screen.getByRole('button', { name: t.smartReturnTrainingChoose }));
+  expect(screen.getByText(t.remainingLoadHint)).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: t.cancel }));
   for (const override of [
     { isReadOnly: true },
     { canChangeReturnTraining: false },
@@ -285,9 +298,9 @@ test.each(['nl', 'en', 'ca'])('lighter action is available in %s only for an unt
     { workout: { ...workout, type: 'meet' } },
     { workout: { ...workout, type: 'rest' } },
     { trainingModel: TRAINING_MODELS.CLASSIC },
-    { workout: { ...workout, lifts: workout.lifts.map((block, index) => index ? block : {
-      ...block, sets: block.sets.map((set, si) => si ? set : { ...set, done: true }),
-    }) } },
+    { workout: { ...workout, lifts: workout.lifts.map(block => ({
+      ...block, sets: block.sets.map(set => ({ ...set, done: true })),
+    })) } },
   ]) {
     view.rerender(<CurrentWorkout {...props} {...override} />);
     expect(screen.queryByRole('button', { name: t.smartReturnTrainingChoose })).not.toBeInTheDocument();
@@ -316,3 +329,111 @@ test('upgrading a saved two-set return choice also upgrades the regular plan res
   })) };
   expect(mergeGeneratedWorkoutStructure([started], [baseline], [], 1)[0]).toEqual(started);
 });
+
+test('reducing one lift preserves capped reps, effort baseline and other lifts through reload and reset', () => {
+  const plan = generateWorkoutsForTrainingModel(TRAINING_MODELS.SMART, options)[0];
+  const lift = plan.lifts[0].lift;
+  const limits = { [lift]: 60 };
+  const regular = applyWorkoutWeightLimits(plan, limits);
+  const reduced = buildReducedWorkout(regular, { [lift]: 20 }, true);
+  expect(reduced.lifts.slice(1)).toEqual(regular.lifts.slice(1));
+  expect(reduced.accessories).toEqual(regular.accessories);
+  expect(reduced.lifts[0].sets.map(s => s.reps)).toEqual(regular.lifts[0].sets.map(s => s.reps));
+  expect(reduced.lifts[0].sets[0].weight).toBeLessThan(regular.lifts[0].sets[0].weight);
+  expect(reduced.lifts[0].warmups.every(s => s.weight < reduced.lifts[0].sets[0].weight)).toBe(true);
+  const saved = JSON.parse(JSON.stringify(reduced));
+  expect(applyWorkoutWeightLimits(saved, limits)).toEqual(saved);
+  expect(buildReducedWorkout(saved, { [lift]: 10 })).toEqual(buildReducedWorkout(regular, { [lift]: 10 }));
+  expect(buildReducedWorkout(saved, {})).toEqual(JSON.parse(JSON.stringify(regular)));
+  const set = saved.lifts[0].sets[0];
+  set.done = true;
+  expect(resolveWorkoutEffortForCompletion(saved, 'good')).toBe('good');
+  set.weight -= 2.5;
+  expect(resolveWorkoutEffortForCompletion(saved)).toBe('hard');
+});
+
+test('adjusting after warm-ups and again after the top set preserves logged work and uses absolute percentages', () => {
+  const block = { lift: 'Squat', warmups: [{ weight: 20, done: true }, { weight: 60, done: true }],
+    sets: [{ labelKey: 'topSet', weight: 120, reps: 3, pct: 0.9 },
+      { labelKey: 'backoff', weight: 100, reps: 5, pct: 0.75 }] };
+  const workout = { type: 'training', lifts: [block] };
+  const first = adjustRemainingLoads(workout, { Squat: 10 });
+  expect(first.warmups).toEqual(block.warmups);
+  expect(first.sets[1].weight).toBe(90);
+  first.sets[0].done = true;
+  const next = adjustRemainingLoads(JSON.parse(JSON.stringify(first)), { Squat: 20 });
+  expect(next.sets[0]).toEqual(first.sets[0]);
+  expect(next.sets[1].weight).toBe(80);
+  expect(next.warmups).toEqual(block.warmups);
+  const reset = adjustRemainingLoads(next, { Squat: 0 });
+  expect(reset.sets[1].weight).toBe(100);
+  expect(reset.sets[0]).toEqual(first.sets[0]);
+  next.sets[1].done = true;
+  expect(resolveWorkoutEffortForCompletion(next)).toBe('hard');
+  expect(adjustRemainingLoads(next, { Squat: 30 })).toBe(next);
+});
+
+test('a preselected reduction is neutral, further reductions count only once performed', () => {
+  const regular = generateWorkoutsForTrainingModel(TRAINING_MODELS.SMART, options)[0];
+  const lift = regular.lifts[0].lift;
+  const first = adjustRemainingLoads(regular, { [lift]: 10 }, true);
+  first.lifts[0].warmups.forEach(set => { set.done = true; });
+  first.lifts[0].sets[0].done = true;
+  const next = adjustRemainingLoads(first, { [lift]: 20 }, true);
+  expect(resolveWorkoutEffortForCompletion(next, 'good')).toBe('good');
+  expect(next.lifts[0].sets[1].effortBaselineWeight).toBe(first.lifts[0].sets[1].weight);
+  next.lifts[0].sets[1].done = true;
+  expect(resolveWorkoutEffortForCompletion(next)).toBe('hard');
+});
+
+test('mid-session percentages use the capped load and leave completed lifts and skipped work intact', () => {
+  const limits = { Deadlift: 100 };
+  const workout = applyWorkoutWeightLimits({ type: 'training', lifts: [
+    { lift: 'Bench', sets: [{ labelKey: 'topSet', weight: 60, done: true, reps: 1 }] },
+    { lift: 'Deadlift', sets: [{ labelKey: 'topSet', weight: 130, reps: 1, skipped: true, done: true },
+      { labelKey: 'backoff', weight: 120, reps: 5 }] },
+  ] }, limits);
+  const next = adjustRemainingLoads(workout, { Deadlift: 20 });
+  expect(next.lifts[0]).toBe(workout.lifts[0]);
+  expect(next.lifts[1].sets[0]).toBe(workout.lifts[1].sets[0]);
+  expect(next.lifts[1].sets[1]).toMatchObject({ weight: 80, reps: workout.lifts[1].sets[1].reps });
+  expect(applyWorkoutWeightLimits(next, limits).lifts[1].sets[1].weight).toBe(80);
+});
+
+test('the active workout saves a second reduction after a logged top set and survives reopening', async () => {
+  localStorage.clear();
+  const key = 'kel-powerlifting-user-data-v1';
+  localStorage.setItem('language', 'en');
+  localStorage.setItem(key, JSON.stringify({
+    version: 1, trainingModel: 'smart', currentCycle: 1, showWhatsNewAfterUpdates: false,
+    prs: { Squat: 150, Bench: 100, Deadlift: 200 }, history: [],
+  }));
+  const open = async () => {
+    const view = render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Workout' }, { timeout: 3000 }));
+    return view;
+  };
+  const view = await open();
+  const block = () => readProfile(localStorage).inProgress.workouts[0].lifts[0];
+  const initial = block();
+  const row = () => screen.getByTestId('workout-lift-grid-0');
+  const log = index => fireEvent.click(row().querySelectorAll('[data-testid="workout-circle-reps"]')[index].closest('button'));
+  const adjust = percent => {
+    fireEvent.click(screen.getByRole('button', { name: 'Adjust load' }));
+    fireEvent.click(screen.getAllByRole('button', { name: '−' + percent + '%' })[0]);
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  };
+  initial.warmups.forEach((_, i) => log(i));
+  adjust(10);
+  log(initial.warmups.length);
+  const top = block().sets[0];
+  expect(top.done).toBe(true);
+  expect(top.weight).toBeLessThan(initial.sets[0].weight);
+  adjust(20);
+  expect(block().sets[0]).toEqual(top);
+  const backoff = block().sets[1];
+  expect(Math.abs(backoff.weight - initial.sets[1].weight * 0.8)).toBeLessThanOrEqual(1.25);
+  view.unmount();
+  await open();
+  expect(block().sets.slice(0, 2)).toEqual([top, backoff]);
+}, 15000);

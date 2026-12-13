@@ -40,6 +40,7 @@ export function buildCycleReview(history = [], currentCycle = 1) {
     e1rm: achieved[lift].e1rm || null,
     oneRMGain: before[lift].oneRM > 0 && achieved[lift].oneRM > 0 ? achieved[lift].oneRM - before[lift].oneRM : null,
     e1RMGain: before[lift].e1rm > 0 && achieved[lift].e1rm > 0 ? achieved[lift].e1rm - before[lift].e1rm : null,
+    sinceStartEstimate: baseline[lift].e1rm > 0 && best[lift].e1rm > 0 ? best[lift].e1rm - baseline[lift].e1rm : null,
     sinceStartGain: baseline[lift].oneRM > 0 && best[lift].oneRM > 0 ? best[lift].oneRM - baseline[lift].oneRM : null,
   }));
   const completeTotal = maxes => LIFT_ORDER.every(lift => maxes[lift].oneRM > 0)
@@ -54,12 +55,38 @@ export function buildCycleReview(history = [], currentCycle = 1) {
   const meetNumbers = [...days].filter(([, type]) => type === 'meet').map(([number]) => number);
   const lastMeetNumber = meetNumbers.length ? Math.max(...meetNumbers) : null;
   const meet = lastMeetNumber === null ? null : calculateAchievedMaxesFromHistory(currentEntries.filter(entry => getEntryWorkoutNumber(entry) === lastMeetNumber));
+  const lifetimeDays = new Set(entries.filter(entry => !isBaselineEntry(entry) && !entry.manualMax &&
+    isCompletedHistoryEntry(entry) && !entry.restDay && entry.workoutSnapshot?.type !== 'rest' &&
+    getEntryWorkoutNumber(entry) > 0).map(entry => [getEntryCycle(entry), getEntryWorkoutNumber(entry)].join('/')));
+  const records = lifts.flatMap(item => [item.oneRMGain, item.e1RMGain]).filter(gain => gain > 0).length;
+  const levels = ['beginner', 'intermediate', 'advanced', 'elite', 'superhuman'];
+  let levelIndex = -1;
+  for (const entry of currentEntries) {
+    const achievements = entry.workoutSnapshot?.milestoneCelebration?.achievements;
+    if (!Array.isArray(achievements)) continue;
+    for (const item of achievements) {
+      if (item?.type === 'level') levelIndex = Math.max(levelIndex, levels.indexOf(item.value));
+    }
+  }
   return {
-    cycle, lifts, points,
+    cycle, lifts, points, records, lifetimeDays: lifetimeDays.size, newLevel: levels[levelIndex],
     trainingDays: [...days.values()].filter(type => type !== 'rest').length,
     restDays: [...days.values()].filter(type => type === 'rest').length,
     total: completeTotal(best),
     totalGain: completeTotal(best) !== null && completeTotal(baseline) !== null ? completeTotal(best) - completeTotal(baseline) : null,
     meetTotal: meet ? completeTotal(meet) : null,
   };
+}
+
+
+export function cycleHighlights(review, t) {
+  const level = ({ beginner: t.athleteLevelBeginner, intermediate: t.athleteLevelIntermediate,
+    advanced: t.athleteLevelAdvanced, elite: t.athleteLevelElite, superhuman: t.athleteLevelSuperhuman })[review.newLevel];
+  return [
+    level && [t.milestoneNewLevel, level],
+    review.records > 0 && [t.cycleRecords, review.records],
+    [t.cycleReviewTrainingDays, review.trainingDays],
+    [t.cycleReviewRestDays, review.restDays],
+    [t.cycleLifetime, review.lifetimeDays],
+  ].filter(Boolean).map(([label, value]) => ({ label, value: String(value) }));
 }

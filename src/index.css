@@ -203,6 +203,14 @@ button.kelani-sync-status[data-neutral] {
   --sync-accent: #d3c7ba;
 }
 
+button.kelani-sync-status[data-error] {
+  --sync-foreground: #ffc9c4;
+  --sync-border: #8d4038;
+  --sync-background: linear-gradient(110deg, #391d1b, #221211);
+  --sync-accent: #ff7468;
+  --sync-icon-ink: #33110e;
+}
+
 button.kelani-sync-status[data-success] {
   --sync-foreground: #b6efcf;
   --sync-border: #34674d;
@@ -798,4 +806,52 @@ button.onboarding-route-option:disabled {
   border: 2px solid #806e60;
   border-radius: 8px;
   font: inherit;
+}
+
+/* Reserve a small gutter between long loads in narrow set columns. */
+[data-workout-circle-item] > div:first-child:has(.workout-load) {
+  container-type: inline-size;
+}
+@container (max-width: 90px) {
+  .workout-load[data-long], .workout-load:has([role="img"]) {
+    font-size: clamp(12px, 17cqi, 1em);
+  }
+  .workout-load[data-long]:has([role="img"]) {
+    font-size: clamp(12px, 15.5cqi, 1em);
+  }
+}
+@container (max-width: 72px) {
+  .workout-load {
+    max-width: 95cqi;
+    white-space: normal;
+    text-align: center;
+  }
+}
+
+.kelani-button-grid.backup-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(7.5rem, (100% - 8px) / 2)), 1fr));
+}
+
+.kelani-button-grid.backup-actions > button {
+  width: 100% !important;
+  max-width: 100% !important;
+  min-height: 44px;
+  padding-inline: 6px !important;
+  white-space: normal;
+  word-break: normal;
+  overflow-wrap: normal;
+  hyphens: none;
+}
+
+.backup-actions > button:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
+.backup-footer {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr));
+  gap: 8px;
+  border-top: 1px solid #554b42;
+  padding-top: 14px;
 }

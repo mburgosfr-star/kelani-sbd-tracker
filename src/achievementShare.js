@@ -1,7 +1,7 @@
-import { buildCycleReview } from './cycleReview';
+import { buildCycleReview, cycleHighlights } from './cycleReview';
 import { formatWeightFromKg, formatEstimatedWeightFromKg, formatDecimalDisplay } from './workoutUnits';
 
-export const KELANI_DOWNLOAD_URL = 'https://github.com/mburgosfr-star/kelani-sbd-tracker';
+export const KELANI_DOWNLOAD_URL = 'https://mburgosfr-star.github.io/kelani-sbd-tracker/';
 const colors = { Squat: '#ff5c45', Bench: '#ff8a3d', Deadlift: '#ffd166' };
 const success = set => set.done && !set.failed && !set.skipped && Number(set.weight) > 0 && Number(set.reps) > 0;
 
@@ -60,15 +60,14 @@ export function buildAchievementCard({ kind = 'about', workout, celebration, his
     const result = (value, estimated = false) => value == null ? t.cycleReviewUnavailable
       : (estimated ? formatEstimatedWeightFromKg(value, weightUnit) : weight(value));
     cycleSummary = {
-      stats: [{ label: t.cycleReviewTrainingDays, value: String(review.trainingDays) },
-        { label: t.cycleReviewRestDays, value: String(review.restDays) }],
+      stats: cycleHighlights(review, t),
       title: t.cycleReviewResults, comparison: t.cycleReviewComparison,
       columns: [t.oneRM, t.e1RM],
       lifts: review.lifts.map(item => ({ label: label(item.lift), color: colors[item.lift],
         values: [result(item.oneRM), result(item.e1rm, true)],
         gains: [gain(item.oneRMGain), gain(item.e1RMGain)],
         gainColors: [item.oneRMGain, item.e1RMGain].map(value => value > 0 ? '#2ecc71' : value < 0 ? '#ff5c45' : '#bdb5ad'),
-        sinceStart: gain(item.sinceStartGain), sinceStartColor: item.sinceStartGain > 0 ? '#2ecc71' : item.sinceStartGain < 0 ? '#ff5c45' : '#bdb5ad',
+        estimateGain: gain(item.sinceStartEstimate), sinceStart: gain(item.sinceStartGain), sinceStartColor: item.sinceStartGain > 0 ? '#2ecc71' : item.sinceStartGain < 0 ? '#ff5c45' : '#bdb5ad',
       })),
       meet: review.meetTotal == null ? null : { label: t.cycleReviewMeetTotal, value: weight(review.meetTotal) },
       progressTitle: t.cycleReviewSinceStart,
@@ -117,7 +116,7 @@ export function buildAchievementCard({ kind = 'about', workout, celebration, his
   const context = [
     levelLabel,
     positiveInteger(cycle) ? `${t.cycle} ${Number(cycle)}` : null,
-    positiveInteger(number) ? `${t.workout} ${Number(number)}` : null,
+    kind !== 'cycle' && positiveInteger(number) ? `${t.workout} ${Number(number)}` : null,
   ].filter(Boolean);
   return { kind, title, subtitle, context, rows, ...(dashboardSummary ? { dashboardSummary } : {}), ...(cycleSummary ? { cycleSummary } : {}), ...(kind === 'rest' || workout?.type === 'rest' ? { restSummary: { message: t.restDayCompletedSaved } } : {}), footer: t.shareCardFooter, downloadLabel: t.shareDownload, url: KELANI_DOWNLOAD_URL };
 }
@@ -315,15 +314,16 @@ export async function renderAchievementCard(card) {
     y -= gap;
   } else if (card.cycleSummary) {
     const review = card.cycleSummary;
-    const statWidth = (width - 24) / 2;
-    const statHeight = 96 + Math.max(...review.stats.map(stat => wrap(stat.label, 34, statWidth - 40).length)) * 42.5;
-    review.stats.forEach((stat, index) => {
-      const x = left + index * (statWidth + 24);
-      panel(x, y, statWidth);
-      text(stat.value, x + statWidth / 2, y + 14, 64, orange, statWidth - 44);
-      text(stat.label, x + statWidth / 2, y + 96, 34, muted, statWidth - 44);
-    });
-    y += statHeight + 30;
+    for (let i = 0; i < review.stats.length; i += 2) {
+      const pair = review.stats.slice(i, i + 2);
+      const cell = width / pair.length;
+      const valueHeight = Math.max(...pair.map((stat, index) =>
+        text(stat.value, left + cell * (index + 0.5), y, 48, orange, cell - 16)));
+      y += valueHeight + 4;
+      y += Math.max(...pair.map((stat, index) =>
+        text(stat.label, left + cell * (index + 0.5), y, 32, muted, cell - 16))) + 18;
+    }
+    rule(y); y += 24;
     y += text(review.title, 540, y, 38, orange) + 8;
     y += text(review.comparison, 540, y, 32, muted) + 20;
     const col = [210, 540, 870];
@@ -349,14 +349,14 @@ export async function renderAchievementCard(card) {
     y += 20;
     rule(y); y += 26;
     y += text(review.progressTitle, 540, y, 38, orange) + 18;
-    const gainWidth = width / 3;
-    const gainHeight = Math.max(...review.lifts.map(lift => wrap(lift.label, 34, gainWidth - 20).length)) * 42.5;
-    review.lifts.forEach((lift, index) => {
-      const x = left + (index + 0.5) * gainWidth;
-      text(lift.label, x, y, 34, lift.color, gainWidth - 20);
-      text(lift.sinceStart, x, y + gainHeight + 8, 32, lift.sinceStartColor, gainWidth - 20);
-    });
-    y += gainHeight + 70;
+    review.columns.forEach((label, index) => text(label, col[index + 1], y, 34, muted, 300));
+    y += 50;
+    for (const lift of review.lifts) {
+      const heights = [text(lift.label, col[0], y, 34, lift.color, 230),
+        text(lift.sinceStart, col[1], y, 34, lift.sinceStartColor, 300),
+        text(lift.estimateGain, col[2], y, 34, lift.estimateGain.startsWith('+') ? '#2ecc71' : muted, 300)];
+      y += Math.max(...heights) + 10;
+    }
     if (review.total) y += text(review.total, 540, y, 38) + 16;
     if (review.points.length) {
       const chartTop = y + 12;

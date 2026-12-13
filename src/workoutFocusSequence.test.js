@@ -60,3 +60,11 @@ test('a shared movement selected for both lifts belongs to its first workout lif
   expect(getActiveMultiLiftStep(sharedWorkout, sharedSetup))
     .toEqual({ type: 'prep', liftIndex: 0, index: 0 });
 });
+
+test('optional preparation does not reclaim focus after a warm-up is skipped', () => {
+  const training = { ...workout(), type: 'training' };
+  Object.assign(training.lifts[0].warmups[0], { done: true, skipped: true });
+  expect(getActiveMultiLiftStep(training, workoutSetup)).toEqual({ type: 'set', liftIndex: 0, index: 0 });
+  training.lifts[0].sets[0].done = true;
+  expect(getActiveMultiLiftStep(training, workoutSetup)).toEqual({ type: 'prep', liftIndex: 1, index: 1 });
+});

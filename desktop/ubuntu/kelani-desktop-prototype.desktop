@@ -1,9 +1,9 @@
 [Desktop Entry]
 Type=Application
-Name=Kelani SBD Tracker Prototype
-Comment=Offline powerlifting tracker (test version)
-Comment[nl]=Offline powerliftingtracker (testversie)
-Comment[ca]=Seguiment d’aixecament de potència sense connexió (versió de prova)
+Name=Kelani SBD Tracker
+Comment=Offline powerlifting tracker
+Comment[nl]=Offline powerliftingtracker
+Comment[ca]=Seguiment d’aixecament de potència sense connexió
 Exec=/opt/kelani-desktop-prototype/kelani-desktop-prototype
 Icon=kelani-desktop-prototype
 Terminal=false

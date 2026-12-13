@@ -3,6 +3,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { setTimeout: delay } = require('node:timers/promises');
 
 const {
   packageName,
@@ -200,6 +201,30 @@ function parseItchDownloads(html) {
   return { version, apkId: apk[0][1], checksumId: checksum[0][1] };
 }
 
+async function fetchItchDownload(send, endpoint, { wait = delay, now = Date.now } = {}) {
+  const fallbackDelaysMs = [15000, 45000];
+  const maxDelayMs = 120000;
+  for (let attempt = 0; ; attempt += 1) {
+    const response = await send();
+    if (response.ok) return response;
+    const failure = `itch.io download flow at ${endpoint} returned HTTP ${response.status}.`;
+    if (response.status !== 429 || attempt >= fallbackDelaysMs.length) fail(failure);
+
+    const retryAfter = response.headers.get('retry-after')?.trim();
+    let waitMs = fallbackDelaysMs[attempt];
+    if (retryAfter) {
+      const requestedDelayMs = /^\d+$/.test(retryAfter)
+        ? Number(retryAfter) * 1000
+        : Date.parse(retryAfter) - now();
+      if (requestedDelayMs > maxDelayMs) fail(`${failure} Retry-After exceeds 120 seconds.`);
+      if (Number.isFinite(requestedDelayMs)) waitMs = Math.max(waitMs, requestedDelayMs);
+    }
+    await response.body?.cancel();
+    console.warn(`${failure} Retrying after ${waitMs / 1000} seconds.`);
+    await wait(waitMs);
+  }
+}
+
 async function getItchDownloads() {
   const cookies = new Map();
   let csrf;
@@ -211,11 +236,10 @@ async function getItchDownloads() {
       headers.Referer = page.href;
       headers['X-Requested-With'] = 'XMLHttpRequest';
     }
-    const response = await fetch(url, {
+    const response = await fetchItchDownload(() => fetch(url, {
       headers, redirect: 'error', signal: AbortSignal.timeout(30000),
       ...(page && { method: 'POST', body: new URLSearchParams({ csrf_token: csrf }) }),
-    });
-    if (!response.ok) fail(`itch.io download flow returned HTTP ${response.status}.`);
+    }), url.pathname);
     for (const value of response.headers.getSetCookie()) {
       const cookie = value.split(';', 1)[0];
       cookies.set(cookie.split('=', 1)[0], cookie);
@@ -486,4 +510,5 @@ module.exports = {
   parseItchDownloads,
   assertItchExternalRelease,
   checkDistribution,
+  fetchItchDownload,
 };

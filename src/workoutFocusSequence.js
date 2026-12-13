@@ -38,7 +38,12 @@ export function getActiveMultiLiftStep(workout, workoutSetup, preparationMode) {
     const prepIndex = (workout.prepItems || []).findIndex((item, index) =>
       prepOwners[index] === liftBlock.lift && !item.done
     );
-    if (prepIndex >= 0) return { type: 'prep', liftIndex, index: prepIndex };
+    // Preparation is a suggestion. Once training starts it must not reclaim focus.
+    const suggestPrep = workout.type !== 'training' || (
+      liftBlock.warmups?.length && !liftBlock.warmups.some(item => item.done) &&
+      !liftBlock.sets?.some(item => item.done)
+    );
+    if (prepIndex >= 0 && suggestPrep) return { type: 'prep', liftIndex, index: prepIndex };
 
     const warmupIndex = (liftBlock.warmups || []).findIndex(item => !item.done);
     if (warmupIndex >= 0) return { type: 'warmup', liftIndex, index: warmupIndex };

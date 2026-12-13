@@ -12,11 +12,17 @@ import {
 import { compareSyncWeighings, compareSyncWorkouts } from './profileSyncRecords';
 import { applyWorkoutResolutions, readWorkoutResolutions } from './profileSyncWorkoutResolution';
 
+export function getProfileSyncErrorKey(error) {
+  if (error?.name === 'QuotaExceededError') return 'profileSyncStorageFull';
+  if (error?.name === 'TimeoutError' || error?.status === 504) return 'profileSyncTimeout';
+  return 'profileSyncError';
+}
+
 // Calendar access and active sets belong to the installation.
 const deviceSettings = ['calendarIntegration', 'restTimeSeconds'];
 const sharedFields = [
   'restDurations', 'language', 'weightUnit', 'programProfile', 'accessoryMode', 'preparationMode', 'workoutSetup',
-  'weightRounding', 'weightLimits', 'trainingFocus', 'cooldownMode', 'squatVariant',
+  'weightRounding', 'weightLimits', 'savedLiftReductions', 'trainingFocus', 'cooldownMode', 'squatVariant',
   'deadliftVariant', 'benchPressVariant', 'showWhatsNewAfterUpdates', 'checkForUpdatesAutomatically',
   'smartIdealRouteStartCycle', 'meetPlannerAttempts', 'meetPrepChecklist',
   'strengthRatioMaxes', 'accessoryPRs', 'prs', 'oneRMs', 'currentCycle', 'trainingModel',
@@ -175,7 +181,7 @@ export async function applyInitialProfileBasis({
 }
 
 // Merge independent controls inside compound preferences just like top-level settings.
-const compoundPreferences = new Set(['restDurations', 'weightLimits', 'workoutSetup', 'weightRounding']);
+const compoundPreferences = new Set(['restDurations', 'weightLimits', 'savedLiftReductions', 'workoutSetup', 'weightRounding']);
 function mergePreference(previous, remote, device) {
   const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
   if (record(remote) && record(device) && (previous === undefined || record(previous))) {

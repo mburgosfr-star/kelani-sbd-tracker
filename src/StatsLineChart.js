@@ -104,19 +104,19 @@ function chartCoordinates(point, pointCount, yDomain) {
   };
 }
 
-function oneRMGapPath(data, xPosition, yPosition) {
+function estimateGapPath(data, actualKey, estimateKey, xPosition, yPosition) {
   const sections = [];
   for (let i = 1; i < data.length; i++) {
     const start = data[i - 1];
     const end = data[i];
-    if (![start.oneRM, start.e1rm, end.oneRM, end.e1rm].every(isChartValue)) continue;
-    if (Number(start.oneRM) === Number(start.e1rm) && Number(end.oneRM) === Number(end.e1rm)) continue;
+    if (![start[actualKey], start[estimateKey], end[actualKey], end[estimateKey]].every(isChartValue)) continue;
+    if (Number(start[actualKey]) === Number(start[estimateKey]) && Number(end[actualKey]) === Number(end[estimateKey])) continue;
 
     const x1 = xPosition(start.chartIndex);
     const x2 = xPosition(end.chartIndex);
     sections.push(
-      `M ${x1} ${yPosition(start.oneRM)} L ${x2} ${yPosition(end.oneRM)} ` +
-      `L ${x2} ${yPosition(end.e1rm)} L ${x1} ${yPosition(start.e1rm)} Z`
+      `M ${x1} ${yPosition(start[actualKey])} L ${x2} ${yPosition(end[actualKey])} ` +
+      `L ${x2} ${yPosition(end[estimateKey])} L ${x1} ${yPosition(start[estimateKey])} Z`
     );
   }
   return sections.join(' ');
@@ -154,9 +154,11 @@ function StatsLineChart({
     pointCount,
     yDomain
   ).y;
-  const estimate = series.find(item => item.key === 'e1rm');
-  const gapPath = estimate && dataKeys.includes('oneRM')
-    ? oneRMGapPath(visibleData, xPosition, yPosition)
+  const pair = [['oneRM', 'e1rm'], ['strength', 'eStrength'], ['strengthMax', 'eStrengthMax']]
+    .find(keys => keys.every(key => dataKeys.includes(key)));
+  const estimate = pair && series.find(item => item.key === pair[1]);
+  const gapPath = estimate
+    ? estimateGapPath(visibleData, pair[0], pair[1], xPosition, yPosition)
     : '';
 
   function selectPoint(point) {

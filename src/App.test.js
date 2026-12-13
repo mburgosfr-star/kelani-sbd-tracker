@@ -1141,21 +1141,14 @@ test('modals use the available dynamic viewport before enabling internal scrolli
   });
 });
 
-test('preparation uses one compact five-column grid row', () => {
+test('preparation distributes the available width and aligns circles across wrapped labels', () => {
   expect(preparationGridStyle()).toMatchObject({
-    display: 'grid',
-    gridTemplateColumns: 'repeat(5, minmax(0, 1fr))',
+    display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end',
   });
-});
-
-test('compact preparation labels reserve two aligned, readable text lines', () => {
-  expect(compactPrepLabelStyle()).toMatchObject({
-    fontSize: 'clamp(12px, 3vw, 14px)',
-    lineHeight: 1.1,
-    height: '2.2em',
-    WebkitLineClamp: 2,
-    overflow: 'hidden',
-  });
+  const label = compactPrepLabelStyle();
+  expect(label).toMatchObject({ overflowWrap: 'normal', wordBreak: 'normal', hyphens: 'none' });
+  expect(label).not.toHaveProperty('WebkitLineClamp');
+  expect(label).not.toHaveProperty('height');
 });
 
 test('only the current graph endpoint adopts the rounded live e1RM', () => {
@@ -2413,7 +2406,7 @@ test('every Smart set has a phase label without breaking the five-column grid', 
   fireEvent.click(await screen.findByRole('button', { name: 'Workout' }));
 
   const squatGrid = await screen.findByTestId('workout-lift-grid-0');
-  expect(squatGrid).toHaveStyle({ gridTemplateColumns: 'repeat(10, minmax(0, 1fr))' });
+  expect(squatGrid).toHaveStyle({ gridTemplateColumns: 'repeat(60, minmax(0, 1fr))' });
   expect(squatGrid.querySelectorAll('[data-workout-circle-item="true"]')).toHaveLength(3);
   expect(squatGrid.children[0]).toHaveStyle({ display: 'contents' });
   expect(squatGrid.children[1]).toHaveAttribute('data-testid', 'workout-set-group');
@@ -2423,9 +2416,9 @@ test('every Smart set has a phase label without breaking the five-column grid', 
   expect(Array.from(benchGrid.querySelectorAll('[data-testid="workout-phase-tag"]')).map(tag => tag.textContent))
     .toEqual(['TOP', 'BO', 'BO']);
   const [warmup, top, backoff] = squatGrid.querySelectorAll('[data-workout-circle-item="true"]');
-  expect(warmup).toHaveStyle({ gridColumn: '3 / span 2', gridRow: '1' });
-  expect(top).toHaveStyle({ gridColumn: '5 / span 2', gridRow: '1' });
-  expect(backoff).toHaveStyle({ gridColumn: '7 / span 2', gridRow: '1' });
+  expect(warmup).toHaveStyle({ gridColumn: '1 / span 20', gridRow: '1' });
+  expect(top).toHaveStyle({ gridColumn: '21 / span 20', gridRow: '1' });
+  expect(backoff).toHaveStyle({ gridColumn: '41 / span 20', gridRow: '1' });
   expect(screen.queryByTestId('workout-warmup-label-0')).not.toBeInTheDocument();
   expect(screen.queryByTestId('workout-work-sets-label-0')).not.toBeInTheDocument();
 });
@@ -2791,13 +2784,15 @@ test('settings combines About and Updates in one modal', async () => {
 
   fireEvent.click(within(screen.getByTestId('regular-settings-cluster')).getByRole('button', { name: 'About & Updates' }));
 
-  expect(screen.getByRole('heading', { name: 'About & Updates' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: translations.en.appName })).toBeInTheDocument();
   expect(screen.getByLabelText('Automatically check for updates')).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Check now' })).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Support' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Share usage data' })).not.toBeInTheDocument();
-  const mainActionButtons = ['Share Kelani', 'Email Kelani', 'GitHub repo', 'IzzyOnDroid (NeoStore)',
-    'Support Kelani', 'View updates', 'Check now', 'Close']
+  expect(screen.queryByRole('button', { name: 'GitHub repo' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'IzzyOnDroid (NeoStore)' })).not.toBeInTheDocument();
+  const mainActionButtons = ['Share Kelani', 'Contact',
+    'Support Kelani', translations.en.whatsNewView, 'Check now', 'Close']
     .map(name => screen.getByRole('button', { name }));
   expect(screen.queryByRole('button', { name: 'Feedback' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Share your experience' })).not.toBeInTheDocument();
@@ -2807,29 +2802,29 @@ test('settings combines About and Updates in one modal', async () => {
     expect(button.parentElement).toHaveClass('kelani-button-grid');
   });
   const openSpy = jest.spyOn(window, 'open').mockImplementation(() => {});
-  fireEvent.click(screen.getByRole('button', { name: 'Email Kelani' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Contact' }));
   expect(openSpy).toHaveBeenCalledWith('mailto:mburgosfr@gmail.com?subject=Kelani', '_blank', 'noopener,noreferrer');
   fireEvent.click(screen.getByRole('button', { name: 'Support Kelani' }));
   expect(openSpy).toHaveBeenCalledWith('https://github.com/sponsors/mburgosfr-star?frequency=one-time', '_blank', 'noopener,noreferrer');
 
-  const projectButton = screen.getByRole('button', { name: 'Project & Verification' });
+  const projectButton = screen.getByRole('button', { name: 'About Kelani' });
   expect(projectButton.querySelector('[aria-hidden="true"]')).toHaveTextContent('i');
   fireEvent.click(projectButton);
-  expect(screen.getByRole('heading', { name: 'Project & Verification' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'About Kelani' })).toBeInTheDocument();
   const backgroundModal = screen.getByRole('heading', {
-    name: 'About & Updates', hidden: true,
+    name: translations.en.appName, hidden: true,
   }).parentElement.parentElement;
   expect(backgroundModal).toHaveAttribute('inert');
   expect(backgroundModal.style.zIndex).toBe('650');
-  expect(screen.getByRole('heading', { name: 'Project & Verification' })
+  expect(screen.getByRole('heading', { name: 'About Kelani' })
     .parentElement.parentElement.style.zIndex).toBe('660');
   expect(screen.queryByRole('button', { name: 'Support' })).not.toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: 'GitHub repo' })).not.toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: 'IzzyOnDroid (NeoStore)' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'GitHub repo' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'IzzyOnDroid (NeoStore)' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Verify release' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Back' })).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Close' })).not.toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Verify release' }).parentElement.parentElement)
+  expect(screen.getByRole('button', { name: 'Verify release' }).parentElement)
     .toBe(screen.getByRole('button', { name: 'Back' }).parentElement);
   const packageValue = screen.getByText(/com\.kelani\.sbdtracker/);
   expect(packageValue).toBeInTheDocument();
@@ -2853,12 +2848,13 @@ test('settings combines About and Updates in one modal', async () => {
   openSpy.mockRestore();
 
   fireEvent.click(screen.getByRole('button', { name: 'Back' }));
-  expect(screen.getByRole('heading', { name: 'About & Updates' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: translations.en.appName })).toBeInTheDocument();
   expect(screen.getByLabelText('Automatically check for updates')).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'GitHub repo' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'GitHub repo' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'IzzyOnDroid (NeoStore)' })).not.toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Close' }).style.width)
     .toBe(screen.getByRole('button', { name: 'Check now' }).style.width);
-  const updatesRow = screen.getByRole('button', { name: 'View updates' }).parentElement;
+  const updatesRow = screen.getByRole('button', { name: translations.en.whatsNewView }).parentElement;
   expect(updatesRow).toHaveClass('kelani-button-grid');
   expect(updatesRow.children).toHaveLength(1);
   const checkRow = screen.getByRole('button', { name: 'Check now' }).parentElement;
@@ -3092,6 +3088,16 @@ test('the sync action occupies the middle header column and keeps its accessible
   expect(onOpenSync).toHaveBeenCalledOnce();
 });
 
+test('the sync action distinguishes an error from a successful sync', () => {
+  const { rerender } = render(<AppHeader syncStatus="error" />);
+  expect(screen.getByRole('button', { name: translations.en.profileSyncError })).toHaveAttribute('data-error');
+
+  rerender(<AppHeader syncStatus="synced" />);
+  const synced = screen.getByRole('button', { name: translations.en.profileSyncHealthy });
+  expect(synced).toHaveAttribute('data-success');
+  expect(synced).not.toHaveAttribute('data-error');
+});
+
 
 test.each(['en', 'nl', 'ca'])('completed Program results group actual sets without mixing outcomes in %s', language => {
   const t = translations[language];
@@ -3242,13 +3248,13 @@ test('full reset is available only through Data and still requires a separate de
   const before = localStorage.getItem(key);
   const deleteButton = screen.getByRole('button', { name: 'Delete all data' });
   const closeButton = screen.getByRole('button', { name: 'Close' });
-  expect(deleteButton.parentElement).toBe(closeButton.parentElement);
-  expect(deleteButton.parentElement).toBe(screen.getByRole('button', { name: 'Export' }).parentElement);
+  const exportButton = screen.getByRole('button', { name: 'Export' });
+  const importButton = screen.getByRole('button', { name: 'Import' });
+  expect(exportButton.parentElement).toBe(importButton.parentElement);
+  expect(deleteButton.parentElement).not.toBe(closeButton.parentElement);
+  expect(deleteButton.parentElement).not.toBe(exportButton.parentElement);
+  expect(closeButton.parentElement).not.toBe(exportButton.parentElement);
   expect(deleteButton.parentElement).toHaveClass('kelani-button-grid');
-  expect(deleteButton.parentElement.style.borderTop).toBe('');
-  expect(deleteButton.parentElement.style.paddingTop).toBe('');
-  expect(deleteButton.style.width).toBe(closeButton.style.width);
-  expect(deleteButton.style.width).toBe(screen.getByRole('button', { name: 'Export' }).style.width);
   fireEvent.click(deleteButton);
   expect(screen.queryByTestId('data-backup-manager')).not.toBeInTheDocument();
   expect(screen.getByRole('heading', { name: 'Delete All Data?' })).toBeInTheDocument();
@@ -3276,12 +3282,12 @@ test('header logo and centered version open About without changing workout data'
   expect(version.querySelector('[aria-hidden="true"]')).toHaveTextContent('i');
   const dashboard = screen.getByRole('heading', { name: translations.en.dashboard });
   fireEvent.click(logo);
-  expect(screen.getByRole('heading', { name: translations.en.aboutAndUpdates })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: translations.en.appName })).toBeInTheDocument();
   expect(dashboard).toBeInTheDocument();
   expect(screen.queryByRole('heading', { name: translations.en.settings })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: translations.en.close }));
   expect(dashboard).toBeInTheDocument();
-  expect(screen.queryByRole('heading', { name: translations.en.aboutAndUpdates })).not.toBeInTheDocument();
+  expect(screen.queryByRole('heading', { name: translations.en.appName })).not.toBeInTheDocument();
   const saved = readProfile(localStorage);
   expect(saved.currentCycle).toBe(2);
   expect(saved.prs).toEqual({ Squat: 100, Bench: 75, Deadlift: 125 });
@@ -3591,7 +3597,7 @@ test('Program opens earlier and next-cycle workouts read-only without replacing 
   expect(JSON.parse(localStorage.getItem(key)).history).toEqual(before.history);
 }, 15000);
 
-test.each([[1, [4, 6]], [2, [3, 5, 7]], [3, [2, 4, 6, 8]], [4, [1, 3, 5, 7, 9]]])(
+test.each([[1, [1, 31]], [2, [1, 21, 41]], [3, [1, 16, 31, 46]], [4, [1, 13, 25, 37, 49]]])(
   '%i warmups and the top set share a centered row above five backoffs', (count, columns) => {
   const block = {
     lift: 'Bench',
@@ -3605,12 +3611,12 @@ test.each([[1, [4, 6]], [2, [3, 5, 7]], [3, [2, 4, 6, 8]], [4, [1, 3, 5, 7, 9]]]
     trainingModel="smart" currentCycle={1} totalWorkouts={28} isReadOnly t={translations.en} />);
   const cells = screen.getByTestId('workout-lift-grid-0').querySelectorAll('[data-workout-circle-item="true"]');
   expect(Array.from(cells, cell => [cell.style.gridRow, cell.style.gridColumn])).toEqual([
-    ...columns.map(column => ['1', column + ' / span 2']),
-    ...[1, 3, 5, 7, 9].map(column => ['2', column + ' / span 2']),
+    ...columns.map(column => ['1', column + ' / span ' + 60 / columns.length]),
+    ...[1, 13, 25, 37, 49].map(column => ['2', column + ' / span 12']),
   ]);
 });
 
-test('Powerbuilding can finish after three of five backoffs once every required lift is logged', () => {
+test('Powerbuilding requires an explicit result for each backoff', () => {
   const block = lift => ({
     lift,
     sets: [
@@ -3623,12 +3629,77 @@ test('Powerbuilding can finish after three of five backoffs once every required 
   const props = { currentCycle: 1, totalWorkouts: 28, trainingModel: 'smart', onComplete: vi.fn(), t: translations.en };
   const view = render(<CurrentWorkout workout={workout} {...props} />);
   const finish = () => screen.getByRole('button', { name: translations.en.completeWorkout });
+  expect(finish()).toBeDisabled();
+  for (const lift of workout.lifts) {
+    for (const set of lift.sets.filter(set => !set.done)) Object.assign(set, { done: true, skipped: true, failed: true });
+  }
+  view.rerender(<CurrentWorkout workout={workout} {...props} />);
   fireEvent.click(finish());
   expect(props.onComplete).toHaveBeenCalledOnce();
   expect(resolveWorkoutEffortForCompletion(workout)).toBe('hard');
-  view.rerender(<CurrentWorkout workout={{ ...workout, trainingApproach: 'powerlifting' }} {...props} />);
-  expect(finish()).toBeDisabled();
+  expect(finish()).toBeEnabled();
   workout.lifts[1].sets[0].done = false;
   view.rerender(<CurrentWorkout workout={workout} {...props} />);
   expect(finish()).toBeDisabled();
+});
+
+test('training locks later circles, keeps corrections and ignores warm-up skips for feedback', () => {
+  const t = translations.en;
+  const workout = { type: 'training', number: 1, prepItems: [], lifts: [
+    { lift: 'Squat', warmups: [{ weight: 20, reps: 5, done: false }], sets: [
+      { labelKey: 'topSet', weight: 100, reps: 3, done: false },
+      { labelKey: 'backoff', weight: 80, reps: 5, done: false },
+    ] },
+  ], accessories: [{ name: 'Row', weights: [20, 20], reps: 8, done: [false, false] }] };
+  const props = { workout, t, currentCycle: 1, totalWorkouts: 28, onToggleMeetWarmup: vi.fn(), trainingModel: 'smart' };
+  const view = render(<CurrentWorkout {...props} />);
+  const refresh = () => view.rerender(<CurrentWorkout {...props} workout={{ ...workout }} />);
+  const finish = () => screen.getByRole('button', { name: t.completeWorkout });
+  const circles = () => screen.getAllByTestId('workout-circle-reps').map(item => item.closest('button'));
+  const states = () => circles().map(b => !b.disabled);
+  expect(states()).toEqual([true, false, false, false, false]);
+  fireEvent.click(screen.getByRole('button', { name: t.skipWarmup }));
+  expect(props.onToggleMeetWarmup).toHaveBeenCalledWith(0, 0, true);
+  const { warmups, sets } = workout.lifts[0];
+  Object.assign(warmups[0], { done: true, skipped: true });
+  refresh();
+  expect(resolveWorkoutEffortForCompletion(workout)).toBeNull();
+  expect(states()).toEqual([true, true, false, false, false]);
+  sets[0].done = true;
+  sets[1].done = true;
+  refresh();
+  expect(states()).toEqual([true, true, true, true, false]);
+  expect(finish()).toBeDisabled();
+  workout.accessories[0].done = [true, true];
+  refresh();
+  expect(finish()).toBeEnabled();
+  sets[0].done = false;
+  refresh();
+  expect(finish()).toBeDisabled();
+  expect(circles()[1]).toBeEnabled();
+});
+
+test('single lift: reopening a set returns focus without clearing later results', () => {
+  const t = translations.nl;
+  const workout = { type: 'training', number: 1, lift: 'Squat', prepItems: [], accessories: [],
+    warmups: [{ weight: 20, reps: 5, done: true, skipped: true }],
+    sets: [{ labelKey: 'topSet', weight: 100, reps: 1, done: true },
+      { labelKey: 'backoff', weight: 80, reps: 5, done: true },
+      { labelKey: 'backoff', weight: 80, reps: 5, done: false }] };
+  const props = { t, currentCycle: 1, totalWorkouts: 28, onToggleSet: vi.fn(), onToggleWarmup: vi.fn() };
+  const view = render(<CurrentWorkout {...props} workout={workout} />);
+  const circles = () => screen.getAllByTestId('workout-circle-reps').map(item => item.closest('button'));
+  expect(circles()[3]).toBeEnabled();
+  fireEvent.click(circles()[1]);
+  expect(props.onToggleSet).toHaveBeenCalledWith(0);
+  workout.sets[0] = cycleWorkoutSetReps(cycleWorkoutSetReps(workout.sets[0]));
+  view.rerender(<CurrentWorkout {...props} workout={{ ...workout }} />);
+  expect(circles()[1].style.animation).toContain('kelaniActiveWorkoutCirclePulse');
+  expect(circles()[2]).toBeEnabled();
+  expect(circles()[2]).toHaveTextContent('✓');
+  expect(circles()[3]).toBeDisabled();
+  fireEvent.click(circles()[3]);
+  expect(props.onToggleSet).toHaveBeenCalledTimes(1);
+  fireEvent.click(circles()[0]);
+  expect(props.onToggleWarmup).toHaveBeenCalledWith(0);
 });

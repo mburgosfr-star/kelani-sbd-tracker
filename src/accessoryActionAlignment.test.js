@@ -36,11 +36,11 @@ test('centers three accessory actions independently from the five-column set gri
   const setGrid = view.getByTestId('workout-accessory-group-grid');
   const actionGrid = view.getByTestId('workout-accessory-action-grid');
 
-  expect(setGrid.style.gridTemplateColumns).toBe('repeat(10, minmax(0, 1fr))');
+  expect(setGrid.style.gridTemplateColumns).toBe('repeat(60, minmax(0, 1fr))');
   expect(view.getAllByTestId(/workout-accessory-set-item-/).map(item => item.style.gridColumn))
-    .toEqual(['3 / span 2', '5 / span 2', '7 / span 2']);
+    .toEqual(['1 / span 20', '21 / span 20', '41 / span 20']);
   expect(actionGrid.style.gridTemplateColumns)
-    .toBe('repeat(3, clamp(50px, 12vw, 58px))');
+    .toBe('repeat(3, minmax(0, 1fr))');
   expect(actionGrid.style.columnGap).toBe('0px');
   expect(actionGrid.style.justifyItems).toBe('center');
   expect(actionGrid.style.justifyContent).toBe('space-evenly');
@@ -50,7 +50,7 @@ test('centers three accessory actions independently from the five-column set gri
   const actionButtons = actionGrid.querySelectorAll('button');
   expect(actionButtons).toHaveLength(3);
   actionButtons.forEach(button => {
-    expect(button.style.width).toBe('clamp(50px, 12vw, 58px)');
+    expect(button.style.width).toBe('clamp(44px, 10.5vw, 52px)');
     expect(button.style.background).not.toBe('transparent');
     expect(button.querySelector('svg')).not.toBeNull();
   });

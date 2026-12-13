@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  applyInitialProfileBasis, readProfileSyncRecovery, resolveProfileSyncRecords, synchronizeInitialProfile,
+  applyInitialProfileBasis, getProfileSyncErrorKey, readProfileSyncRecovery, resolveProfileSyncRecords, synchronizeInitialProfile,
 } from './initialProfileSync';
 import { canChooseWeighing, canChooseWorkout } from './profileSyncMerge';
 import { parseWorkoutDateKey, workoutScheduleLocale } from './workoutScheduleDates';
@@ -11,18 +11,6 @@ import {
   PROFILE_SYNC_PREFERENCE_KEY, isInvalidProfileSyncSession, refreshProfileSyncSession,
   restoreProfileSyncSession, saveProfileSyncSession,
 } from './profileSyncSession';
-
-function readPreference(storage) {
-  try {
-    const value = JSON.parse(storage.getItem(PROFILE_SYNC_PREFERENCE_KEY));
-    return {
-      enabled: value?.enabled === true,
-      account: typeof value?.account === 'string' ? value.account : null,
-    };
-  } catch {
-    return { enabled: false, account: null };
-  }
-}
 
 function ProfileSyncReview({ t, language, comparison, onApply, buttonStyle }) {
   const [basis, setBasis] = useState('');
@@ -204,11 +192,11 @@ function ProfileMergeReview({ t, language, weightUnit, merged, onApply, buttonSt
 
 export default function ProfileSyncSection({
   session, setSession, t, language, weightUnit, service, storage, credentialStore, validateProfile,
-  onRestored, onSyncResolved, onSyncUnconfirmed, reviewRequest, onReviewOpened, exportRecovery, trigger, Modal, buttonStyle, inputStyle,
+  preference, setPreference,
+  onRestored, onSyncResolved, onSyncUnconfirmed, onSyncFailed, reviewRequest, onReviewOpened, exportRecovery, trigger, Modal, buttonStyle, inputStyle,
 }) {
   const [open, setOpen] = useState(false);
   const [noticeOnly, setNoticeOnly] = useState(false);
-  const [preference, setPreference] = useState(() => readPreference(storage));
   const [email, setEmail] = useState('');
   const [remember, setRemember] = useState(false);
   const [secureStorage, setSecureStorage] = useState(Boolean(credentialStore && !credentialStore.available));
@@ -467,9 +455,9 @@ export default function ProfileSyncSection({
       }
       else showMergeResult(result);
     }, failure => {
-      if (failure?.name === 'QuotaExceededError') return t.profileSyncStorageFull;
-      if (failure?.name === 'TimeoutError' || failure?.status === 504) return t.profileSyncTimeout;
-      return t.profileSyncError;
+      const errorKey = getProfileSyncErrorKey(failure);
+      onSyncFailed?.(errorKey);
+      return t[errorKey];
     });
   }
 

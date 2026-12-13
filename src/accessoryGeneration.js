@@ -1,4 +1,4 @@
-import { buildSmartReturnTraining } from './smartReturnTraining';
+import { buildReducedWorkout, buildSmartReturnTraining } from './smartReturnTraining';
 import { roundingPoliciesEqual } from './weightRounding';
 import { normalizeAccessoryMode } from './workoutHistoryStats';
 import {
@@ -517,7 +517,7 @@ export function applyAccessoryPlanToWorkouts(
     if (workout.smartReturnTraining && workout.type === generated.type &&
       workout.smartIdealRoute?.workoutNumber === generated.smartIdealRoute?.workoutNumber) {
       return !roundingPoliciesEqual(workout.weightRounding, generated.weightRounding) && !workoutHasUserProgress(workout)
-        ? buildSmartReturnTraining(generated) : workout;
+        ? (workout.liftReductions ? buildReducedWorkout(generated, workout.liftReductions, workout.ongoingReduction) : buildSmartReturnTraining(generated)) : workout;
     }
 
     // A route change may replace a lift or its intensity in the active day.

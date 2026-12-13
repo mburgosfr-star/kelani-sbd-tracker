@@ -68,7 +68,7 @@ test('aligns weight labels above rep circles in the shared grid', () => {
 
 test.each([3, 4])('meet centers %i warmups on one row and three attempts on their own row', count => {
   const view = render(
-    <WorkoutLiftGrid columnCount={10} testId="meet-lift-grid">
+    <WorkoutLiftGrid columnCount={60} testId="meet-lift-grid">
       <WarmupGrid
         compactGrid
         centeredMeetRow
@@ -94,20 +94,29 @@ test.each([3, 4])('meet centers %i warmups on one row and three attempts on thei
   );
 
   expect(view.getByTestId('meet-lift-grid').style.gridTemplateColumns)
-    .toBe('repeat(10, minmax(0, 1fr))');
+    .toBe('repeat(60, minmax(0, 1fr))');
   expect(view.getByTestId('meet-lift-grid').style.rowGap)
     .toBe('clamp(8px, 2vw, 10px)');
   expect(view.getByTestId('meet-lift-grid').style.marginBottom)
     .toBe('4px');
   expect(view.getByTestId('meet-lift-grid').style.getPropertyValue('--workout-circle-item-row-gap'))
     .toBe('clamp(6px, 0.8dvh, 9px)');
-  const expectedStarts = count === 3 ? [3, 5, 7] : [2, 4, 6, 8];
+  const expectedStarts = count === 3 ? [1, 21, 41] : [1, 16, 31, 46];
   view.getAllByTestId(/warmup-row-/).forEach((item, index) => {
-    expect(item.style.gridColumn).toBe(`${expectedStarts[index]} / span 2`);
+    expect(item.style.gridColumn).toBe(`${expectedStarts[index]} / span ${60 / count}`);
     expect(item.style.gridRow).toBe('1');
   });
   view.getAllByTestId('workout-set-circle-item').forEach((item, index) => {
-    expect(item.style.gridColumn).toBe(`${[3, 5, 7][index]} / span 2`);
+    expect(item.style.gridColumn).toBe(`${[1, 21, 41][index]} / span 20`);
     expect(item.style.gridRow).toBe('2');
   });
+});
+
+test('four warm-ups and two work sets each fill their own row', () => {
+  expect([0, 1, 2, 3].map(i => centeredMeetItemStyle(4, i).gridColumn))
+    .toEqual(['1 / span 15', '16 / span 15', '31 / span 15', '46 / span 15']);
+  expect([0, 1].map(i => centeredMeetItemStyle(2, i, 2))).toEqual([
+    { gridColumn: '1 / span 30', gridRow: 2 },
+    { gridColumn: '31 / span 30', gridRow: 2 },
+  ]);
 });

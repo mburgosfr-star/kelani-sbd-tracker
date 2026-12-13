@@ -1,5 +1,17 @@
 export const PROFILE_SYNC_PREFERENCE_KEY = 'kelani-profile-sync-v1';
 
+export function readProfileSyncPreference(storage) {
+  try {
+    const value = JSON.parse(storage.getItem(PROFILE_SYNC_PREFERENCE_KEY));
+    return {
+      enabled: value?.enabled === true,
+      account: typeof value?.account === 'string' ? value.account : null,
+    };
+  } catch {
+    return { enabled: false, account: null };
+  }
+}
+
 const invalidRefreshCodes = new Set([
   'refresh_token_not_found', 'refresh_token_already_used', 'session_not_found', 'session_expired',
 ]);

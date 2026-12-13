@@ -253,15 +253,15 @@ test.each([false, true])('keeps missed set labels red regardless of weight adjus
   expect(Boolean(screen.queryByLabelText(translations.en.weightLimitAdjusted))).toBe(adjusted);
 });
 
-test.each([false, true])('clears main-set feedback after an accessory is completed (missed: %s)', failed => {
+test.each([false, true])('no redundant main-set notice before or after an accessory is completed (missed: %s)', failed => {
   const missed = { labelKey: 'backoff', weight: 60, pct: 0.7, reps: 4, done: true, failed: true, skipped: true };
   const accessory = { name: 'Row', sets: 2, reps: 10, weight: 20, done: [false, false] };
   const workout = { number: 1, type: 'training', lift: 'Bench', sets: [missed, { ...missed }],
     prepItems: [], warmups: [], accessories: [accessory] };
   const view = renderCurrentWorkout(workout);
-  expect(screen.getByText(translations.en.lastSetSkipped)).toBeInTheDocument();
+  expect(screen.queryByText('Set missed.')).not.toBeInTheDocument();
   view.rerenderWorkout({ ...workout, accessories: [{ ...accessory, done: [true, false], failed: [failed, false], skipped: [failed, false] }] });
-  expect(screen.queryByText(translations.en.lastSetSkipped)).not.toBeInTheDocument();
+  expect(screen.queryByText('Set missed.')).not.toBeInTheDocument();
 });
 
 test('meet day labels every warm-up and each attempt in the workout grid', () => {
@@ -313,6 +313,7 @@ test.each(preparationContexts)('one translated preparation section appears befor
 
   workout.prepItems.forEach((item, itemIndex) => {
     const button = screen.getByRole('button', { name: t[item.labelKey], exact: true });
+    expect(button).toHaveTextContent(item.prescription);
     expect(button).toBeEnabled();
     expect(button.closest('[data-testid^="workout-lift-"]')).toBeNull();
     fireEvent.click(button);
@@ -688,4 +689,28 @@ test('adjusted sets use orange labels and circles with black reps when completed
   });
   expect(buttonForCount('0')).toHaveStyle({ background: FAILED_SET_COLOR });
   expect(within(buttonForCount('0')).getByTestId('workout-circle-status')).toHaveTextContent('✕');
+});
+
+test.each(['nl', 'en', 'ca'])('warm-up uses the work-set editor and matching action circles in %s', language => {
+  const t = translations[language];
+  const onWarmupWeight = vi.fn();
+  const onSkip = vi.fn();
+  render(<WarmupGrid warmups={[{ weight: 20, reps: 5 }]} referenceSets={[{ weight: 100 }]}
+    lift="Squat" activeIndex={0} t={t} onWarmupWeight={onWarmupWeight} onSkip={onSkip} />);
+  const circle = screen.getByTestId('workout-circle-reps').closest('button');
+  for (const caption of [t.actionEdit, t.actionRestore, t.actionSkip]) {
+    const button = screen.getByText(caption).parentElement.querySelector('button');
+    expect(button.style.width).toBe(circle.style.width);
+    expect(button.style.height).toBe(circle.style.height);
+    expect(button.style.borderRadius).toBe(circle.style.borderRadius);
+  }
+  fireEvent.click(screen.getByRole('button', { name: t.edit }));
+  const input = screen.getByRole('textbox');
+  fireEvent.change(input, { target: { value: '32,5' } });
+  fireEvent.keyDown(input, { key: 'Enter' });
+  expect(onWarmupWeight).toHaveBeenCalledWith(0, 32.5);
+  fireEvent.click(screen.getByRole('button', { name: t.restoreOriginalWeight }));
+  expect(onWarmupWeight).toHaveBeenLastCalledWith(0, null);
+  fireEvent.click(screen.getByRole('button', { name: t.skipWarmup }));
+  expect(onSkip).toHaveBeenCalledWith(0);
 });

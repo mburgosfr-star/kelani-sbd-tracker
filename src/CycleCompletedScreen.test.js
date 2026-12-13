@@ -1,3 +1,6 @@
+import App from './App';
+import { createWorkoutSetup } from './workoutSetup';
+import { generateWorkoutsForTrainingModel } from './smartTrainingEngine';
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { vi } from 'vitest';
@@ -15,7 +18,41 @@ test.each(['en', 'nl', 'ca'])('cycle review in %s offers sharing without a separ
   expect(screen.getByRole('heading', { name: t.cycleCompleted })).toBeInTheDocument();
   expect(screen.queryByText(t.restDayCompletedSaved)).not.toBeInTheDocument();
   expect(screen.getAllByRole('button')).toHaveLength(1);
-  fireEvent.click(screen.getByRole('button', { name: t.shareKelani }));
+  fireEvent.click(screen.getByRole('button', { name: t.shareCycle }));
   expect(onShare).toHaveBeenCalledOnce();
   expect(screen.queryByRole('button', { name: t.startNewCycle })).not.toBeInTheDocument();
+});
+
+test('finishing the last day without a meet opens the cycle review directly', async () => {
+  localStorage.clear();
+  localStorage.setItem('language', 'en');
+  const prs = { Squat: 160, Bench: 100, Deadlift: 200 };
+  const workoutSetup = createWorkoutSetup({ meetDayEnabled: false });
+  const plan = generateWorkoutsForTrainingModel('smart', {
+    squat: prs.Squat, bench: prs.Bench, deadlift: prs.Deadlift,
+    athleteLevel: 'intermediate', currentCycle: 1, history: [], workoutSetup,
+  });
+  const end = plan.findIndex(day => day.smartIdealRoute?.endsCycle);
+  expect(end).toBeGreaterThan(0);
+  const history = plan.slice(0, end).flatMap(workout => {
+    const lifts = (workout.lifts || []).map(block => ({ ...block,
+      sets: block.sets.map(set => ({ ...set, done: true })),
+      warmups: (block.warmups || []).map(set => ({ ...set, done: true })),
+    }));
+    const entry = { cycle: 1, workoutNumber: workout.number, restDay: workout.type === 'rest',
+      workoutSnapshot: { ...workout, lifts, completed: true, workoutEffort: 'good' } };
+    return lifts.length ? lifts.map(block => ({ ...entry, lift: block.lift })) : [entry];
+  });
+  localStorage.setItem('kel-powerlifting-user-data-v1', JSON.stringify({
+    version: 1, trainingModel: 'smart', currentCycle: 1, prs, oneRMs: prs,
+    bodyWeights: [{ bodyWeight: 100 }], history, workoutSetup, showWhatsNewAfterUpdates: false,
+  }));
+  render(<App />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Workout' }, { timeout: 3000 }));
+  fireEvent.click(screen.getByTestId('complete-rest-day-button'));
+  expect(await screen.findByTestId('cycle-completed-screen')).toHaveTextContent('Cycle 1');
+  expect(screen.getByRole('button', { name: translations.en.shareCycle })).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: translations.en.stats }));
+  expect(screen.queryByTestId('cycle-completed-screen')).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /view cycle/i })).not.toBeInTheDocument();
 });

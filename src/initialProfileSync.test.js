@@ -5,6 +5,7 @@ import App, { storeImportedBackup, validateImportedBackup } from './App';
 import ProfileSyncSection from './ProfileSyncSection';
 import { translations } from './translations';
 import { applyInitialProfileBasis, readProfileSyncRecovery, resolveProfileSyncRecords, synchronizeInitialProfile } from './initialProfileSync';
+import { readProfileSyncPreference } from './profileSyncSession';
 import { PROFILE_KEY, PROFILE_SYNC_BASE_KEY, readProfile, replaceProfile } from './workoutPersistence';
 import { calculatePrsFromHistory, getCompletedWorkoutCount } from './workoutHistoryStats';
 
@@ -108,7 +109,7 @@ test('the ordinary App transfers an existing profile into empty onboarding after
   expect(service.seedInitialProfile).not.toHaveBeenCalled();
   expect(readProfile(localStorage)).toEqual(before);
   fireEvent.click(sourceSync);
-  await within(sourceDialog).findByText('Your profile is ready to restore on a new installation.');
+  await within(sourceDialog).findByText(translations.en.profileSyncUploaded);
   expect(readProfile(localStorage)).toEqual(before);
   expect(service.seedInitialProfile.mock.calls[0][1].profile).toMatchObject({
     history: fixture.history,
@@ -123,7 +124,7 @@ test('the ordinary App transfers an existing profile into empty onboarding after
   fireEvent.click(screen.getByRole('button', { name: 'Kelani Account' }));
   sourceDialog = screen.getByRole('dialog', { name: 'Kelani Account' });
   fireEvent.click(within(sourceDialog).getByRole('button', { name: 'Sync your profile' }));
-  await within(sourceDialog).findByText('Your profile is ready to restore on a new installation.');
+  await within(sourceDialog).findByText(translations.en.profileSyncUploaded);
   expect(service.requestRegistrationCode).toHaveBeenCalledTimes(1);
   expect(service.seedInitialProfile).toHaveBeenCalledTimes(1);
   fireEvent.click(within(sourceDialog).getByRole('checkbox', { name: 'Enable sync' }));
@@ -555,8 +556,15 @@ test('the normal App reviews a conflicting offline weighing and loads the chosen
   fireEvent.click(screen.getByRole('button', { name: 'Kelani Account' }));
   const dialog = screen.getByRole('dialog', { name: 'Kelani Account' });
   const sync = await signIn(dialog);
+  const header = within(screen.getByTestId('app-header'));
+  service.readInitialProfile.mockRejectedValueOnce(new DOMException('Timed out', 'TimeoutError'));
   fireEvent.click(sync);
-  await within(dialog).findByText('Your profile is ready to restore on a new installation.');
+  await within(dialog).findByText(translations.en.profileSyncTimeout);
+  expect(header.getByRole('button', { name: translations.en.profileSyncError })).toHaveAttribute('data-error');
+
+  fireEvent.click(sync);
+  await within(dialog).findByText(translations.en.profileSyncUploaded);
+  expect(header.getByRole('button', { name: translations.en.profileSyncHealthy })).toHaveAttribute('data-success');
 
   const common = await service.readInitialProfile();
   const local = readProfile(localStorage);
@@ -720,7 +728,7 @@ test.each([false, true])('the App confirms a workout conflict before replacing i
   const dialog = screen.getByRole('dialog', { name: 'Kelani Account' });
   const sync = await signIn(dialog);
   fireEvent.click(sync);
-  await within(dialog).findByText('Your profile is ready to restore on a new installation.');
+  await within(dialog).findByText(translations.en.profileSyncUploaded);
   const header = within(screen.getByTestId('app-header'));
   const synced = header.getByRole('button', { name: translations.en.profileSyncHealthy });
   expect(synced).toHaveAttribute('data-success');
@@ -796,7 +804,9 @@ test('Android account restores the remembered session and signing out clears it 
 
   function TestAccount() {
     const [session, setSession] = React.useState(null);
+    const [preference, setPreference] = React.useState(() => readProfileSyncPreference(localStorage));
     return <ProfileSyncSection session={session} setSession={setSession} t={translations.en}
+      preference={preference} setPreference={setPreference}
       service={service} storage={localStorage} credentialStore={credentialStore}
       trigger={open => <button onClick={open}>Account</button>}
       Modal={({ children }) => children} buttonStyle={() => ({})} />;
@@ -824,7 +834,9 @@ test('Android secure-storage availability responses skip recovery when unavailab
 
   function TestAccount() {
     const [session, setSession] = React.useState(null);
+    const [preference, setPreference] = React.useState(() => readProfileSyncPreference(localStorage));
     return <ProfileSyncSection session={session} setSession={setSession} t={translations.en}
+      preference={preference} setPreference={setPreference}
       service={service} storage={localStorage} credentialStore={credentialStore}
       trigger={open => <button onClick={open}>Account</button>}
       Modal={({ children }) => children} buttonStyle={() => ({})} />;
@@ -1002,6 +1014,28 @@ test('automatic sync preserves and reports different logged workouts even when t
   expect(browser.read().history).toContainEqual(good);
   expect(readProfileSyncRecovery(browser.options.storage, browser.options.session.account)[0].profile.history)
     .toContainEqual(test);
+});
+
+test('the header follows the sync switch in Settings', async () => {
+  localStorage.setItem('language', 'en');
+  replaceProfile(localStorage, fixture);
+  render(<App syncService={{ ...sharedSyncService(), progressPriority: true }} />);
+
+  const header = within(await screen.findByTestId('app-header', {}, { timeout: 3500 }));
+  const syncButton = () => header.queryByRole('button', { name: translations.en.profileSyncShort });
+  expect(syncButton()).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Settings', exact: true }));
+  fireEvent.click(await screen.findByRole('button', { name: translations.en.profileSyncTitle }));
+  const account = await screen.findByRole('dialog', { name: translations.en.profileSyncTitle });
+  const toggle = within(account).getByRole('checkbox', { name: translations.en.profileSyncEnable });
+  fireEvent.click(toggle);
+  await waitFor(() => expect(syncButton()).toHaveAttribute('data-neutral'));
+  expect(readProfileSyncPreference(localStorage).enabled).toBe(true);
+
+  fireEvent.click(toggle);
+  await waitFor(() => expect(syncButton()).not.toBeInTheDocument());
+  expect(readProfileSyncPreference(localStorage).enabled).toBe(false);
 });
 
 test('Sync opens the account while a remembered sign-in is unavailable', async () => {

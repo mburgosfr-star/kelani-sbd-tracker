@@ -8,6 +8,7 @@ const {
   assertSameMetadata,
   parseItchDownloads,
   assertItchExternalRelease,
+  fetchItchDownload,
 } = require('../scripts/check-distribution');
 
 const repository = 'mburgosfr-star/kelani-sbd-tracker';
@@ -169,4 +170,30 @@ test('requires matching package, versionName and versionCode in both APKs', () =
     { ...metadata, name: 'com.kel.powerlifting' },
     '2.0.1'
   )).toThrow();
+});
+
+test('retries an itch.io rate limit only after Retry-After and returns the verified response path', async () => {
+  const ready = new Response('download');
+  const limited = new Response(null, { status: 429, headers: { 'Retry-After': '60' } });
+  const send = vi.fn().mockResolvedValueOnce(limited).mockResolvedValueOnce(ready);
+  const wait = vi.fn().mockResolvedValue(undefined);
+
+  await expect(fetchItchDownload(send, '/download_url', { wait })).resolves.toBe(ready);
+  expect(wait).toHaveBeenCalledExactlyOnceWith(60000);
+  expect(send).toHaveBeenCalledTimes(2);
+});
+
+test.each([
+  [429, null, [15000, 45000], 3],
+  [429, '300', [], 1],
+  [403, null, [], 1],
+])('fails closed on HTTP %s with Retry-After %s', async (status, retryAfter, waits, requests) => {
+  const send = vi.fn(async () => new Response(null, {
+    status,
+    headers: retryAfter ? { 'Retry-After': retryAfter } : undefined,
+  }));
+  const wait = vi.fn().mockResolvedValue(undefined);
+  await expect(fetchItchDownload(send, '/download_url', { wait })).rejects.toThrow(`HTTP ${status}`);
+  expect(wait.mock.calls.flat()).toEqual(waits);
+  expect(send).toHaveBeenCalledTimes(requests);
 });

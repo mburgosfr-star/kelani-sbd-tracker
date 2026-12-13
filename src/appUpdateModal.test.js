@@ -96,7 +96,7 @@ describe('app update modals', () => {
 
     expect(screen.getByText('Not checked yet')).toBeInTheDocument();
     expect(screen.getByLabelText('Automatically check for updates')).not.toBeChecked();
-    fireEvent.click(screen.getByRole('button', { name: 'View updates' }));
+    fireEvent.click(screen.getByRole('button', { name: translations.en.whatsNewView }));
     expect(onOpenWhatsNew).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole('button', { name: 'Check now' }));
     expect(onCheck).toHaveBeenCalledTimes(1);

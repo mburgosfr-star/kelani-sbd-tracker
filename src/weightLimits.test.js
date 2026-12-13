@@ -147,3 +147,14 @@ test('a capped deadlift four converts the double using its own equivalent streng
   expect(apply(result)).toBe(result);
   expect(applyWorkoutWeightLimits(result, {}, null, rounding).sets[1]).toMatchObject(workout.sets[1]);
 });
+
+test('a saved custom warm-up survives reapplying a cap and does not create another warm-up', () => {
+  const limits = { Squat: 169 };
+  const workout = applyWorkoutWeightLimits(training(), limits, null, policy);
+  workout.warmups[0] = changeOpenWorkoutSetWeight(workout.warmups[0], 17.5);
+  const reload = () => applyWorkoutWeightLimits(JSON.parse(JSON.stringify(workout)), limits, null, policy);
+  expect(reload().warmups[0].weight).toBe(17.5);
+  expect(restoreOpenWorkoutSetWeight(reload().warmups[0]).weight).toBe(20);
+  workout.warmups[0].done = true;
+  expect(reload().warmups.map(w => w.weight)).toEqual([17.5, 70, 120, 150]);
+});

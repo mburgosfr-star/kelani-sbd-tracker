@@ -12,7 +12,6 @@ beforeAll(() => {
 const t = {
   edit: 'Edit', restoreOriginalWeight: 'Restore', markSetFailed: 'Fail',
   set: 'Set', perSideSuffix: '/ side', setEffortHard: 'Hard',
-  lastSetSkipped: 'Set skipped.',
 };
 
 test('keeps reps visible inside a completed set circle', () => {
@@ -60,42 +59,26 @@ test('gives every grouped set its own weight label and reps value', () => {
   expect(view.getByTestId('workout-set-group-action-grid').style.columnGap)
     .toBe('0px');
   expect(view.getByTestId('workout-set-group-action-grid').style.gridTemplateColumns)
-    .toBe('repeat(3, clamp(50px, 12vw, 58px))');
+    .toBe('repeat(3, minmax(0, 1fr))');
   expect(view.getByTestId('workout-set-group-action-grid').style.justifyContent)
     .toBe('space-evenly');
   expect(view.getByTestId('workout-circle-status')).toHaveTextContent('✓');
 });
 
-test('never tells the athlete to "continue with the next set" when the skipped set is the very last one of the workout', () => {
-  const entries = [
-    { index: 0, set: { reps: 3, weight: 125, pct: 0.7, done: true, skipped: false } },
-    { index: 1, set: { reps: 3, weight: 125, pct: 0.7, done: false, skipped: true } },
-  ];
-
-  const midWorkout = render(
-    <BackoffGroup
-      entries={entries}
-      activeIndex={-1} isReadOnly={false} onToggle={() => {}}
-      onEditAll={() => {}} onRestoreAll={() => {}} onMarkFailed={() => {}}
-      renderTimer={() => null} t={t} lift="Deadlift"
-    />
-  );
-
-  expect(midWorkout.queryByText('Set skipped. Continue with the next set.')).toBeNull();
-  midWorkout.unmount();
-
+test('the last missed backoff shows zero without a separate notice', () => {
+  const entries = [{ index: 0, set: { reps: 3, weight: 125, done: true, failed: true, skipped: true } }];
   const lastOfWorkout = render(
     <BackoffGroup
       entries={entries}
       activeIndex={-1} isReadOnly={false} onToggle={() => {}}
       onEditAll={() => {}} onRestoreAll={() => {}} onMarkFailed={() => {}}
       renderTimer={() => null} t={t} lift="Deadlift"
-      isLastGroupOfWorkout
     />
   );
 
   expect(lastOfWorkout.queryByText('Set skipped. Continue with the next set.')).toBeNull();
-  expect(lastOfWorkout.getByText('Set skipped.')).toBeTruthy();
+  expect(lastOfWorkout.queryByText('Set skipped.')).toBeNull();
+  expect(lastOfWorkout.getByTestId('workout-circle-reps')).toHaveTextContent('0');
 });
 
 test('hides temporary skipped-set feedback after workout completion', () => {

@@ -1,6 +1,6 @@
 import { roundingPoliciesEqual } from './weightRounding';
 import { getCompletedWorkoutNumbers, getEntryCycle } from './workoutHistoryStats';
-import { buildSmartReturnTraining, SMART_RETURN_TRAINING } from './smartReturnTraining';
+import { buildReducedWorkout, buildSmartReturnTraining, SMART_RETURN_TRAINING } from './smartReturnTraining';
 
 export function setHasUserState(set) {
   if (!set) return false;
@@ -89,7 +89,7 @@ export function workoutHasUserProgress(workout) {
   return liftBlocks.some(block =>
     (block?.sets || []).some(setHasUserState) ||
     (block?.prepItems || []).some(item => item?.done) ||
-    (block?.warmups || []).some(warmup => warmup?.done)
+    (block?.warmups || []).some(setHasUserState)
   ) ||
     (workout?.prepItems || []).some(item => item?.done) ||
     accessoriesHaveUserProgress(workout?.accessories);
@@ -99,7 +99,7 @@ function returnWorkoutHasLoadProgress(workout) {
   const liftBlocks = workout?.lifts?.length ? workout.lifts : [workout];
   return liftBlocks.some(block =>
     (block?.sets || []).some(setHasUserState) ||
-    (block?.warmups || []).some(warmup => warmup?.done)
+    (block?.warmups || []).some(setHasUserState)
   ) || accessoriesHaveUserProgress(workout?.accessories);
 }
 
@@ -174,7 +174,7 @@ export function mergeGeneratedWorkoutStructure(workouts, generatedWorkouts, hist
     if (workout.smartReturnTraining && workout.type === generated.type &&
       workout.smartIdealRoute?.workoutNumber === generated.smartIdealRoute?.workoutNumber) {
       if (!roundingPoliciesEqual(workout.weightRounding, generated.weightRounding) && !returnWorkoutHasLoadProgress(workout)) {
-        const refreshed = buildSmartReturnTraining(generated);
+        const refreshed = (workout.liftReductions ? buildReducedWorkout(generated, workout.liftReductions, workout.ongoingReduction) : buildSmartReturnTraining(generated));
         return { ...refreshed, prepItems: mergeWorkoutPrepItems(workout, refreshed) };
       }
       if (workout.smartReturnTrainingVersion !== SMART_RETURN_TRAINING.version &&
