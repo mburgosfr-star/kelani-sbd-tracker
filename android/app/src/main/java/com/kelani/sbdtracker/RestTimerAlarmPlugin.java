@@ -4,18 +4,22 @@ import android.app.AlarmManager;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
+import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
 import android.media.AudioAttributes;
 import android.net.Uri;
 import android.os.Build;
+import android.provider.Settings;
 
+import androidx.activity.result.ActivityResult;
 import androidx.core.app.NotificationManagerCompat;
 
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
 @CapacitorPlugin(name = "RestTimerAlarm")
@@ -29,6 +33,7 @@ public class RestTimerAlarmPlugin extends Plugin {
     public static final String EXTRA_NOTIFICATION_ID = "restTimerNotificationId";
 
     public static final String EXTRA_NOTIFICATION_TAP_ID = "restTimerNotificationTapId";
+    private volatile boolean exactAlarmSettingsUnavailable;
 
     @Override
     public void load() {
@@ -61,6 +66,50 @@ public class RestTimerAlarmPlugin extends Plugin {
     public void ensureChannel(PluginCall call) {
         createNotificationChannel(getContext());
         call.resolve();
+    }
+
+    @PluginMethod
+    public void requestExactAlarmPermission(PluginCall call) {
+        String status = exactAlarmStatus();
+        if (!"denied".equals(status)) {
+            resolveExactAlarmStatus(call, status);
+            return;
+        }
+
+        Intent intent = new Intent(
+            Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+            Uri.fromParts("package", getContext().getPackageName(), null)
+        );
+        getActivity().runOnUiThread(() -> {
+            // A failed launch can trigger app-resume reconciliation. Avoid reopening
+            // an unavailable system screen each time the app resumes.
+            if (exactAlarmSettingsUnavailable) {
+                resolveExactAlarmStatus(call, "unavailable");
+                return;
+            }
+            try {
+                startActivityForResult(call, intent, "exactAlarmSettingsResult");
+            } catch (ActivityNotFoundException | SecurityException error) {
+                exactAlarmSettingsUnavailable = true;
+                resolveExactAlarmStatus(call, "unavailable");
+            }
+        });
+    }
+
+    @ActivityCallback
+    private void exactAlarmSettingsResult(PluginCall call, ActivityResult result) {
+        if (call != null) resolveExactAlarmStatus(call, exactAlarmStatus());
+    }
+
+    private String exactAlarmStatus() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return "granted";
+        AlarmManager manager = (AlarmManager) getContext().getSystemService(Context.ALARM_SERVICE);
+        if (manager == null) return "unavailable";
+        return manager.canScheduleExactAlarms() ? "granted" : "denied";
+    }
+
+    private void resolveExactAlarmStatus(PluginCall call, String status) {
+        call.resolve(new JSObject().put("exact_alarm", status));
     }
 
     @PluginMethod

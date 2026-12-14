@@ -845,7 +845,7 @@ export async function scheduleNativeRestTimerAlarmWithPermissions({
   scheduleAlarm = request => RestTimerAlarm.schedule(request),
   requestNotificationPermission = () => LocalNotifications.requestPermissions(),
   requestExactAlarmPermission = () =>
-    LocalNotifications.changeExactNotificationSetting(),
+    RestTimerAlarm.requestExactAlarmPermission(),
 } = {}) {
   let notificationPermissionRequested = false;
   let exactAlarmPermissionRequested = false;
@@ -873,7 +873,8 @@ export async function scheduleNativeRestTimerAlarmWithPermissions({
         typeof requestExactAlarmPermission === 'function'
       ) {
         exactAlarmPermissionRequested = true;
-        await requestExactAlarmPermission();
+        const status = await requestExactAlarmPermission();
+        if (status?.exact_alarm === 'unavailable') throw nativeError;
         continue;
       }
 
@@ -990,8 +991,8 @@ async function checkRestTimerAlertReadiness(t = translations.en) {
         const exactStatus = await LocalNotifications.checkExactNotificationSetting();
         exactAlarm = exactStatus?.exact_alarm || exactStatus?.exactAlarm || 'unknown';
 
-        if (exactAlarm !== 'granted' && typeof LocalNotifications.changeExactNotificationSetting === 'function') {
-          const changedStatus = await LocalNotifications.changeExactNotificationSetting();
+        if (exactAlarm !== 'granted') {
+          const changedStatus = await RestTimerAlarm.requestExactAlarmPermission();
           exactAlarm = changedStatus?.exact_alarm || changedStatus?.exactAlarm || exactAlarm;
         }
       } catch (e) {
@@ -1068,10 +1069,6 @@ async function scheduleRestTimerNotification(
     };
     const result = await scheduleNativeRestTimerAlarmWithPermissions({
       nativeRequest,
-      requestExactAlarmPermission:
-        typeof LocalNotifications.changeExactNotificationSetting === 'function'
-          ? () => LocalNotifications.changeExactNotificationSetting()
-          : null,
     });
 
     const scheduled = result?.scheduled === true &&
@@ -3965,6 +3962,7 @@ export function WhatsNewModal({
     t.whatsNewPreparationItem,
     t.whatsNewWorkoutControlsItem,
     t.whatsNewBackgroundSyncItem,
+    t.whatsNewRestTimerItem,
   ];
 
   return (

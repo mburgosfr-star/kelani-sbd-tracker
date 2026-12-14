@@ -27,6 +27,7 @@ describe('WhatsNewModal', () => {
       t.whatsNewPreparationItem,
       t.whatsNewWorkoutControlsItem,
       t.whatsNewBackgroundSyncItem,
+      t.whatsNewRestTimerItem,
     ]);
 
     const checkbox = screen.getByLabelText(

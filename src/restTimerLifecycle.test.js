@@ -150,6 +150,24 @@ test('a fresh Android install can grant both permissions and then schedule', asy
   ]);
 });
 
+test('a missing Android exact-alarm settings screen stops retries without another permission prompt', async () => {
+  const missingPermission = { code: 'EXACT_ALARM_PERMISSION_REQUIRED' };
+  const scheduleAlarm = jest.fn().mockRejectedValue(missingPermission);
+  const requestExactAlarmPermission = jest.fn().mockResolvedValue({ exact_alarm: 'unavailable' });
+  const requestNotificationPermission = jest.fn();
+
+  await expect(scheduleNativeRestTimerAlarmWithPermissions({
+    nativeRequest: { at: 20_000 },
+    scheduleAlarm,
+    requestExactAlarmPermission,
+    requestNotificationPermission,
+  })).rejects.toBe(missingPermission);
+
+  expect(scheduleAlarm).toHaveBeenCalledTimes(1);
+  expect(requestExactAlarmPermission).toHaveBeenCalledTimes(1);
+  expect(requestNotificationPermission).not.toHaveBeenCalled();
+});
+
 test('native alert self-test distinguishes scheduled, delivered and missed alarms', () => {
   const scheduled = {
     id: 1209,
