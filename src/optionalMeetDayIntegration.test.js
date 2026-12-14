@@ -73,3 +73,24 @@ test('Settings changes approach and retains it in backups and reload', async () 
   fireEvent.click(adjustRoute);
   expect(screen.getByRole('combobox', { name: 'Training approach' })).toHaveValue('powerbuilding');
 }, 20000);
+
+test('Dashboard can open during an exercise save without replacing the history checkpoint', async () => {
+  localStorage.clear();
+  localStorage.setItem('language', 'en');
+  localStorage.setItem(key, JSON.stringify({ version: 1, trainingModel: 'smart', currentCycle: 1,
+    showWhatsNewAfterUpdates: false, prs: { Squat: 160, Bench: 100, Deadlift: 200 }, history: [] }));
+  render(<App />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Settings' }, { timeout: 5000 }));
+  fireEvent.click(screen.getByRole('button', { name: 'Workout setup' }));
+  const checkpoint = localStorage.getItem(key);
+  fireEvent.change(screen.getByRole('combobox', { name: /Presets/ }), { target: { value: 'core' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  expect(screen.getByText('Saving workout settings…')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Dashboard' }));
+  await waitFor(() => expect(screen.queryByText('Saving workout settings…')).not.toBeInTheDocument());
+  expect(localStorage.getItem(key) === checkpoint).toBe(true);
+  const saved = readProfile(localStorage);
+  expect(saved.workoutSetup.cooldown.enabled).toBe(true);
+  expect(saved.inProgress.workouts[0].cooldownItems.map(item => item.labelKey)).toEqual(['walk', 'bellyBreathing']);
+  expect(validateImportedBackup(buildBackupPayload(saved))).toBe(true);
+}, 20000);

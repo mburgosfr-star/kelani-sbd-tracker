@@ -576,7 +576,8 @@ export function applyAccessoryPlanToWorkouts(
       )
     );
     const primaryLiftBlock = mergedLifts[0] || {};
-    const mergedCooldownItems = mergeCooldownItems(workout.cooldownItems, generated.cooldownItems);
+    const mergedCooldownItems = preserveMainLiftProgress && workout.cooldownItems?.some(item => item.done)
+      ? workout.cooldownItems : mergeCooldownItems(workout.cooldownItems, generated.cooldownItems);
     const requiredRow = generated.type === 'training' && mergedLifts.some(block => block.lift === 'Bench')
       ? (generated.accessories || []).find(accessory => accessoryKey(accessory) === 'row')
       : null;

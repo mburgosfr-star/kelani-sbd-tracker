@@ -244,6 +244,15 @@ button.kelani-sync-status[data-success] {
   font-size: 16px;
 }
 
+button.kelani-sync-status[aria-busy="true"] .kelani-sync-icon {
+  box-sizing: border-box;
+  background: transparent;
+  border: 3px solid var(--sync-border);
+  border-top-color: var(--sync-accent);
+  border-right-color: var(--sync-accent);
+  animation: app-activity-spin 850ms linear infinite;
+}
+
 .kelani-sync-dot {
   width: 5px;
   height: 5px;
@@ -854,4 +863,212 @@ button.onboarding-route-option:disabled {
   gap: 8px;
   border-top: 1px solid #554b42;
   padding-top: 14px;
+}
+
+.kelani-button-grid.workout-options {
+  container-type: inline-size;
+  gap: 6px;
+}
+
+.workout-options > button[data-kelani-button-size='contextual'] {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  align-items: center;
+  gap: 4px;
+  flex: 1 1 0;
+  min-width: min-content;
+  max-width: 100%;
+  min-height: 58px;
+  padding: 7px 4px;
+  border: 2px solid #806f61;
+  border-radius: 8px;
+  background: #26221f;
+  color: #fff;
+  font-family: inherit;
+  font-size: clamp(13px, 4cqi, 16px);
+  font-weight: 600;
+  line-height: 1.2;
+  overflow-wrap: normal;
+  word-break: normal;
+  hyphens: none;
+  cursor: pointer;
+}
+
+.workout-options > button[aria-pressed='true'] {
+  border-color: #ff923d;
+  background: #402719;
+  color: #ffbb84;
+}
+
+.exercise-group, .exercise-dose input {
+  background: #211e1b;
+  color: #fff;
+  border: 1px solid #796759;
+  border-radius: 8px;
+  padding: 4px 8px;
+  box-sizing: border-box;
+}
+.exercise-option {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px;
+  align-items: center;
+  padding: 5px 0;
+  border-bottom: 1px solid #39332e;
+}
+.exercise-option + .kelani-button-grid { margin-top: 14px; }
+.exercise-option .exercise-choice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  cursor: pointer;
+}
+.exercise-choice input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: #ff913d; }
+.exercise-choice span {
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.25;
+  overflow-wrap: normal;
+  word-break: normal;
+  hyphens: none;
+}
+.exercise-choice span small { display: block; font-size: .8rem !important; color: #cabbaf; font-weight: 400; }
+.exercise-option .exercise-info { width: 44px; height: 44px; }
+.exercise-dose {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0 0 4px 28px;
+}
+.exercise-option .exercise-dose label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: .8rem !important;
+  color: #d3c7bc;
+  font-weight: 500;
+}
+.exercise-option .exercise-dose input {
+  width: 3.4rem;
+  height: 40px;
+  padding: 2px;
+  text-align: center;
+  font-size: .9rem !important;
+  appearance: textfield;
+}
+.exercise-dose input::-webkit-inner-spin-button { appearance: none; }
+
+.app-activity {
+  pointer-events: none;
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: grid;
+  place-items: center;
+  align-content: start;
+  padding: calc(env(safe-area-inset-top, 0px) + 96px) 12px 0;
+  opacity: 0;
+  animation: show-app-status 80ms 350ms forwards;
+}
+.app-activity-fallback { animation: none; }
+.app-activity span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 90%;
+  padding: 5px 12px 5px 7px;
+  font-size: 13px;
+  font-weight: 700;
+  background: #241910;
+  border: 2px solid #774b2b;
+  border-radius: 24px;
+  color: #ffd0a2;
+}
+.app-activity span::before {
+  content: '';
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border: 3px solid #754726;
+  border-top-color: #ff913d;
+  border-radius: 50%;
+  animation: app-activity-spin 850ms linear infinite;
+}
+@keyframes show-app-status { to { opacity: 1; } }
+@keyframes app-activity-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .app-activity span::before,
+  button.kelani-sync-status[aria-busy="true"] .kelani-sync-icon { animation: none; }
+}
+
+.lift-preparation {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: flex-end;
+  gap: 10px 0;
+}
+.mixed-preparation {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  padding: 0;
+}
+.inline-preparation { display: contents; }
+.mixed-preparation [data-workout-circle-item] {
+  flex: 1 1 25%;
+  min-width: 62px !important;
+}
+.mixed-preparation .inline-preparation [data-workout-circle-item] {
+  min-width: min-content !important;
+}
+.lift-prep-name {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  font-size: clamp(12px, 3vw, 14px);
+  line-height: 1.15;
+  overflow-wrap: normal;
+  word-break: normal;
+  hyphens: none;
+  text-wrap: balance;
+}
+.lift-prep-name .prep-word {
+  display: inline-flex;
+  flex-wrap: wrap;
+  max-width: 100%;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  gap: 1px 3px;
+}
+.prep-word > span { flex: none; }
+.lift-prep-name .prep-detail {
+  display: block;
+  margin-top: 1px;
+  font: inherit;
+  color: inherit;
+}
+.lift-prep-name .exercise-info {
+  font: inherit;
+  color: #fff !important;
+  padding: 0 !important;
+  min-height: 36px;
+  max-width: 100%;
+  white-space: normal;
+  word-break: normal;
+  overflow-wrap: normal;
+  hyphens: none;
+  cursor: pointer;
+}
+
+.kelani-button-grid.workout-actions {
+  --kelani-action-padding-inline: 5px;
+  align-self: center;
+}
+
+.kelani-button-grid.workout-actions > button:not([data-kelani-button-size='contextual']) {
+  flex: 1 1 0 !important;
+  min-inline-size: min-content !important;
 }

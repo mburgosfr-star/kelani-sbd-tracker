@@ -1,3 +1,5 @@
+import { mergeWorkoutPrepItems } from "./workoutStateMerge";
+import { toggleChecklistItem } from "./workoutSetActions";
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import {
   AccessoryGroup,
@@ -5,6 +7,8 @@ import {
   SetRow,
   BackoffGroup,
   CurrentWorkout,
+  WorkoutActions,
+  resolveWorkoutEffortForCompletion,
   WarmupGrid,
   WorkoutCompletionButton,
 } from './App';
@@ -131,6 +135,7 @@ test('multi-lift focus scrolls from each lift preparation to its own warm-up and
   });
   const view = render(<CurrentWorkout {...props} workout={makeWorkout()} />);
   expectLastAutoScrollTarget(screen.getByRole('button', { name: translations.en.prepHipOpeners }).closest('[data-workout-circle-item]'));
+  expect(screen.queryByTestId('workout-set-action-grid')).toBeNull();
 
   view.rerender(<CurrentWorkout {...props} workout={makeWorkout({ squatPrep: true })} />);
   expectLastAutoScrollTarget(within(screen.getByTestId('workout-lift-Squat')).getByTestId('warmup-row-0'));
@@ -140,9 +145,13 @@ test('multi-lift focus scrolls from each lift preparation to its own warm-up and
 
   view.rerender(<CurrentWorkout {...props} workout={makeWorkout({ squatPrep: true, squatWarmup: true, squatSet: true })} />);
   expectLastAutoScrollTarget(screen.getByRole('button', { name: translations.en.prepBandPullApart }).closest('[data-workout-circle-item]'));
+  expect(screen.queryByTestId('workout-set-action-grid')).toBeNull();
 
   view.rerender(<CurrentWorkout {...props} workout={makeWorkout({ squatPrep: true, benchPrep: true, squatWarmup: true, squatSet: true })} />);
   expectLastAutoScrollTarget(within(screen.getByTestId('workout-lift-Bench')).getByTestId('warmup-row-0'));
+  const bench = within(screen.getByTestId('workout-lift-Bench'));
+  fireEvent.click(bench.getByRole('button', { name: translations.en.edit }));
+  expect(bench.getByRole('textbox')).toHaveValue('20');
 });
 
 test('the completion action scrolls into the centre when it receives dynamic focus', () => {
@@ -287,7 +296,7 @@ test('meet day labels every warm-up and each attempt in the workout grid', () =>
     .toEqual(['WU', 'WU', '1st', '2nd', '3rd']);
 });
 
-test.each(preparationContexts)('one translated preparation section appears before all main lifts in $language ($type)', ({ language, type }) => {
+test.each(preparationContexts)('each lift has its own preparation before its warm-ups in $language ($type)', ({ language, type }) => {
   const t = translations[language];
   const lifts = ['Squat', 'Bench', 'Deadlift'];
   const workout = {
@@ -306,16 +315,17 @@ test.each(preparationContexts)('one translated preparation section appears befor
   };
   const handlers = renderCurrentWorkout(workout, { t });
 
-  const firstLiftSection = screen.getByTestId('workout-lift-Squat');
-  const prepTitle = screen.getByText(t.prepTitle, { exact: true });
-  expect(prepTitle.compareDocumentPosition(firstLiftSection) & Node.DOCUMENT_POSITION_FOLLOWING)
-    .toBeTruthy();
-
+  expect(screen.queryByText(t.prepTitle)).toBeNull();
+  expect(screen.getAllByRole('region', { name: t.prepTitle })).toHaveLength(3);
+  const owners = ['Squat', 'Bench', 'Deadlift', 'Squat'];
   workout.prepItems.forEach((item, itemIndex) => {
     const button = screen.getByRole('button', { name: t[item.labelKey], exact: true });
     expect(button).toHaveTextContent(item.prescription);
     expect(button).toBeEnabled();
-    expect(button.closest('[data-testid^="workout-lift-"]')).toBeNull();
+    const section = screen.getByTestId('workout-lift-' + owners[itemIndex]);
+    expect(section).toContainElement(button);
+    const warmup = within(section).getByTestId('warmup-row-0');
+    expect(button.compareDocumentPosition(warmup) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     fireEvent.click(button);
     expect(handlers.onTogglePrepItem).toHaveBeenLastCalledWith(itemIndex);
   });
@@ -713,4 +723,79 @@ test.each(['nl', 'en', 'ca'])('warm-up uses the work-set editor and matching act
   expect(onWarmupWeight).toHaveBeenLastCalledWith(0, null);
   fireEvent.click(screen.getByRole('button', { name: t.skipWarmup }));
   expect(onSkip).toHaveBeenCalledWith(0);
+});
+
+test('four squat preparations stay together and two bench preparations share the warm-up row', () => {
+  const block = (lift, count) => ({
+    lift, warmups: Array.from({ length: count }, () => ({ done: lift === 'Squat', weight: 20, reps: 5 })),
+    sets: Array.from({ length: 4 }, () => ({ done: lift === 'Squat', weight: 70, reps: 5 })),
+  });
+  const prep = (lift, names) => names.map(labelKey => ({ lift, labelKey, done: true, prescription: '2×5' }));
+  renderCurrentWorkout({
+    type: 'training', number: 1, lifts: [block('Squat', 4), block('Bench', 2)],
+    prepItems: [...prep('Squat', ['catCamel', 'birdDog', 'prepGluteBridges', 'prepBodyweightSquats']),
+      ...prep('Bench', ['prepBandPullApart', 'prepBandExternalRotation'])],
+  }, { t: translations.nl });
+  const [squat, bench] = screen.getAllByRole('region', { name: translations.nl.prepTitle });
+  expect(squat.querySelectorAll('[data-workout-circle-item]')).toHaveLength(4);
+  expect(squat.closest('.mixed-preparation')).toBeNull();
+  const row = bench.closest('.mixed-preparation');
+  expect(row.querySelectorAll('[data-workout-circle-item]')).toHaveLength(4);
+  expect(within(row).getByTestId('warmup-row-1')).toBeInTheDocument();
+  const actions = within(screen.getByTestId('workout-lift-grid-1')).getByTestId('workout-set-action-grid');
+  expect(row).not.toContainElement(actions);
+  expect(actions.style.order).toBe('1');
+});
+
+test('skip targets the current preparation or cooldown and preserves effort and undo', () => {
+  const t = translations.nl;
+  const prep = { lift: 'Bench', labelKey: 'prepBandPullApart', prescription: '2×20' };
+  const walk = { labelKey: 'walk', prescription: '1×300', durationSeconds: 300 };
+  const workout = {
+    type: 'training', number: 1, prepItems: [{ ...prep, labelKey: 'birdDog', done: true }, prep],
+    lifts: [{ lift: 'Bench', warmups: [{ weight: 20, reps: 5 }], sets: [{ weight: 70, reps: 5 }] }],
+    cooldownItems: [walk],
+  };
+  const view = renderCurrentWorkout(workout, { t });
+  const skip = () => fireEvent.click(screen.getByRole('button', { name: t.actionSkip }));
+  skip();
+  expect(view.onTogglePrepItem).toHaveBeenCalledWith(1, true);
+  const skipped = toggleChecklistItem(prep, true);
+  const next = { ...workout, prepItems: [workout.prepItems[0], skipped],
+    lifts: [{ lift: 'Bench', warmups: [{ weight: 20, reps: 5, done: true }], sets: [{ weight: 70, reps: 5, done: true }] }] };
+  expect(mergeWorkoutPrepItems(JSON.parse(JSON.stringify(next)), workout)[1]).toMatchObject({ done: true, skipped: true });
+  view.rerenderWorkout(next);
+  skip();
+  expect(view.onToggleCooldownItem).toHaveBeenCalledWith(0, true);
+  const finished = { ...next, cooldownItems: [toggleChecklistItem(walk, true)] };
+  view.rerenderWorkout(finished);
+  expect(resolveWorkoutEffortForCompletion(finished, 'good')).toBe('good');
+  expect(screen.queryByRole('button', { name: t.actionSkip })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: t.walk }));
+  expect(view.onToggleCooldownItem).toHaveBeenLastCalledWith(0);
+  expect(toggleChecklistItem(skipped)).toMatchObject({ done: false, skipped: false });
+  expect(toggleChecklistItem(toggleChecklistItem(prep))).toMatchObject({ done: false, skipped: false });
+});
+
+test('restart shares the completion row and requires explicit confirmation', () => {
+  const t = translations.nl;
+  const restart = jest.fn();
+  const renderActions = readOnly => <WorkoutActions workout={{ sets: [{ done: true }] }}
+    t={t} isReadOnly={readOnly} onRestart={restart}><button>{t.completeWorkout}</button></WorkoutActions>;
+  const view = render(renderActions(false));
+  const row = screen.getByTestId('workout-actions');
+  expect(row).toHaveClass('kelani-button-grid');
+  const open = () => fireEvent.click(within(row).getByText(t.restartWorkout));
+  open();
+  expect(screen.getByRole('alertdialog')).toHaveTextContent(t.restartWarning);
+  fireEvent.click(screen.getByText(t.cancel));
+  open();
+  fireEvent.keyDown(document, { key: 'Escape' });
+  expect(screen.queryByRole('alertdialog')).toBeNull();
+  expect(restart).not.toHaveBeenCalled();
+  open();
+  fireEvent.click(screen.getByText(t.confirmRestart));
+  expect(restart).toHaveBeenCalledTimes(1);
+  view.rerender(renderActions(true));
+  expect(screen.queryByText(t.restartWorkout)).toBeNull();
 });

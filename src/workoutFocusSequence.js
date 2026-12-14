@@ -1,7 +1,7 @@
 import { generatePrepItems } from './warmupAndPrepGeneration';
 import { normalizeWorkoutSetup } from './workoutSetup';
 
-function preparationOwners(workout, workoutSetup, preparationMode) {
+export function preparationOwners(workout, workoutSetup, preparationMode) {
   const lifts = (workout?.lifts || []).map(block => block.lift);
   const owners = new Map();
 
@@ -29,9 +29,9 @@ function preparationOwners(workout, workoutSetup, preparationMode) {
   );
 }
 
-export function getActiveMultiLiftStep(workout, workoutSetup, preparationMode) {
+export function getActiveMultiLiftStep(workout, workoutSetup, preparationMode,
+  prepOwners = preparationOwners(workout, workoutSetup, preparationMode)) {
   const lifts = workout?.lifts || [];
-  const prepOwners = preparationOwners(workout, workoutSetup, preparationMode);
 
   for (let liftIndex = 0; liftIndex < lifts.length; liftIndex += 1) {
     const liftBlock = lifts[liftIndex];

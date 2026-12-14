@@ -3,8 +3,27 @@
 
 export const BIG_LIFTS = ['Squat', 'Bench', 'Deadlift'];
 
+const mobility = [
+  { key: 'catCamel', sets: 1, reps: 8 },
+  { key: 'walk', sets: 1, durationSeconds: 300 },
+  { key: 'bellyBreathing', sets: 1, durationSeconds: 120 },
+];
+const core = [
+  { key: 'birdDog', sets: 2, reps: 5, perSide: true },
+  { key: 'modifiedCurl', sets: 2, reps: 5 },
+  { key: 'sidePlank', sets: 1, durationSeconds: 15, perSide: true },
+  { key: 'deadBug', sets: 2, reps: 5, perSide: true },
+];
+const labeled = item => ({ ...item, labelKey: item.key });
+export const COOLDOWN_CATALOG = { All: [
+  ...mobility,
+  { key: 'cooldownRhomboidStretch', sets: 4, durationSeconds: 10, perSide: true },
+  { key: 'cooldownMassage', sets: 1, durationSeconds: 120 },
+].map(labeled) };
+
 const PREPARATION_CATALOG_BY_LIFT = {
   Squat: [
+    ...[...mobility, ...core].map(labeled),
     { key: 'prepHipOpeners', labelKey: 'prepHipOpeners', sets: 2, reps: 10, perSide: true },
     { key: 'prepBodyweightSquats', labelKey: 'prepBodyweightSquats', sets: 2, reps: 10 },
     { key: 'prepGluteBridges', labelKey: 'prepGluteBridges', sets: 2, reps: 12 },
@@ -31,6 +50,10 @@ const PREPARATION_CATALOG_BY_LIFT = {
 
 const ACCESSORY_CATALOG_BY_LIFT = {
   Squat: [
+    ...core.map(item => ({
+      ...labeled(item), source: 'bodyweight', sets: 2,
+      ...(item.durationSeconds ? { durationSeconds: 20 } : { reps: item.key === 'modifiedCurl' ? 5 : 8 }),
+    })),
     { key: 'pulldown', labelKey: 'accessoryPulldown', sets: 4, reps: 10, source: 'deadlift', pct: 0.25 },
     { key: 'legCurl', labelKey: 'accessoryLegCurl', sets: 4, reps: 12, source: 'squat', pct: 0.35 },
     { key: 'hipAbduction', labelKey: 'accessoryHipAbduction', sets: 4, reps: 12, source: 'squat', pct: 0.45 },
@@ -107,7 +130,7 @@ export function normalizeWorkoutSetup(value, legacy = {}) {
   if (!value || typeof value !== 'object') return fallback;
   const normalizeSection = (section, catalog, fallbackSection) => ({
     enabled: Boolean(section?.enabled),
-    byLift: Object.fromEntries(BIG_LIFTS.map(lift => {
+    byLift: Object.fromEntries(Object.keys(catalog).map(lift => {
       const requested = Array.isArray(section?.byLift?.[lift]) ? section.byLift[lift] : fallbackSection.byLift[lift] || [];
       const templates = new Map((catalog[lift] || []).map(item => [item.key, item]));
       const seen = new Set();
@@ -123,6 +146,7 @@ export function normalizeWorkoutSetup(value, legacy = {}) {
     version: 1,
     trainingApproach: value.trainingApproach === 'powerbuilding' ? 'powerbuilding' : 'powerlifting',
     meetDayEnabled: value.meetDayEnabled !== false,
+    ...(value.cooldown && { cooldown: normalizeSection(value.cooldown, COOLDOWN_CATALOG, { byLift: {} }) }),
     preparation: normalizeSection(value.preparation, PREPARATION_CATALOG, fallback.preparation),
     accessories: normalizeSection(value.accessories, ACCESSORY_CATALOG, fallback.accessories),
   };
@@ -130,7 +154,7 @@ export function normalizeWorkoutSetup(value, legacy = {}) {
 
 function resolveItems(setup, section, catalog, lifts) {
   const normalized = normalizeWorkoutSetup(setup);
-  if (!normalized[section].enabled) return [];
+  if (!normalized[section]?.enabled) return [];
   const seen = new Set();
   return (lifts || []).flatMap(lift => (normalized[section].byLift[lift] || []).map(entry => {
     if (seen.has(entry.key)) return null;
@@ -146,4 +170,44 @@ export function getWorkoutPreparation(setup, lifts) {
 
 export function getWorkoutAccessories(setup, lifts) {
   return resolveItems(setup, 'accessories', ACCESSORY_CATALOG, lifts);
+}
+
+
+export function applyWorkoutPreset(setup, preset) {
+  const defaults = createWorkoutSetup(setup);
+  if (preset === 'standard') return { ...defaults, cooldown: { enabled: false, byLift: { All: [] } } };
+  const plan = normalizeWorkoutSetup(setup);
+  plan.preparation.enabled = true;
+  plan.accessories.enabled = true;
+  plan.preparation.byLift.Squat = entriesFor(PREPARATION_CATALOG,
+    ['catCamel', 'birdDog', 'prepGluteBridges', 'prepBodyweightSquats']);
+  plan.preparation.byLift.Deadlift = entriesFor(PREPARATION_CATALOG,
+    ['catCamel', 'birdDog', 'prepBracingBreaths', 'prepHipHinges']);
+  plan.accessories.byLift.Squat = entriesFor(ACCESSORY_CATALOG, ['sidePlank', 'modifiedCurl']);
+  plan.accessories.byLift.Deadlift = entriesFor(ACCESSORY_CATALOG, ['sidePlank', 'deadBug']);
+  plan.cooldown = { enabled: true, byLift: { All: entriesFor(COOLDOWN_CATALOG, ['walk', 'bellyBreathing']) } };
+  return plan;
+}
+
+export function identifyWorkoutPreset(setup) {
+  const plan = normalizeWorkoutSetup(setup);
+  const signature = value => JSON.stringify([value.preparation, value.accessories,
+    value.cooldown ?? { enabled: false, byLift: { All: [] } }]);
+  return ['core', 'standard'].find(key =>
+    signature(normalizeWorkoutSetup(applyWorkoutPreset(plan, key))) === signature(plan)
+  ) ?? 'custom';
+}
+
+export function getWorkoutCooldown(setup) {
+  return resolveItems(setup, 'cooldown', COOLDOWN_CATALOG, ['All']).map(checklistItem);
+}
+
+export function checklistItem(item) {
+  return {
+    labelKey: item.labelKey,
+    prescription: item.durationSeconds ? `${item.sets}×${item.durationSeconds} s` : `${item.sets}×${item.reps}`,
+    ...(item.durationSeconds && { durationSeconds: item.durationSeconds, sets: item.sets }),
+    perSide: !!item.perSide,
+    done: false,
+  };
 }

@@ -1,7 +1,12 @@
+import { translations } from "./translations";
 import { generateAccessoriesForWorkout } from './accessoryGeneration';
 import { generateSmartWorkoutPrepItems } from './warmupAndPrepGeneration';
 import {
   ACCESSORY_CATALOG,
+  COOLDOWN_CATALOG,
+  applyWorkoutPreset,
+  getWorkoutAccessories,
+  getWorkoutCooldown,
   PREPARATION_CATALOG,
   createWorkoutSetup,
   normalizeWorkoutSetup,
@@ -58,4 +63,26 @@ describe('user workout setup', () => {
     expect(accessories[0]).toMatchObject({ key: 'lateralRaise', reps: 15 });
     expect(accessories[0].weights).toHaveLength(3);
   });
+});
+
+test('core stability keeps bench choices and combines two lifts without duplicates', () => {
+  const setup = createWorkoutSetup({ trainingApproach: 'powerbuilding', meetDayEnabled: true });
+  const plan = applyWorkoutPreset(setup, 'core');
+  expect(plan.preparation.byLift.Bench).toEqual(setup.preparation.byLift.Bench);
+  expect(plan.trainingApproach).toBe('powerbuilding');
+  expect(plan.meetDayEnabled).toBe(true);
+  const lifts = ['Squat', 'Deadlift'];
+  expect(generateSmartWorkoutPrepItems(lifts, 'basicFirst', plan).map(item => item.labelKey))
+    .toEqual(['catCamel', 'birdDog', 'prepGluteBridges', 'prepBodyweightSquats', 'prepBracingBreaths', 'prepHipHinges']);
+  expect(getWorkoutAccessories(plan, lifts).map(item => item.key)).toEqual(['sidePlank', 'modifiedCurl', 'deadBug']);
+  const saved = normalizeWorkoutSetup(JSON.parse(JSON.stringify(plan)));
+  expect(getWorkoutCooldown(saved).map(item => item.durationSeconds)).toEqual([300, 120]);
+});
+
+test.each(['nl', 'en', 'ca'])('every selectable exercise has instructions in %s', language => {
+  const keys = new Set([PREPARATION_CATALOG, ACCESSORY_CATALOG, COOLDOWN_CATALOG]
+    .flatMap(catalog => Object.values(catalog).flat().map(item => item.labelKey)));
+  for (const key of keys) {
+    expect(translations[language][key + 'Guide'], key).toMatch(/\S/);
+  }
 });

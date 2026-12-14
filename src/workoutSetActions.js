@@ -120,13 +120,17 @@ export function cycleWorkoutSetReps(set) {
   return { ...previous, reps: Number(set.reps) - 1, plannedReps: target, effort: null };
 }
 
+export function toggleChecklistItem(item, skip = false) {
+  return { ...item, done: !item.done, skipped: !item.done && skip };
+}
+
 export function cycleAccessorySetReps(accessory, index) {
   if (!accessory?.done || index >= accessory.done.length) return accessory;
 
   const done = Boolean(accessory.done[index]);
   const failed = Boolean(accessory.failed?.[index] || accessory.skipped?.[index]);
   const reps = accessory.completedReps?.[index] ?? accessory.reps;
-  const countable = !(Number(accessory.durationSeconds) > 0) && Number(accessory.reps) > 0;
+  const countable = !accessory.bodyweight && !(Number(accessory.durationSeconds) > 0) && Number(accessory.reps) > 0;
   if (done && !failed && countable && reps <= 1) {
     const next = markOpenAccessorySetFailed({
       ...accessory,
@@ -330,5 +334,42 @@ export function markOpenAccessorySetFailed(accessory = {}, setIndex) {
     originalWeights,
     adjustedFromFailedSet,
     adjustedWeights,
+  };
+}
+
+// Restart the session in place, keeping its schedule and equipment prescription.
+export function restartWorkout(workout) {
+  if (!workout || workout.completed || workout.type === 'rest') return workout;
+  const clearItem = item => ({ ...item, done: false, skipped: false });
+  const clearSet = ({ plannedReps, ...set }) => restoreOpenWorkoutSetWeight({
+    ...clearItem(set),
+    ...(plannedReps != null && { reps: plannedReps }),
+    failed: false, failedAttempts: 0, failedWeight: null, adjustedWeight: null,
+    adjustedFromFailedSet: false, adjustedFromOriginal: false, effort: null,
+  });
+  const clearBlock = block => ({
+    ...block,
+    ...(block.prepItems && { prepItems: block.prepItems.map(clearItem) }),
+    ...(block.warmups && { warmups: block.warmups.map(clearSet) }),
+    ...(block.sets && { sets: block.sets.map(clearSet) }),
+  });
+  return {
+    ...clearBlock(workout),
+    workoutEffort: null,
+    ...(workout.lifts && { lifts: workout.lifts.map(clearBlock) }),
+    ...(workout.cooldownItems && { cooldownItems: workout.cooldownItems.map(clearItem) }),
+    ...(workout.accessories && { accessories: workout.accessories.map(acc => {
+      const weights = acc.weights?.map((weight, i) => acc.originalWeights?.[i] ?? weight);
+      const reset = { ...acc };
+      for (const key of ['done', 'failed', 'skipped', 'adjustedFromOriginal', 'adjustedFromFailedSet']) {
+        if (acc[key]) reset[key] = acc[key].map(() => false);
+      }
+      for (const key of ['failedWeights', 'completedReps']) {
+        if (acc[key]) reset[key] = acc[key].map(() => null);
+      }
+      if (weights) reset.weights = weights;
+      if (acc.adjustedWeights) reset.adjustedWeights = weights || [];
+      return reset;
+    }) }),
   };
 }

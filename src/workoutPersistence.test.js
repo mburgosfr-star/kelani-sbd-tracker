@@ -85,3 +85,20 @@ test('a newer checkpoint fits under quota with lossless compression and survives
   expect(storage.getItem(PROFILE_KEY)).toMatch(/^lz-utf16:/);
   expect(readProfile(storage)).toEqual(updated);
 });
+
+test('workout options survive later progress edits without rewriting the history checkpoint', () => {
+  localStorage.clear();
+  const data = { workoutSetup: { meetDayEnabled: false }, history: [],
+    inProgress: { workouts: [{ type: 'training' }] } };
+  const saved = saveProfile(localStorage, data);
+  const original = localStorage.getItem(PROFILE_KEY);
+  const updated = { ...data, workoutSetup: { ...data.workoutSetup, cooldown: { enabled: true } } };
+  const next = saveProfile(localStorage, updated, saved);
+  expect(readProfile(localStorage)).toEqual(updated);
+  const progress = { ...updated, inProgress: { workouts: [{ type: 'training', done: true }] } };
+  saveProfile(localStorage, progress, next);
+  expect(localStorage.getItem(PROFILE_KEY)).toBe(original);
+  expect(readProfile(localStorage)).toEqual(progress);
+  replaceProfile(localStorage, data);
+  expect(readProfile(localStorage)).toEqual(data);
+});

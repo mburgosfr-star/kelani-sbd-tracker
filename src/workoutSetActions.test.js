@@ -2,6 +2,7 @@ import { epley, getHistoryMaxCandidates } from './workoutHistoryStats';
 import { mergeAccessoryPrsFromWorkout } from './completionState';
 import {
   cycleWorkoutSetReps,
+  restartWorkout,
   cycleAccessorySetReps,
   changeOpenAccessorySetWeight,
   changeOpenMeetAttemptWeights,
@@ -238,4 +239,36 @@ test('timed accessories still toggle without counting down time or reps', () => 
   const completed = cycleAccessorySetReps(accessory, 0);
   expect(completed.done).toEqual([true]);
   expect(cycleAccessorySetReps(completed, 0)).toMatchObject({ durationSeconds: 30, done: [false], failed: [false] });
+});
+
+test('bodyweight repetitions undo in one tap after completion or skip', () => {
+  const acc = { bodyweight: true, reps: 5, done: [false, false] };
+  for (const action of [cycleAccessorySetReps, markOpenAccessorySetFailed]) {
+    const logged = action(acc, 0);
+    expect(logged.done).toEqual([true, false]);
+    expect(cycleAccessorySetReps(logged, 0)).toMatchObject({
+      done: [false, false], skipped: [false, false], failed: [false, false], completedReps: [null, null],
+    });
+  }
+});
+
+test('restart clears only session progress and restores targets without mutating the plan', () => {
+  const set = { done: true, failed: true, skipped: true, plannedReps: 5, reps: 0, originalWeight: 60, weight: 55 };
+  const workout = { type: 'training', number: 7, liftReductions: { Bench: 10 },
+    prepItems: [{ done: true, skipped: true }], cooldownItems: [{ done: true }],
+    warmups: [set], sets: [set], lifts: [{ lift: 'Bench', warmups: [set], sets: [set] }],
+    accessories: [{ done: [true], weights: [15], originalWeights: [20], failed: [true], completedReps: [0] }] };
+  const reset = restartWorkout(workout);
+  for (const block of [reset, reset.lifts[0]]) {
+    for (const item of [...block.warmups, ...block.sets]) {
+      expect(item).toMatchObject({ done: false, failed: false, skipped: false, reps: 5, weight: 60 });
+      expect(item).not.toHaveProperty('plannedReps');
+    }
+  }
+  expect(reset).toMatchObject({ number: 7, liftReductions: { Bench: 10 },
+    prepItems: [{ done: false, skipped: false }], cooldownItems: [{ done: false }],
+    accessories: [{ done: [false], weights: [20], failed: [false], completedReps: [null] }] });
+  expect(workout.sets[0].done).toBe(true);
+  const completed = { ...workout, completed: true };
+  expect(restartWorkout(completed)).toBe(completed);
 });

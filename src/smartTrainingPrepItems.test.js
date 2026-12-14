@@ -49,7 +49,7 @@ function findFirstSmartTrainingWorkout(workouts) {
   return workouts.find(workout => workout?.smartGeneratedPrescription);
 }
 
-test.each([false, true])('Smart Training puts one shared preparation section before all main lifts (ideal route: %s)', idealRouteEnabled => {
+test.each([false, true])('Smart Training stores preparation in a single list for all lifts (ideal route: %s)', idealRouteEnabled => {
   const workouts = generateWorkoutsForTrainingModel('smart', { ...baseOptions, idealRouteEnabled });
 
   const workout = findFirstSmartTrainingWorkout(workouts);
@@ -61,7 +61,7 @@ test.each([false, true])('Smart Training puts one shared preparation section bef
 });
 
 test.each(['basic', 'basicFirst', 'basicAll'])(
-  '%s creates one four-item preparation section for training and meet days', preparationMode => {
+  '%s stores one four-item preparation list for training and meet days', preparationMode => {
     const workouts = generateWorkoutsForTrainingModel('smart', {
       ...baseOptions,
       programProfile: 'kelaniSbdUltra',

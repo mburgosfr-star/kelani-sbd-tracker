@@ -50,17 +50,16 @@ export function mergeWorkoutPrepItems(
 
   currentItems.forEach((item, index) => {
     const key = prepItemKey(item, index);
-    const currentDone = progressByKey.get(key);
-    progressByKey.set(key, Boolean(currentDone || item?.done));
+    if (!progressByKey.get(key)?.done) progressByKey.set(key, item);
   });
 
   return (generatedWorkout.prepItems || []).map((item, index) => {
     const key = prepItemKey(item, index);
+    const saved = progressByKey.get(key);
     return {
       ...item,
-      done: progressByKey.has(key)
-        ? progressByKey.get(key)
-        : (item.done ?? defaultDone),
+      done: saved ? Boolean(saved.done) : (item.done ?? defaultDone),
+      ...(saved && (saved.skipped || item.skipped) && { skipped: Boolean(saved.done && saved.skipped) }),
     };
   });
 }
@@ -92,6 +91,7 @@ export function workoutHasUserProgress(workout) {
     (block?.warmups || []).some(setHasUserState)
   ) ||
     (workout?.prepItems || []).some(item => item?.done) ||
+    (workout?.cooldownItems || []).some(item => item?.done) ||
     accessoriesHaveUserProgress(workout?.accessories);
 }
 

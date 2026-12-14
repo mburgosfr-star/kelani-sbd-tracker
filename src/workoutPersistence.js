@@ -99,6 +99,7 @@ export function readProfile(storage) {
     if (Array.isArray(progress.inProgress?.workouts)) {
       return { ...data, inProgress: progress.inProgress };
     }
+    if (progress.workoutSetup) data.workoutSetup = progress.workoutSetup;
     const workouts = data.inProgress.workouts.slice();
     for (const [index, workout] of progress.changes) workouts[index] = workout;
     data.inProgress = { ...progress.state, workouts };
@@ -114,7 +115,7 @@ export function replaceProfile(storage, data) {
 
 export function saveProfile(storage, data, previous) {
   if (previous && Object.keys(data).every(key =>
-    key === 'inProgress' || data[key] === previous.data[key]) &&
+    key === 'inProgress' || (key === 'workoutSetup' && data.workoutSetup) || data[key] === previous.data[key]) &&
       data.inProgress.workouts.length === previous.workouts.length) {
     const { workouts, ...state } = data.inProgress;
     const changes = [];
@@ -122,7 +123,11 @@ export function saveProfile(storage, data, previous) {
       if (workout !== previous.workouts[index]) changes.push([index, workout]);
     });
     try {
-      storage.setItem(progressKey, JSON.stringify({ revision: previous.revision, state, changes }));
+      // Include the current setup on every subsequent delta until the next
+      // checkpoint, even if this particular edit only changed a single set.
+      storage.setItem(progressKey, JSON.stringify({
+        revision: previous.revision, state, changes, workoutSetup: data.workoutSetup,
+      }));
       return { ...previous, data };
     } catch (error) {
       if (error.name !== 'QuotaExceededError') throw error;

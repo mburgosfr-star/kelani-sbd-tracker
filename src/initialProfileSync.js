@@ -1,7 +1,7 @@
-import LZString from 'lz-string';
+import { processArchive } from './recoveryArchive';
+import { runRecoveryTask } from './recoveryTask';
 import {
-  captureProfileStorage, compactProfileCheckpoint, packProfileSnapshots, PROFILE_SYNC_BASE_KEY, readProfile, replaceProfile,
-  unpackProfileSnapshots,
+  captureProfileStorage, compactProfileCheckpoint, PROFILE_SYNC_BASE_KEY, readProfile, replaceProfile,
 } from './workoutPersistence';
 import { workoutHasUserProgress } from './workoutStateMerge';
 import { getCompletedWorkoutNumbers, normalizeBodyWeights } from './workoutHistoryStats';
@@ -83,42 +83,29 @@ function reportConflict(snapshot, account, local, onConflict) {
   return 'conflict';
 }
 
-const compressedRecoveryPrefix = 'lz-utf16:';
-
-function recoveryRecords(storage) {
-  const saved = storage.getItem(PROFILE_SYNC_RECOVERY_KEY);
-  if (saved == null) return [];
-  const json = saved.startsWith(compressedRecoveryPrefix)
-    ? LZString.decompressFromUTF16(saved.slice(compressedRecoveryPrefix.length))
-    : saved;
-  const records = JSON.parse(json);
-  if (!Array.isArray(records)) throw new Error('Invalid recovery archive');
-  return records;
-}
-
 export function readProfileSyncRecovery(storage, account) {
-  const records = recoveryRecords(storage);
-  return records.filter(record => record.account === account)
-    .map(record => ({ ...record, profile: unpackProfileSnapshots(record.profile) }));
+  return processArchive({ saved: storage.getItem(PROFILE_SYNC_RECOVERY_KEY), account });
 }
 
-function saveRecovery(storage, record) {
-  const records = recoveryRecords(storage);
-  if (!records.some(previous => previous.account === record.account &&
-      previous.side === record.side && sameValue(unpackProfileSnapshots(previous.profile), record.profile))) {
-    const data = JSON.stringify([record, ...records].map(backup => ({
-      ...backup, profile: packProfileSnapshots(backup.profile),
-    })));
-    const compressed = compressedRecoveryPrefix + LZString.compressToUTF16(data);
-    const archive = compressed.length < data.length ? compressed : data;
-    try {
-      storage.setItem(PROFILE_SYNC_RECOVERY_KEY, archive);
-    } catch (error) {
-      if (error.name !== 'QuotaExceededError') throw error;
-      compactProfileCheckpoint(storage);
-      storage.setItem(PROFILE_SYNC_RECOVERY_KEY, archive);
-    }
+export function loadProfileSyncRecovery(storage, account) {
+  return runRecoveryTask({ saved: storage.getItem(PROFILE_SYNC_RECOVERY_KEY), account });
+}
+
+async function saveRecovery(storage, record, current) {
+  const saved = storage.getItem(PROFILE_SYNC_RECOVERY_KEY);
+  const archive = await runRecoveryTask({ saved, record });
+  // Another tab, a sign-out or a new workout can supersede this request.
+  if (!current() || storage.getItem(PROFILE_SYNC_RECOVERY_KEY) !== saved) return false;
+  if (archive === null) return true;
+  if (!archive || typeof archive !== 'string') throw new Error('Missing recovery archive');
+  try {
+    storage.setItem(PROFILE_SYNC_RECOVERY_KEY, archive);
+  } catch (error) {
+    if (error.name !== 'QuotaExceededError') throw error;
+    compactProfileCheckpoint(storage);
+    storage.setItem(PROFILE_SYNC_RECOVERY_KEY, archive);
   }
+  return true;
 }
 
 export async function applyInitialProfileBasis({
@@ -144,12 +131,12 @@ export async function applyInitialProfileBasis({
     return reviewChanged(snapshot);
   }
 
-  saveRecovery(storage, {
+  if (!await saveRecovery(storage, {
     account: session.account,
     side: basis === 'account' ? 'device' : 'account',
     profile: basis === 'account' ? local : snapshot.profile,
     savedAt: new Date().toISOString(),
-  });
+  }, () => isActive() && sameValue(local, readSyncProfile(storage)))) return 'changed';
 
   if (basis === 'account') {
     const settings = Object.fromEntries(
@@ -248,10 +235,10 @@ async function reconcileProfiles({
   const rejected = new Set(keptSides.map(side => side === 'account' ? 'device' : 'account'));
   if (recoverLocal) rejected.add('device');
   for (const side of rejected) {
-    saveRecovery(storage, {
+    if (!await saveRecovery(storage, {
       account: session.account, side, profile: side === 'device' ? local : snapshot.profile,
       savedAt: new Date().toISOString(),
-    });
+    }, isLocalCurrent)) return 'changed';
   }
 
   let revision = snapshot.revision;
@@ -372,11 +359,20 @@ export async function synchronizeInitialProfile({
         const profile = { ...sharedValues(account), ...device, bodyWeights: merged.bodyWeights };
         // A pure append keeps every account value. A duplicate recovery copy
         // would consume storage without protecting any replaced data.
-        const appendOnly = profile.history.length > account.history.length &&
-          sameValue(account, { ...profile, history: profile.history.slice(0, account.history.length) });
+        const added = profile.history.slice(account.history.length);
+        // A final rest day also advances the cycle counter. Its old value
+        // is preserved in the appended record, so no archive rewrite is needed.
+        const finalRestDay = added.length === 1 && added[0].restDay === true &&
+          added[0].workoutSnapshot?.completed === true &&
+          added[0].cycle === account.currentCycle && profile.currentCycle === account.currentCycle + 1;
+        const appendOnly = added.length > 0 && sameValue(account, {
+          ...profile,
+          ...(finalRestDay && { currentCycle: account.currentCycle }),
+          history: profile.history.slice(0, account.history.length),
+        });
         if (!appendOnly) {
-          saveRecovery(storage, { account: session.account, side: 'account', profile: remote.profile,
-            savedAt: new Date().toISOString() });
+          if (!await saveRecovery(storage, { account: session.account, side: 'account', profile: remote.profile,
+            savedAt: new Date().toISOString() }, current)) return 'changed';
         }
         const result = await service.replaceInitialProfile(session, { expected: remote,
           replacement: { formatVersion: 1, profile }, isLocalCurrent: current });

@@ -1,7 +1,7 @@
 import { roundBarbellWeight } from './smartFrequencyPolicy';
 import { isTopSetLabel, isMainOrAttemptLabelKey } from './workoutHistoryStats';
 import { normalizePreparationMode } from './programProfiles';
-import { getWorkoutPreparation } from './workoutSetup';
+import { checklistItem, getWorkoutPreparation } from './workoutSetup';
 
 const DEPRECATED_PREP_LABEL_KEYS = new Set([
   'prepThoracicRotationSideLying',
@@ -256,12 +256,7 @@ export function generateSmartWorkoutPrepItems(
   if (liftNames.length === 0) return [];
 
   if (workoutSetup) {
-    return getWorkoutPreparation(workoutSetup, liftNames).map(item => ({
-      labelKey: item.labelKey,
-      prescription: `${item.sets}×${item.reps || item.durationSeconds}`,
-      perSide: !!item.perSide,
-      done: false,
-    }));
+    return getWorkoutPreparation(workoutSetup, liftNames).map(checklistItem);
   }
 
   if (mode === 'off') return [];

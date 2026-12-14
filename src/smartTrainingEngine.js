@@ -1,3 +1,4 @@
+import { getWorkoutCooldown } from './workoutSetup';
 import { applyWeightLimitsToWorkouts, applyWorkoutWeightLimits, latestLimitBodyWeight } from './weightLimits';
 import { normalizeWeightRounding, roundAccessoryLoads, roundingPoliciesEqual } from './weightRounding';
 import { roundTrainingWeight } from './workoutUnits';
@@ -2418,6 +2419,7 @@ function resetSmartSetProgress(set = {}) {
 function resetSmartChecklistProgress(item = {}) {
   return {
     ...item,
+    ...(item.skipped && { skipped: false }),
     done: false,
   };
 }
@@ -6148,6 +6150,25 @@ export function projectSmartMeetBySuccessfulSimulation(options = {}) {
   return null;
 }
 
+// Exercise choices do not affect lift selection, frequency or prescribed loads.
+export function refreshSmartExercises(workouts, options, completedNumbers) {
+  const { currentIndex, workoutSetup, preparationMode, history, accessoryPRs } = options;
+  const policy = normalizeWeightRounding(options.weightRounding);
+  const maxes = { Squat: options.squat, Bench: options.bench, Deadlift: options.deadlift };
+  return workouts.map((workout, index) => {
+    if (index < currentIndex || !['training', 'meet'].includes(workout.type) ||
+        workout.completed || completedNumbers.has(Number(workout.number ?? index + 1)) ||
+        workout.smartReturnTraining || workoutHasUserProgress(workout)) return workout;
+    const prepItems = generateSmartWorkoutPrepItems(workout.lifts, preparationMode, workoutSetup);
+    if (workout.type === 'meet') return { ...workout, prepItems };
+    const accessories = generateAccessoriesForWorkout(workout, {
+      workoutSetup, accessoryPRs, history, oneRMs: maxes, smart: true,
+    });
+    return { ...workout, prepItems, accessories: roundAccessoryLoads(accessories, policy.training),
+      ...(workoutSetup.cooldown && { cooldownItems: getWorkoutCooldown(workoutSetup) }) };
+  });
+}
+
 function generateWorkoutsForTrainingModelWithProjection(trainingModel, options = {}) {
   const generatedWorkouts = generateWorkoutsForTrainingModelBase(trainingModel, options);
 
@@ -6173,6 +6194,9 @@ function generateWorkoutsForTrainingModelWithProjection(trainingModel, options =
       ...workout,
       lifts,
       prepItems: generateSmartWorkoutPrepItems(lifts, options.preparationMode, options.workoutSetup),
+      ...(workout.type === 'training' && options.workoutSetup?.cooldown && {
+        cooldownItems: getWorkoutCooldown(options.workoutSetup),
+      }),
       // Other slots already carry their template's Row rule. Only reselect
       // the live slot; do not rescan the full history for every cached day.
       accessories: index === currentIndex ? generateAccessoriesForWorkout(workout, {

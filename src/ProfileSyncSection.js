@@ -1,6 +1,7 @@
+import { beginActivity } from './AppActivity';
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  applyInitialProfileBasis, getProfileSyncErrorKey, readProfileSyncRecovery, resolveProfileSyncRecords, synchronizeInitialProfile,
+  applyInitialProfileBasis, getProfileSyncErrorKey, loadProfileSyncRecovery, resolveProfileSyncRecords, synchronizeInitialProfile,
 } from './initialProfileSync';
 import { canChooseWeighing, canChooseWorkout } from './profileSyncMerge';
 import { parseWorkoutDateKey, workoutScheduleLocale } from './workoutScheduleDates';
@@ -214,12 +215,16 @@ export default function ProfileSyncSection({
 
   const recoveryAccount = open && preference.enabled && !noticeOnly ? session?.account : null;
   useEffect(() => {
-    try {
-      setRecoveries(recoveryAccount ? readProfileSyncRecovery(storage, recoveryAccount) : []);
-    } catch {
-      setRecoveries([]);
-      setError(t.profileSyncRecoveryReadError);
-    }
+    let active = true;
+    setRecoveries([]);
+    if (!recoveryAccount) return;
+    const finish = beginActivity('backupHistoryLoading');
+    loadProfileSyncRecovery(storage, recoveryAccount).then(records => {
+      if (active) setRecoveries(records);
+    }, () => {
+      if (active) setError(t.profileSyncRecoveryReadError);
+    }).finally(finish);
+    return () => { active = false; finish(); };
   }, [storage, recoveryAccount, t.profileSyncRecoveryReadError]);
 
   useEffect(() => {
@@ -265,6 +270,7 @@ export default function ProfileSyncSection({
   async function perform(action, errorText) {
     if (pending.current) return;
     pending.current = true;
+    const finish = beginActivity('profileSyncBusy');
     setBusy(true);
     setError('');
     setMessage('');
@@ -287,6 +293,7 @@ export default function ProfileSyncSection({
       }
       setError(typeof errorText === 'function' ? errorText(failure) : errorText);
     } finally {
+      finish();
       pending.current = false;
       setBusy(false);
     }
@@ -472,7 +479,7 @@ export default function ProfileSyncSection({
           onMergeConflict: showMergeReview,
         });
       } finally {
-        setRecoveries(readProfileSyncRecovery(storage, session.account));
+        setRecoveries(await loadProfileSyncRecovery(storage, session.account));
       }
       showMergeResult(result);
     }, t.profileSyncApplyError);
@@ -488,7 +495,7 @@ export default function ProfileSyncSection({
           storage, session: current, service, validateProfile, basis, expected: review.expected, onConflict: showReview,
         });
       } finally {
-        setRecoveries(readProfileSyncRecovery(storage, session.account));
+        setRecoveries(await loadProfileSyncRecovery(storage, session.account));
       }
       if (result === 'restored' || result === 'received-pending') onRestored(result !== 'received-pending');
       else if (result === 'changed') setError(t.profileSyncProfilesChanged);

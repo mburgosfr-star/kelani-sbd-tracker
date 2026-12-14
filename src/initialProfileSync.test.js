@@ -1102,7 +1102,7 @@ test('an unchanged server revision never hides a new local weighing or an edit d
   expect(options.validateProfile).toHaveBeenCalled();
 });
 
-test('appending a completed rest day uploads even when recovery storage is full', async () => {
+test.each([1, 2])('appending a completed rest day uploads with full recovery storage in cycle %i', async currentCycle => {
   const service = { ...sharedSyncService(), progressPriority: true };
   const phone = newDevice(service, 0);
   phone.save(fixture);
@@ -1121,8 +1121,51 @@ test('appending a completed rest day uploads even when recovery storage is full'
     cycle: 1, workoutNumber: 2, date: '26-11-2026', restDay: true,
     workoutSnapshot: { number: 2, type: 'rest', completed: true },
   };
-  phone.save({ history: [...phone.read().history, restDay] });
+  phone.save({ currentCycle, history: [...phone.read().history, restDay] });
   await expect(phone.sync({ automatic: true })).resolves.toBe('uploaded');
+  expect((await service.readInitialProfile()).profile.currentCycle).toBe(currentCycle);
   expect((await service.readInitialProfile()).profile.history).toEqual([...fixture.history, restDay]);
   expect(storage.getItem(recoveryKey)).toBe(existingArchive);
+});
+
+test('a cycle-ending rest day still protects overwritten settings', async () => {
+  const service = { ...sharedSyncService(), progressPriority: true };
+  const phone = newDevice(service, 0);
+  phone.save(fixture);
+  await phone.sync({ automatic: true });
+  const previous = (await service.readInitialProfile()).profile;
+  phone.save({
+    currentCycle: 2,
+    restDurations: { work: 180 },
+    history: [...fixture.history, {
+      cycle: 1, workoutNumber: 2, date: '26-11-2026', restDay: true,
+      workoutSnapshot: { number: 2, type: 'rest', completed: true },
+    }],
+  });
+  expect(await phone.sync({ automatic: true })).toBe('uploaded');
+  expect(readProfileSyncRecovery(phone.options.storage, phone.options.session.account)[0].profile)
+    .toEqual(previous);
+});
+
+test('a local edit during archive compression supersedes the pending sync', async () => {
+  const service = { ...sharedSyncService(), progressPriority: true };
+  const phone = newDevice(service, 0);
+  phone.save({ ...fixture, language: 'en' });
+  await phone.sync({ automatic: true });
+  phone.save({ language: 'nl' });
+  const terminate = vi.fn();
+  vi.stubGlobal('Worker', class {
+    terminate = terminate;
+    postMessage() {
+      phone.save({ language: 'ca' });
+      this.onmessage({ data: { result: 'stale' } });
+    }
+  });
+  try {
+    expect(await phone.sync({ automatic: true })).toBe('changed');
+    expect(terminate).toHaveBeenCalledOnce();
+    expect(phone.read().language).toBe('ca');
+    expect((await service.readInitialProfile()).profile.language).toBe('en');
+    expect(readProfileSyncRecovery(phone.options.storage, phone.options.session.account)).toEqual([]);
+  } finally { vi.unstubAllGlobals(); }
 });
