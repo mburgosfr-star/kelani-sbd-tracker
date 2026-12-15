@@ -476,6 +476,7 @@ for (const signal of [
 }
 
 require('node:child_process').execFileSync(process.execPath, ['scripts/test-play-publisher.cjs'], { cwd: root, stdio: 'inherit' });
+require('node:child_process').execFileSync(process.execPath, ['scripts/test-release-refresh.cjs'], { cwd: root, stdio: 'inherit' });
 
 console.log('✅ Release safeguards are enforced by automation');
 console.log('✅ Release automation wiring is complete');

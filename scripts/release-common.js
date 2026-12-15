@@ -773,6 +773,7 @@ function releaseScriptHashes(base = root) {
     "scripts/check-release-apk-hygiene.js",
     "scripts/check-distribution.js",
     "scripts/check-release-automation.js",
+    "scripts/test-release-refresh.cjs",
     ".github/workflows/android-release-sanity.yml",
     ".github/workflows/distribution-integrity.yml",
   ];
@@ -785,9 +786,33 @@ function releaseScriptHashes(base = root) {
   );
 }
 
-function assertReleasePreparationProof(base = root) {
+function assertPackagingOnlyRefresh(base, initialReleaseCommit, refreshedCommit) {
+  const allowed = new Set([
+    'scripts/package-desktop.cjs',
+    'scripts/check-desktop-package.cjs',
+    'scripts/package-ubuntu.cjs',
+    'scripts/check-ubuntu-package.cjs',
+    'scripts/prepare-release.js',
+    'scripts/release-common.js',
+    'scripts/check-release-automation.js',
+    'scripts/test-release-refresh.cjs',
+  ]);
+  if (!/^[0-9a-f]{40}$/.test(initialReleaseCommit) || !/^[0-9a-f]{40}$/.test(refreshedCommit) ||
+    initialReleaseCommit === refreshedCommit || spawnSync('git', [
+      'merge-base', '--is-ancestor', initialReleaseCommit, refreshedCommit,
+    ], { cwd: base, stdio: 'ignore' }).status !== 0) {
+    fail('The replacement must descend from the original prepared release commit.');
+  }
+  const changedPaths = output('git', [
+    'diff', '--name-only', initialReleaseCommit, refreshedCommit,
+  ], { cwd: base }).split('\n').filter(Boolean);
+  if (!changedPaths.length || changedPaths.some(file => !allowed.has(file))) {
+    fail('The existing web test can only be reused for packaging and preparation changes.');
+  }
+}
+
+function assertReleasePreparationProof(base = root, releaseCommit = getHeadCommit(base)) {
   const current = readVersionInfo(base);
-  const releaseCommit = getHeadCommit(base);
   const releaseDir = path.join(base, 'release');
 
   const webProofPath = path.join(
@@ -859,9 +884,16 @@ function assertReleasePreparationProof(base = root) {
     );
   }
 
+  const refresh = preparationProof.packagingRefresh;
+  const initialReleaseCommit = refresh ? refresh.initialReleaseCommit : releaseCommit;
+  if (refresh) {
+    if (refresh.commit !== releaseCommit) fail('Packaging refresh proof does not match the candidate commit.');
+    assertPackagingOnlyRefresh(base, initialReleaseCommit, releaseCommit);
+  }
+
   const parentCommit = output(
     'git',
-    ['rev-parse', `${releaseCommit}^`],
+    ['rev-parse', `${initialReleaseCommit}^`],
     { cwd: base }
   );
 
@@ -883,7 +915,7 @@ function assertReleasePreparationProof(base = root) {
       'diff',
       '--name-only',
       preparationProof.sourceCommit,
-      releaseCommit,
+      initialReleaseCommit,
     ],
     { cwd: base }
   )
@@ -999,6 +1031,7 @@ module.exports = {
   readReleaseNotes,
   releaseScriptHashes,
   assertReleasePreparationProof,
+  assertPackagingOnlyRefresh,
   assertReleaseStagingProof,
   sanitizedBuildEnv,
 };

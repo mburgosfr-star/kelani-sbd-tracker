@@ -16,6 +16,8 @@ const {
   assertCleanSourceTreeExceptRelease,
   assertVerifiedReleaseCommits,
   readReleaseNotes,
+  assertReleasePreparationProof,
+  assertPackagingOnlyRefresh,
 } = require('./release-common');
 
 function argumentValue(name) {
@@ -64,7 +66,59 @@ function readWhatsNewVersion() {
   return match[1];
 }
 
-function main() {
+async function refreshPreparedRelease(version, versionCode, current, commit) {
+  if (version !== current.versionName || versionCode !== current.versionCode) {
+    fail('The replacement must keep the original version name and code.');
+  }
+  const tag = `v${version}`;
+  const refs = new Map(output('git', [
+    'ls-remote', 'origin', 'refs/heads/main', `refs/tags/${tag}`, `refs/tags/${tag}^{}`,
+  ]).split('\n').map(line => line.split('\t').reverse()));
+  const previousCommit = refs.get('refs/heads/main');
+  if (!previousCommit || localTagExists(tag) || refs.has(`refs/tags/${tag}`) || refs.has(`refs/tags/${tag}^{}`)) {
+    fail('The previous candidate must be on main and must not have a release tag.');
+  }
+  const { preparationProof, preparationProofPath } = assertReleasePreparationProof(root, previousCommit);
+  assertPackagingOnlyRefresh(root, previousCommit, commit);
+  const initialReleaseCommit = preparationProof.packagingRefresh?.initialReleaseCommit ?? previousCommit;
+  assertPackagingOnlyRefresh(root, initialReleaseCommit, commit);
+  const releaseDir = path.join(root, 'release');
+  const buildEvidence = [
+    path.join(releaseDir, 'build-manifest.json'),
+    path.join(releaseDir, `kelani-sbd-tracker-v${version}.apk`),
+    path.join(releaseDir, 'play', `kelani-sbd-tracker-v${version}.aab`),
+    path.join(root, '.private', `play-receipt-${versionCode}.json`),
+  ];
+  if (buildEvidence.some(file => fs.existsSync(file))) {
+    fail('Packaging recovery is only available before creating or uploading signed release artifacts.');
+  }
+  readReleaseNotes(version, root);
+  checkDependencySecurity({ dependabot: true });
+  const { client, serviceToken } = require('./play-api-client.cjs');
+  const api = client(await serviceToken(process.env.KELANI_PLAY_CREDENTIALS));
+  const app = `/applications/${encodeURIComponent(current.packageName)}`;
+  let versionHasGeneratedApks = true;
+  try {
+    await api.request('GET', `${app}/generatedApks/${versionCode}`);
+  } catch (error) {
+    if (error.status !== 404) throw error;
+    versionHasGeneratedApks = false;
+  }
+  if (versionHasGeneratedApks) fail('Google Play already knows this version code.');
+
+  const replacement = {
+    ...preparationProof,
+    packagingRefresh: { initialReleaseCommit, commit, confirmedAt: new Date().toISOString() },
+  };
+  const pending = `${preparationProofPath}.pending`;
+  fs.writeFileSync(pending, `${JSON.stringify(replacement, null, 2)}\n`, { flag: 'wx', mode: 0o600 });
+  fs.renameSync(pending, preparationProofPath);
+  fs.rmSync(path.join(releaseDir, 'release-staging-proof.json'), { force: true });
+  console.log(`✅ Unbuilt release refreshed: ${version}/${versionCode} at ${commit}`);
+  console.log('✅ Existing web test covers unchanged app files. Fresh CI and build evidence are required.');
+}
+
+async function main() {
   if (!process.argv.includes('--confirmed')) {
     fail(
       'Release preparation requires separate explicit permission.\n' +
@@ -102,6 +156,11 @@ function main() {
   const current = readVersionInfo(root);
   const currentVersion = parseVersion(current.versionName);
   const sourceCommit = getHeadCommit(root);
+
+  if (process.argv.includes('--refresh-prepared')) {
+    await refreshPreparedRelease(targetVersion, targetVersionCode, current, sourceCommit);
+    return;
+  }
 
   if (!isHigherVersion(nextVersion, currentVersion)) {
     fail(
@@ -294,9 +353,7 @@ function main() {
   );
 }
 
-try {
-  main();
-} catch (error) {
+main().catch(error => {
   console.error(`\nERROR: ${error.message}`);
   process.exitCode = 1;
-}
+});
