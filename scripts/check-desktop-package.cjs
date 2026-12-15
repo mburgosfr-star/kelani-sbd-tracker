@@ -18,7 +18,7 @@ async function main() {
   for (const required of ['/build/index.html', '/desktop/main.cjs', '/desktop/preload.cjs', '/desktop/runtime.cjs', '/desktop/snap-notifications.cjs', '/desktop/portal-notifications.py', '/LICENSE']) {
     assert(entries.includes(required), `Missing ${required}`);
   }
-  const expectedIcon = await fs.readFile(path.join(root, 'public', 'icons', 'icon-192.webp'));
+  const expectedIcon = await fs.readFile(path.join(root, 'public', 'logo192.png'));
   assert.deepEqual(await fs.readFile(path.join(output, 'resources', 'rest-timer.wav')),
     await fs.readFile(path.join(root, 'desktop', 'assets', 'rest-timer.wav')), 'Packaged timer sound must match the source');
   assert.deepEqual(extractFile(archive, 'build/kelani-icon.png'), expectedIcon, 'Packaged icon must match the Kelani app icon');

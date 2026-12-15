@@ -14,7 +14,10 @@ async function main() {
   await fs.rm(staging, { recursive: true, force: true });
   await fs.mkdir(staging, { recursive: true });
   // ICO can contain the existing PNG unchanged; no artwork is generated.
-  const png = await fs.readFile(path.join(root, 'public', 'icons', 'icon-192.webp'));
+  const png = await fs.readFile(path.join(root, 'public', 'logo192.png'));
+  if (png.length < 24 || png.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a') {
+    throw new Error('Desktop icon must be a PNG');
+  }
   const width = png.readUInt32BE(16);
   const height = png.readUInt32BE(20);
   if (width > 256 || height > 256) throw new Error('Desktop icon must be at most 256 pixels');

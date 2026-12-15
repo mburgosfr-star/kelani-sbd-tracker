@@ -26,7 +26,7 @@ async function main() {
     run('dpkg-deb', ['--extract', deb, temporary]);
     run('dpkg-deb', ['--control', deb, path.join(temporary, 'control')]);
     const icon = await fs.readFile(path.join(temporary, 'usr/share/icons/hicolor/192x192/apps/kelani-desktop-prototype.png'));
-    assert.deepEqual(icon, await fs.readFile(path.join(root, 'public/icons/icon-192.webp')));
+    assert.deepEqual(icon, await fs.readFile(path.join(root, 'public/logo192.png')));
     const desktop = path.join(temporary, 'usr/share/applications/kelani-desktop-prototype.desktop');
     run('desktop-file-validate', [desktop]);
     const entry = await fs.readFile(desktop, 'utf8');
