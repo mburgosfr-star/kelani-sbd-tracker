@@ -1,6 +1,6 @@
 # Kelani User Guide
 
-Kelani SBD Tracker helps you plan Squat, Bench Press and Deadlift workouts and track strength progress. See the [project overview and downloads](../README.md).
+Kelani helps you plan Squat, Bench Press and Deadlift workouts and track strength progress. See the [project overview and downloads](../README.md).
 
 ## Installation and Backups
 

@@ -122,7 +122,35 @@ jobs:
       # This command installs dependencies and repeats tests in its own clean
       # clone, without signing secrets or Gradle build/configuration caches.
       - name: Run isolated Izzy and NeoStore build
+        env:
+          KELANI_IZZY_REPORT_PATH: ${{ runner.temp }}/izzy-report.json
         run: npm run android:izzy-test
+
+      - name: Save public asset verification
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const path = require('node:path');
+          const { GITHUB_SHA, GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT, RUNNER_TEMP } = process.env;
+          const report = JSON.parse(fs.readFileSync(path.join(RUNNER_TEMP, 'izzy-report.json')));
+          if (report.commit !== GITHUB_SHA || !/^[0-9a-f]{64}$/.test(report.publicAssets?.sha256 || '')) {
+            throw new Error('Isolated Android build did not produce evidence for this commit.');
+          }
+          fs.writeFileSync(path.join(RUNNER_TEMP, 'public-assets-proof.json'), JSON.stringify({
+            schema: 1,
+            commit: GITHUB_SHA,
+            runId: Number(GITHUB_RUN_ID),
+            runAttempt: Number(GITHUB_RUN_ATTEMPT),
+            publicAssetsSha256: report.publicAssets.sha256,
+          }));
+          NODE
+
+      - name: Upload public asset verification
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: kelani-public-assets-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/public-assets-proof.json
+          if-no-files-found: error
 
   release-sanity:
     name: Test app and isolated Android release build

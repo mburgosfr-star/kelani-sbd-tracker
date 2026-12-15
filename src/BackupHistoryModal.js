@@ -1,3 +1,4 @@
+import { beginActivity } from './AppActivity';
 import { responsiveFontSize } from './responsiveTypography';
 import React, { useEffect, useRef, useState } from 'react';
 import { BACKUP_HISTORY_DAYS_KEY, BACKUP_HISTORY_OPTIONS, BACKUP_SAFETY_FILE, backupHistoryDays } from './backupHistory';
@@ -10,6 +11,10 @@ export default function BackupHistoryModal({ t, Modal, buttonStyle, getHistory, 
   const [error, setError] = useState('');
   const [settingError, setSettingError] = useState('');
   const [reading, setReading] = useState(false);
+  const isBusy = loading || reading;
+  useEffect(() => {
+    if (isBusy) return beginActivity('backupHistoryLoading');
+  }, [isBusy]);
   const activeRef = useRef(true);
   const [supported, setSupported] = useState(true);
   const dialogRef = useRef(null);
@@ -65,9 +70,7 @@ export default function BackupHistoryModal({ t, Modal, buttonStyle, getHistory, 
       </select>
     </label>
     {!supported && <p role="status">{t.backupHistoryNativeOnly}</p>}
-    {loading && <p role="status">{t.backupHistoryLoading}</p>}
     {(error || settingError) && <p role="alert">{error || settingError}</p>}
-    {reading && <p role="status">{t.backupHistoryLoading}</p>}
     {supported && !loading && !error && !entries.length && <p>{t.backupHistoryEmpty}</p>}
     {selected && (
       <div className="kelani-backup-selection">

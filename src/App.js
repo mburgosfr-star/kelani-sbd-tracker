@@ -1,4 +1,4 @@
-import { AppActivity, beginActivity, useSyncActivity } from './AppActivity';
+import { armActivityFallback, beginActivity, useAppActivity } from './AppActivity';
 import { createPortal } from 'react-dom';
 import restDayImage from './assets/rest-day.webp';
 import WeightLimitsEditor from './WeightLimitsEditor';
@@ -793,7 +793,7 @@ export function buildManualBackupFilename(value = new Date()) {
 
 export function buildBackupPayload(data, {
   now = new Date(),
-  appName = 'Kelani SBD Tracker',
+  appName = 'Kelani',
   appVersion = import.meta.env.VITE_APP_VERSION ?? 'dev',
 } = {}) {
   const exportedAt = now.toISOString();
@@ -2954,17 +2954,17 @@ export function compactPrepLabelStyle() {
   };
 }
 
-function ExerciseInfo({ name, t, showName = false, detail }) {
+function ExerciseInfo({ name, t, showName = false, detail, displayName = t[name] }) {
   const [open, setOpen] = useState(false);
   const help = t[`${name}Guide`];
-  if (!help) return showName ? <>{t[name]}{detail && <span className="prep-detail">{detail}</span>}</> : null;
-  const lastWord = showName ? t[name].lastIndexOf(' ') + 1 : 0;
+  if (!help) return showName ? <>{displayName}{detail && <span className="prep-detail">{detail}</span>}</> : null;
+  const lastWord = showName ? displayName.lastIndexOf(' ') + 1 : 0;
   return <>
     <button type="button" data-kelani-button-size="contextual" className="exercise-info" aria-label={`${t[name]} · ${t.exerciseInfo}`} onClick={() => setOpen(true)}
       style={{ background: 'transparent', border: 0, padding: 4, minWidth: 36, minHeight: 36, color: THEME.primary }}>
       {showName ? <>
-        {t[name].slice(0, lastWord)}<span className="prep-word">
-          <span>{t[name].slice(lastWord)}</span>
+        {displayName.slice(0, lastWord)}<span className="prep-word">
+          <span>{displayName.slice(lastWord)}</span>
           <TapInfoIcon size={13} color="var(--lift-accent)" />
         </span>
         {detail && <span className="prep-detail">{detail}</span>}
@@ -3041,11 +3041,12 @@ function PrepRow({ item, lift, isActive, isReadOnly, onToggle, t, compact = fals
   return (
     <WorkoutCircleItem
       autoScrollActive={isActive}
-      gridPosition={lift ? { flex: '1 1 25%', minWidth: 'min-content', rowGap: 4 }
+      gridPosition={lift ? { rowGap: 4 }
         : compact ? { flex: '1 0 17%', minWidth: 'min-content' } : null}
       label={lift ? (
         <div className="lift-prep-name">
-          <ExerciseInfo name={item.labelKey} t={t} showName detail={detail} />
+          <ExerciseInfo name={item.labelKey} t={t} showName detail={detail}
+            displayName={t[`${item.labelKey}WorkoutLabel`] ?? label} />
         </div>
       ) : (
         <div style={{ ...compactPrepLabelStyle(), ...(!compact && { fontSize: 'clamp(14px, 3.3vw, 17px)' }) }}>
@@ -3940,7 +3941,7 @@ export function CalendarSettingsModal({ t, settings, onChange, onSync, syncStatu
             )}
             style={{ ...compactModalActionButtonStyle('primary', '0'), flex: '0 1 auto', minWidth: 0, whiteSpace: 'normal', overflowWrap: 'anywhere', opacity: syncing ? 0.65 : 1 }}
           >
-            {syncing ? t.calendarSyncing : t.calendarSyncNow}
+            {t.calendarSyncNow}
           </button>
         )}
         <button type="button" onClick={onClose} style={{ ...compactModalActionButtonStyle('secondary', '0'), flex: '0 1 auto', minWidth: 0, whiteSpace: 'normal', overflowWrap: 'anywhere' }}>
@@ -3959,6 +3960,7 @@ export function WhatsNewModal({
   onClose,
 }) {
   const items = [
+    t.whatsNewBrandingItem,
     t.whatsNewPreparationItem,
     t.whatsNewWorkoutControlsItem,
     t.whatsNewBackgroundSyncItem,
@@ -4036,9 +4038,9 @@ export function UpdatesSettingsModal({
   const desktop = isDesktopRuntime();
   const directUpdates = !desktop && canCheckGitHubUpdates(updateChannel);
   const statusText = !directUpdates
-    ? (updateChannel === 'pending' ? t.updateChannelChecking : updateChannel === 'play' ? t.updateViaGooglePlay : t.updateChannelUnknown)
+    ? (updateChannel === 'pending' ? null : updateChannel === 'play' ? t.updateViaGooglePlay : t.updateChannelUnknown)
     : checkStatus === 'checking'
-    ? t.updateChecking
+    ? null
     : checkStatus === 'available'
       ? t.updateAvailableStatus.replace('{version}', latestVersion || '')
       : checkStatus === 'upToDate'
@@ -4091,7 +4093,7 @@ export function UpdatesSettingsModal({
             <span>{t.updateCheckAutomatically}</span>
           </label>}
 
-          <p style={{
+          {statusText && <p style={{
             margin: '0 0 12px',
             color: checkStatus === 'available' ? THEME.green : THEME.text,
             fontSize: 13,
@@ -4100,7 +4102,7 @@ export function UpdatesSettingsModal({
             textAlign: 'center',
           }}>
             {statusText}
-          </p>
+          </p>}
 
           {directUpdates && checkStatus === 'available' && (
             <div className="kelani-button-grid" style={{ marginTop: 14 }}>
@@ -4123,7 +4125,7 @@ export function UpdatesSettingsModal({
                 opacity: updateChannel === 'pending' || (directUpdates && checkStatus === 'checking') ? 0.65 : 1,
               }}
             >
-              {updateChannel === 'pending' ? t.updateChannelChecking : directUpdates ? (checkStatus === 'checking' ? t.updateChecking : t.updateCheckNow) : t.updateOpenGooglePlay}
+              {updateChannel === 'pending' || directUpdates ? t.updateCheckNow : t.updateOpenGooglePlay}
             </button>
             <button type="button" onClick={onClose} style={modalActionButtonStyle('secondary')}>
               {t.close}
@@ -9816,12 +9818,19 @@ export function ScreenTitle({ title, fontSize = 'clamp(22px, 5.8vw, 26px)' }) {
 
 export function AppHeader({ t = translations.en, currentCycle = 1, workoutNumber = 1,
   athleteLevel = 'beginner', eStrengthRatio, eStrengthMax, recentBodyRatioEvent, onOpenAbout,
-  syncStatus, onOpenSync }) {
+  syncStatus, onOpenSync, activityTask }) {
   const versionLabel = import.meta.env.VITE_APP_VERSION ? `v${import.meta.env.VITE_APP_VERSION}` : 'dev';
-  const syncing = useSyncActivity();
-  const syncBusy = syncing && (syncStatus === 'account' || syncStatus === 'synced');
+  const activity = useAppActivity(activityTask);
+  const syncBusy = Boolean(activity);
   const syncSucceeded = !syncBusy && syncStatus === 'synced';
   const syncNeutral = !syncBusy && syncStatus === 'account';
+  const fallbackRef = useRef(null);
+  useEffect(() => {
+    if (!syncBusy) return armActivityFallback(fallbackRef.current);
+  }, [syncBusy]);
+  const syncActivity = activity === 'profileSync' || activity === 'calendarSyncing';
+  const busyLabel = syncActivity ? t.calendarSyncing : t[activity];
+  const Status = syncStatus ? 'button' : 'span';
   return <header data-kelani-app-header data-testid="app-header" style={{
     position: 'fixed', top: 0, left: 0, right: 0, zIndex: 100,
     height: APP_HEADER_SPACE, boxSizing: 'border-box', background: THEME.bg,
@@ -9833,36 +9842,39 @@ export function AppHeader({ t = translations.en, currentCycle = 1, workoutNumber
   }}>
     <button type="button" data-kelani-button-size="contextual" aria-label={t.aboutAndUpdates} onClick={onOpenAbout}
       style={{ gridColumn: 1, width: 'min(84px, 100%)', minWidth: 0, textAlign: 'center', lineHeight: 1, background: 'transparent', border: 0, padding: '4px 0', minHeight: 48, color: THEME.text, cursor: 'pointer' }}>
-      <svg role="img" aria-label={t.appName} viewBox="0 0 112 46" style={{ display: 'block', width: '100%', height: 38 }}>
-        <g fill="#fff4e6">
-          <rect x="1" y="20" width="4" height="6" rx="1" />
-          <rect x="7" y="12" width="5" height="22" rx="1" />
-          <rect x="14" y="8" width="5" height="30" rx="1" />
-          <rect x="21" y="21" width="20" height="4" />
-          <rect x="71" y="21" width="20" height="4" />
-          <rect x="93" y="8" width="5" height="30" rx="1" />
-          <rect x="100" y="12" width="5" height="22" rx="1" />
-          <rect x="107" y="20" width="4" height="6" rx="1" />
-        </g>
-        <path fill="#ffd600" d="M45 6h12l-4 15L68 6h15L62 25l12 15H59L50 28l-3 12H35z" />
-      </svg>
-      <span style={{ display: 'block', textAlign: 'center', fontSize: 9, fontWeight: 700, color: THEME.muted }}><span style={{ position: 'relative' }}>{versionLabel}<span style={{ position: 'absolute', left: 'calc(100% + 4px)', top: '50%', transform: 'translateY(-50%)' }}><TapInfoIcon size={11} /></span></span></span>
+      <img src="/kelani-wordmark.png" alt="" width={84}
+        style={{ display: 'block', maxWidth: '100%', height: 'auto', marginInline: 'auto' }} />
+      <span style={{ display: 'block', textAlign: 'center', marginTop: 2, fontSize: 9,
+        fontWeight: 700, color: THEME.muted }}>
+        <span style={{ position: 'relative' }}>{versionLabel}<span
+          style={{ position: 'absolute', left: 'calc(100% + 4px)', top: '50%', transform: 'translateY(-50%)' }}>
+          <TapInfoIcon size={11} />
+        </span></span>
+      </span>
     </button>
-    {syncStatus && (
-      <button type="button" data-kelani-button-size="contextual" className="kelani-sync-status"
-        aria-busy={syncBusy || undefined} data-success={syncSucceeded || undefined} data-neutral={syncNeutral || undefined}
-        data-error={syncStatus === 'error' || undefined}
-        aria-label={syncBusy ? t.calendarSyncing : syncNeutral ? t.profileSyncShort : syncSucceeded ? t.profileSyncHealthy
-          : syncStatus === 'error' ? t.profileSyncError
-            : syncStatus === 'started-workout' ? t.profileSyncStartedWorkout : t.profileSyncReviewProfiles}
-        onClick={onOpenSync}>
-        <span aria-hidden="true" className="kelani-sync-pill">
-          <span className="kelani-sync-icon">{syncBusy ? null : syncSucceeded ? '✓' : '⇄'}</span>
-          {t.profileSyncShort}
-          {!syncBusy && !syncSucceeded && !syncNeutral && <span className="kelani-sync-dot" />}
-        </span>
-      </button>
-    )}
+    <div className="kelani-header-activity">
+      {(syncStatus || syncBusy) && (
+        <Status type={syncStatus ? 'button' : undefined} data-kelani-button-size="contextual"
+          className="kelani-sync-status" role={syncStatus ? undefined : 'status'}
+          aria-busy={syncBusy || undefined} data-success={syncSucceeded || undefined} data-neutral={syncNeutral || undefined}
+          data-error={!syncBusy && syncStatus === 'error' || undefined}
+          aria-label={syncBusy ? busyLabel : syncNeutral ? t.profileSyncShort : syncSucceeded ? t.profileSyncHealthy
+            : syncStatus === 'error' ? t.profileSyncError
+              : syncStatus === 'started-workout' ? t.profileSyncStartedWorkout : t.profileSyncReviewProfiles}
+          onClick={syncStatus ? onOpenSync : undefined}>
+          <span aria-hidden="true" className="kelani-sync-pill">
+            <span className="kelani-sync-icon">{syncBusy ? null : syncSucceeded ? '✓' : '⇄'}</span>
+            {syncBusy && !syncActivity ? t.appWorkingShort : t.profileSyncShort}
+            {!syncBusy && !syncSucceeded && !syncNeutral && <span className="kelani-sync-dot" />}
+          </span>
+        </Status>
+      )}
+      {syncBusy && syncStatus && <span className="kelani-activity-announcement" role="status">{busyLabel}</span>}
+      {!syncBusy && <span ref={fallbackRef} className="kelani-sync-status kelani-activity-fallback"
+        aria-hidden="true">
+        <span className="kelani-sync-pill"><span className="kelani-sync-icon" />{t.appWorkingShort}</span>
+      </span>}
+    </div>
     <div style={{ gridColumn: 3, justifySelf: 'end', minWidth: 0, maxWidth: '100%' }}>
       <AthleteLevelBadge athleteLevel={athleteLevel} eStrengthRatio={eStrengthRatio}
         eStrengthMax={eStrengthMax} recentBodyRatioEvent={recentBodyRatioEvent} t={t}
@@ -10269,7 +10281,7 @@ const ProgramCardContents = React.memo(function ProgramCardContents({ workout, c
   </>;
 });
 
-export function AllWorkouts({ workouts, timeline = null, planningUnavailable = false, planningPending = false, currentIndex, completedWorkoutNumbers = [], currentCycle = 1, onSelect, programProfile, trainingModel = TRAINING_MODELS.CLASSIC, trainingFocus = SMART_TRAINING_FOCUSES.STANDARD, preparationMode = 'off', accessoryMode = 'off', cooldownMode = 'off', squatVariant = 'standard', benchPressVariant = 'standard', deadliftVariant = 'standard', onChangeProgramProfile, onApplyProgramSettings, t, language = 'en', scheduleDateKeys = [], scheduleToday = new Date(), weightUnit = WEIGHT_UNITS.KG, athleteLevel, eStrengthRatio, eStrengthMax, latestBodyWeight }) {
+export function AllWorkouts({ workouts, timeline = null, planningUnavailable = false, currentIndex, completedWorkoutNumbers = [], currentCycle = 1, onSelect, programProfile, trainingModel = TRAINING_MODELS.CLASSIC, trainingFocus = SMART_TRAINING_FOCUSES.STANDARD, preparationMode = 'off', accessoryMode = 'off', cooldownMode = 'off', squatVariant = 'standard', benchPressVariant = 'standard', deadliftVariant = 'standard', onChangeProgramProfile, onApplyProgramSettings, t, language = 'en', scheduleDateKeys = [], scheduleToday = new Date(), weightUnit = WEIGHT_UNITS.KG, athleteLevel, eStrengthRatio, eStrengthMax, latestBodyWeight }) {
   const [currentCard, setCurrentCard] = useState(null);
   const programListRef = useRef(null);
   const programEntriesRef = useRef(null);
@@ -10464,7 +10476,6 @@ export function AllWorkouts({ workouts, timeline = null, planningUnavailable = f
         ? getSmartProgramTitle(trainingFocus, t)
         : getProgramProfileTitle(programProfile, t)} />
 
-      {planningPending && <p role="status" style={{ color: THEME.muted, fontSize: responsiveFontSize(14), margin: '4px 0 12px' }}>{t.programPlanningLoading}</p>}
       {planningUnavailable && <p role="alert" style={{ color: THEME.red, fontSize: responsiveFontSize(14), margin: '4px 0 12px' }}>{t.programPlanningError}</p>}
       <div ref={programListRef} data-testid="screen-scroll-content" className="kelani-program-list" style={windowed ? { overflowAnchor: 'auto' } : undefined}>
         <div ref={programEntriesRef} className="kelani-program-entries">
@@ -12448,10 +12459,11 @@ function App({ syncService = null } = {}) {
     };
   }, [syncService, credentialStore, syncSession]);
 
+  const automaticSyncRunning = useRef(false);
   useEffect(() => {
     if (!syncService?.progressPriority || !syncSession || !hasLoadedData || profileSaveFailed) return undefined;
     let active = true;
-    let busy = false;
+    let retryTimer;
     const enabled = () => {
       const pref = readProfileSyncPreference(localStorage);
       return active && pref.enabled && pref.account === syncSession.account;
@@ -12459,8 +12471,14 @@ function App({ syncService = null } = {}) {
     const clearSuccess = () => setSyncNotice(notice => notice?.result === 'synced' ? null : notice);
     let finishSync;
     const run = async () => {
-      if (busy || !navigator.onLine) return;
-      busy = true;
+      if (!enabled() || !navigator.onLine) return;
+      if (automaticSyncRunning.current) {
+        retryTimer ??= setTimeout(() => { retryTimer = undefined; run(); }, 1200);
+        return;
+      }
+      clearTimeout(retryTimer);
+      retryTimer = undefined;
+      automaticSyncRunning.current = true;
       try {
         if (!enabled()) return;
         finishSync = beginActivity('profileSync');
@@ -12492,7 +12510,7 @@ function App({ syncService = null } = {}) {
         }
         // Keep local changes; retry on reconnect, focus, or the next save.
       }
-      finally { finishSync?.(); busy = false; }
+      finally { finishSync?.(); automaticSyncRunning.current = false; }
     };
     clearSuccess();
     const timer = setTimeout(run, 1200);
@@ -12507,6 +12525,7 @@ function App({ syncService = null } = {}) {
       finishSync?.();
       clearTimeout(timer);
       clearInterval(refresh);
+      clearTimeout(retryTimer);
       window.removeEventListener('online', run);
       window.removeEventListener('offline', clearSuccess);
       window.removeEventListener('focus', run);
@@ -12624,6 +12643,7 @@ function App({ syncService = null } = {}) {
   const performUpdateCheck = useCallback(async ({ automatic = false } = {}) => {
     if (isDesktopRuntime() || !canCheckGitHubUpdates(updateChannelRef.current)) return;
     if (!automatic) setUpdateCheckStatus('checking');
+    const finish = beginActivity('updateChecking');
 
     try {
       const latestVersion = await fetchChannelReleaseVersion(updateChannelRef.current);
@@ -12636,7 +12656,7 @@ function App({ syncService = null } = {}) {
     } catch (error) {
       console.warn('Could not check for app updates', error);
       if (!automatic) setUpdateCheckStatus('error');
-    }
+    } finally { finish(); }
   }, [applyLatestReleaseVersion]);
 
   useEffect(() => {
@@ -14486,16 +14506,10 @@ if (showLaunchSplash) {
           }
         `}
       </style>
-      <img
-        src="/kelani-banner.png"
-        alt="Kelani"
-        style={{
-          width: 'min(185vw, 1320px)',
-          height: 'auto',
-          display: 'block',
-          animation: 'kelaniSplashIn 1150ms ease-out both'
-        }}
-      />
+      <img src="/kelani-wordmark.png" alt={t.appName}
+        style={{ display: 'block', width: 'min(74vw, 320px)', height: 'auto',
+          animation: 'kelaniSplashIn 1150ms ease-out both' }} />
+
     </div>
   );
 }
@@ -15961,6 +15975,11 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
         }}
         workoutNumber={displayedWorkoutNumber}
         athleteLevel={athleteLevel} eStrengthRatio={eStrengthRatio} eStrengthMax={eStrengthMax}
+        activityTask={pendingSetup ? 'savingWorkoutOptions'
+          : calendarSyncing ? 'calendarSyncing'
+          : showAboutUpdates && updateChannel === 'pending' ? 'updateChannelChecking'
+          : screen === 'all' && isSmartTrainingModel(trainingModel) && !projection ? 'programPlanningLoading'
+          : null}
         syncStatus={syncService && syncPreference.enabled ? headerSyncNotice?.result ?? 'account' : null}
         onOpenSync={() => setSyncReviewRequest({ ...headerSyncNotice?.review, result: headerSyncNotice?.result ?? 'account' })}
         recentBodyRatioEvent={dashboardRecentPrEvents.ratioEvent} />
@@ -16378,7 +16397,6 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
           workouts={workouts}
           timeline={isSmartTrainingModel(trainingModel) ? programTimeline : null}
           planningUnavailable={projection?.error}
-          planningPending={isSmartTrainingModel(trainingModel) && !projection}
           currentIndex={currentIndex}
           completedWorkoutNumbers={completedWorkoutNumbers}
           currentCycle={currentCycle}
@@ -17151,10 +17169,6 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
   </div>
 )}
 
-      <AppActivity t={t} task={pendingSetup ? 'savingWorkoutOptions'
-        : calendarSyncing ? 'calendarSyncing'
-        : screen === 'all' && isSmartTrainingModel(trainingModel) && !projection ? 'programPlanningLoading'
-        : null} />
       <BottomNav screen={screen} onChange={changeScreen} t={t} />
     </div>
   );

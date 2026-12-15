@@ -24,7 +24,7 @@ const {
   sanitizedBuildEnv,
 } = require('./release-common');
 
-function main() {
+async function main() {
   assertCleanSourceTreeExceptRelease(root);
 
   const expected = readVersionInfo(root);
@@ -81,40 +81,68 @@ function main() {
     VITE_APP_VERSION: expected.versionName,
   });
 
-  runLogged('Clean-clone dependency install', 'npm', ['ci'], {
+  await runLogged('Clean-clone dependency install', 'npm', ['ci'], {
     cwd: cloneDir,
     env,
+    live: true,
     logName: 'izzy-npm-ci.log',
   });
 
-  runLogged('Clean-clone tests', 'npm', ['test', '--', '--runInBand'], {
+  await runLogged('Clean-clone tests', 'npm', ['test', '--', '--runInBand'], {
     cwd: cloneDir,
     env,
+    live: true,
     logName: 'izzy-tests.log',
   });
 
-  runLogged('Clean-clone production build', 'npm', ['run', 'build'], {
+  await runLogged('Clean-clone production build', 'npm', ['run', 'build'], {
     cwd: cloneDir,
     env,
+    live: true,
     logName: 'izzy-web-build.log',
   });
 
-  runLogged('Clean-clone Capacitor sync', 'npx', ['cap', 'sync', 'android'], {
+  await runLogged('Clean-clone Capacitor sync', 'npx', ['cap', 'sync', 'android'], {
     cwd: cloneDir,
     env,
+    live: true,
     logName: 'izzy-capacitor.log',
   });
   assertCapacitorConfigSynced(cloneDir);
 
-  runLogged('Clean unsigned Android release build', './gradlew', [
+  const expectedPublicApk = process.env.KELANI_IZZY_EXPECTED_PUBLIC_APK;
+  if (expectedPublicApk) {
+    const assetDirectory = path.join(cloneDir, 'android/app/src/main/assets/public');
+    const preparedAssets = new Set(
+      fs.readdirSync(assetDirectory, { recursive: true, withFileTypes: true })
+        .filter(entry => entry.isFile())
+        .map(entry => {
+          const file = path.join(entry.parentPath, entry.name);
+          const relative = path.relative(assetDirectory, file).split(path.sep).join('/');
+          return `${sha256File(file)}  assets/public/${relative}`;
+        })
+    );
+    const expectedAssets = publicAssetManifest(expectedPublicApk).text.trimEnd().split('\n');
+    if (!expectedAssets.every(asset => preparedAssets.has(asset))) {
+      fail(
+        'Prepared web assets differ from the signed candidate before Gradle. ' +
+        'Check the public build configuration.'
+      );
+    }
+    console.log('✅ Prepared web assets match the signed candidate before Gradle.');
+  }
+
+  await runLogged('Clean unsigned Android release build', './gradlew', [
     'clean',
     ':app:assembleRelease',
     '--no-build-cache',
     '--no-configuration-cache',
     '--no-daemon',
+    '--console=plain',
   ], {
     cwd: path.join(cloneDir, 'android'),
     env,
+    live: true,
     logName: 'izzy-gradle.log',
   });
 
@@ -229,9 +257,7 @@ function main() {
   }
 }
 
-try {
-  main();
-} catch (error) {
+main().catch(error => {
   console.error(`\nERROR: ${error.message}`);
   process.exitCode = 1;
-}
+});

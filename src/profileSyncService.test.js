@@ -56,3 +56,20 @@ test('refresh rotates the session and logout scopes the request to this device',
   expect(logoutUrl).toBe(origin + '/auth/v1/logout?scope=local');
   expect(logout.headers.Authorization).toBe('Bearer access-new');
 });
+
+test('an unchanged revision reuses the downloaded profile and a newer revision replaces it', async () => {
+  const page = (revision, items) => ({ revision, items, next: null, mode: 'records' });
+  const profile = language => ({ key: 'profile', value: { language } });
+  const replies = [page(1, [profile('nl')]), page(1, []), page(2, [profile('en')])];
+  const fetcher = vi.fn(async () => ({ ok: true, json: async () => replies.shift() }));
+  const service = createProfileSyncService(origin, key, fetcher);
+  const session = { account: 'account', token: 'fixture-token' };
+
+  const first = await service.readInitialProfile(session);
+  expect(first.profile.language).toBe('nl');
+  expect(await service.readInitialProfile(session)).toBe(first);
+  expect(await service.readInitialProfile(session)).toMatchObject({
+    revision: 2, profile: { language: 'en' },
+  });
+  expect(JSON.parse(fetcher.mock.calls[1][1].body).p_since).toBe(1);
+});

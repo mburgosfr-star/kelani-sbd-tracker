@@ -85,9 +85,8 @@ test('Dashboard can open during an exercise save without replacing the history c
   const checkpoint = localStorage.getItem(key);
   fireEvent.change(screen.getByRole('combobox', { name: /Presets/ }), { target: { value: 'core' } });
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-  expect(screen.getByText('Saving workout settings…')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Dashboard' }));
-  await waitFor(() => expect(screen.queryByText('Saving workout settings…')).not.toBeInTheDocument());
+  await waitFor(() => expect(readProfile(localStorage).workoutSetup?.cooldown.enabled).toBe(true));
   expect(localStorage.getItem(key) === checkpoint).toBe(true);
   const saved = readProfile(localStorage);
   expect(saved.workoutSetup.cooldown.enabled).toBe(true);

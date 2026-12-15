@@ -1,6 +1,6 @@
 {
   "short_name": "Kelani",
-  "name": "Kelani SBD Tracker",
+  "name": "Kelani",
   "icons": [
     {
       "src": "icons/icon-48.webp",
@@ -47,7 +47,7 @@
   ],
   "start_url": ".",
   "display": "standalone",
-  "theme_color": "#e74c3c",
-  "background_color": "#ffffff",
+  "theme_color": "#000000",
+  "background_color": "#000000",
   "orientation": "portrait"
 }

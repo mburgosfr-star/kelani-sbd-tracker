@@ -102,7 +102,7 @@ export function openProfileRecords(call, auth) {
   async function readPages(session) {
     const prior = cache.get(session.account);
     const since = prior?.revision ?? 0;
-    const items = new Map(prior?.items);
+    let items;
     let after = '';
     let revision = null;
     do {
@@ -116,6 +116,9 @@ export function openProfileRecords(call, auth) {
       if (page.mode !== 'records' || page.revision < 1 || !Array.isArray(page.items)) {
         throw new Error('Invalid profile page');
       }
+      if (prior && revision === null && page.revision === since &&
+          page.items.length === 0 && page.next === null) return prior.snapshot;
+      items ??= new Map(prior?.items);
       let lastKey = after;
       for (const record of page.items) {
         if (typeof record?.key !== 'string' || record.key <= lastKey || !Object.hasOwn(record, 'value')) {
@@ -132,9 +135,9 @@ export function openProfileRecords(call, auth) {
       revision = page.revision;
     } while (after !== null);
 
-    const profile = assembleProfile(items);
-    cache.set(session.account, { items, revision });
-    return snapshot(profile, revision, 'records');
+    const result = snapshot(assembleProfile(items), revision, 'records');
+    cache.set(session.account, { items, revision, snapshot: result });
+    return result;
   }
 
   async function readInitialProfile(session) {
@@ -172,8 +175,9 @@ export function openProfileRecords(call, auth) {
       if (!isLocalCurrent()) return rejected();
       const result = await rpc(session, 'commit', args);
       if (result?.revision !== revision + 1) throw new Error('Invalid committed profile revision');
-      cache.set(session.account, { items: next, revision: result.revision });
-      return { applied: true, snapshot: snapshot(assembleProfile(next), result.revision, 'records') };
+      const updated = snapshot(assembleProfile(next), result.revision, 'records');
+      cache.set(session.account, { items: next, revision: result.revision, snapshot: updated });
+      return { applied: true, snapshot: updated };
     } catch (error) {
       if (error.code !== '40001') throw error;
       return rejected();

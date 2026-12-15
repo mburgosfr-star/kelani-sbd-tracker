@@ -31,7 +31,7 @@ export function buildAchievementCard({ kind = 'about', workout, celebration, his
     };
   }
   let cycleSummary;
-  let title = kind === 'about' ? 'Kelani SBD Tracker' : t.shareAboutTitle;
+  let title = kind === 'about' ? t.appName : t.shareAboutTitle;
   let subtitle = kind === 'about' ? '' : t.shareAboutSubtitle;
   if (kind === 'milestone') {
     title = t.milestoneStrengthTitle;
@@ -247,7 +247,7 @@ export async function renderAchievementCard(card) {
       top += rowHeight + 14;
     });
 
-    const brand = 'Kelani SBD Tracker';
+    const brand = 'Kelani';
     ctx.font = '700 38px sans-serif';
     const brandWidth = ctx.measureText(brand).width;
     const brandLeft = center - (58 + 14 + brandWidth) / 2;
@@ -263,7 +263,7 @@ export async function renderAchievementCard(card) {
 
   // The same compact brand/context header across the other shared results.
   commands.push(() => ctx.drawImage(logo, 484, 32, 112, 112));
-  text('Kelani SBD Tracker', 540, 160, 44, ink, width);
+  text('Kelani', 540, 160, 44, ink, width);
   let y = 232;
   if (card.context?.length) y += text(card.context.join(' · '), 540, y, 34, '#ffd166') + 22;
   rule(y); y += 34;

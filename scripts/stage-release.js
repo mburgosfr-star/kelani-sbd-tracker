@@ -112,7 +112,7 @@ function waitForCi(commit) {
           );
         }
 
-        const assetsSha256 = fetchCiPublicAssetsSha256(ciRun.databaseId);
+        const assetsSha256 = fetchCiPublicAssetsSha256(ciRun);
 
         if (!assetsSha256) {
           fail(

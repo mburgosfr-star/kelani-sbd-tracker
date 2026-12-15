@@ -774,7 +774,8 @@ test('screen measurements skip timer digits but retain timer layout and other co
 test('compact app header matches navigation height and separates branding from screen titles', () => {
   render(<AppHeader t={translations.en} currentCycle={6} workoutNumber={4} athleteLevel="intermediate" />);
   expect(screen.getByTestId('app-header')).toHaveStyle({ position: 'fixed', height: `${BOTTOM_NAV_SPACE}px` });
-  expect(screen.getByRole('img', { name: translations.en.appName })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: translations.en.aboutAndUpdates }).querySelector('img'))
+    .toHaveAttribute('src', '/kelani-wordmark.png');
   expect(screen.getByText('Intermediate')).toBeInTheDocument();
   expect(screen.getByText('Cycle 6')).toBeInTheDocument();
   expect(screen.getByText('Workout 4')).toBeInTheDocument();
@@ -2220,7 +2221,8 @@ beforeAll(() => {
 
 test('renders the Kelani splash screen', () => {
   render(<App />);
-  expect(screen.getByAltText('Kelani')).toBeInTheDocument();
+  expect(screen.getByRole('img', { name: translations.en.appName })).toHaveAttribute('src', '/kelani-wordmark.png');
+  expect(screen.queryByRole('heading', { name: translations.en.appName })).not.toBeInTheDocument();
 });
 
 test('offers backup import directly from the compact setup actions', async () => {
@@ -2916,7 +2918,8 @@ test.each([['en', 'Intermediate'], ['nl', 'Gemiddeld'], ['ca', 'Intermedi']])(
     render(<AppHeader t={t} currentCycle={12} workoutNumber={30} athleteLevel="intermediate" />);
     const header = screen.getByTestId('app-header');
     expect(header).toHaveStyle({ height: `${BOTTOM_NAV_SPACE}px`, boxSizing: 'border-box' });
-    expect(screen.getByRole('img', { name: t.appName })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: t.aboutAndUpdates }).querySelector('img'))
+    .toHaveAttribute('src', '/kelani-wordmark.png');
     const lines = within(header).getByTestId('header-context-lines');
     const [levelLine, cycleLine, workoutLine] = lines.children;
     expect(levelLine).toHaveTextContent(level);
@@ -3268,7 +3271,7 @@ test('full reset is available only through Data and still requires a separate de
   expect(await screen.findByText('Start with Smart Training')).toBeInTheDocument();
 });
 
-test('header logo and centered version open About without changing workout data', async () => {
+test('the header mark opens About without changing workout data', async () => {
   localStorage.clear();
   localStorage.setItem('language', 'en');
   localStorage.setItem('kel-powerlifting-user-data-v1', JSON.stringify({ version: 1, trainingModel: 'smart', currentCycle: 2, prs: { Squat: 100, Bench: 75, Deadlift: 125 }, history: [] }));
@@ -3277,9 +3280,9 @@ test('header logo and centered version open About without changing workout data'
   const logo = await screen.findByRole('button', { name: translations.en.aboutAndUpdates }, { timeout: 3000 });
   expect(logo).toHaveAttribute('data-kelani-button-size', 'contextual');
   expect(logo).toHaveStyle('width: min(84px, 100%); min-width: 0px');
-  const version = logo.querySelector('svg').nextElementSibling;
-  expect(version).toHaveStyle({ display: 'block', textAlign: 'center' });
-  expect(version.querySelector('[aria-hidden="true"]')).toHaveTextContent('i');
+  expect(logo.querySelector('img')).toHaveAttribute('src', '/kelani-wordmark.png');
+  expect(logo).toHaveTextContent(import.meta.env.VITE_APP_VERSION ? `v${import.meta.env.VITE_APP_VERSION}` : 'dev');
+  expect(logo.querySelector('[aria-hidden="true"]')).toHaveTextContent('i');
   const dashboard = screen.getByRole('heading', { name: translations.en.dashboard });
   fireEvent.click(logo);
   expect(screen.getByRole('heading', { name: translations.en.appName })).toBeInTheDocument();

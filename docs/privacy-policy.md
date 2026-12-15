@@ -2,13 +2,13 @@
 
 Last updated: 2026-12-13
 
-Kelani SBD Tracker is an offline-first powerlifting tracker for Squat, Bench Press and Deadlift training.
+Kelani is an offline-first powerlifting tracker for Squat, Bench Press and Deadlift training.
 
 The app is built to work without accounts, ads, tracking or automatic analytics.
 
 ## Data collection
 
-Kelani SBD Tracker does not automatically collect personal data or send your full training records to the developer or a Kelani server. If you enable calendar integration, brief workout events can reach your chosen calendar provider as described below.
+Kelani does not automatically collect personal data or send your full training records to the developer or a Kelani server. If you enable calendar integration, brief workout events can reach your chosen calendar provider as described below.
 
 The app stores your training data locally on your device. This may include:
 
@@ -58,7 +58,7 @@ If you choose a calendar linked to an external account, that account is managed 
 
 ## Ads and tracking
 
-Kelani SBD Tracker contains no ads, analytics SDK, telemetry or tracking. Feedback and contact are voluntary actions through external services, as described above.
+Kelani contains no ads, analytics SDK, telemetry or tracking. Feedback and contact are voluntary actions through external services, as described above.
 
 ## Update checks
 
@@ -74,7 +74,7 @@ The latest result and check time are stored locally on your device. Kelani never
 
 ## Data sharing
 
-Kelani SBD Tracker does not automatically share your training or body data with the developer. Optional calendar events can be handled and synchronized by your chosen calendar provider as described above. The limited GitHub request used for enabled update checks is described above.
+Kelani does not automatically share your training or body data with the developer. Optional calendar events can be handled and synchronized by your chosen calendar provider as described above. The limited GitHub request used for enabled update checks is described above.
 
 If you use the export, contact or sharing features, you choose what to send and where it goes. That action is controlled by you and may involve other apps and service providers on your device.
 
@@ -102,7 +102,7 @@ If you train locally, Kelani holds no server-side copy of your profile. If you c
 
 ## Security
 
-Kelani SBD Tracker stores data locally using the storage available on your device. You are responsible for keeping your device and backups secure.
+Kelani stores data locally using the storage available on your device. You are responsible for keeping your device and backups secure.
 
 ## Contact
 

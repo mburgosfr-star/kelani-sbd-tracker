@@ -31,7 +31,8 @@ describe('app update modals', () => {
       checkAutomatically: true, onCheckAutomaticallyChange: vi.fn(), onCheck: vi.fn(),
       onOpenWhatsNew: vi.fn(), onOpenLink: vi.fn(), onClose: vi.fn() };
     const { rerender } = render(<UpdatesSettingsModal {...props} updateChannel="pending" />);
-    expect(screen.getByRole('button', { name: t.updateChannelChecking })).toBeDisabled();
+    expect(screen.getByRole('button', { name: t.updateCheckNow })).toBeDisabled();
+    expect(screen.queryByText(t.updateChannelChecking)).not.toBeInTheDocument();
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
     rerender(<UpdatesSettingsModal {...props} updateChannel="unknown" />);
     expect(screen.getByText(t.updateChannelUnknown)).toBeInTheDocument();

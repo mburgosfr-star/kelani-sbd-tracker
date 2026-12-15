@@ -161,7 +161,7 @@ test.each(['en', 'nl', 'ca'])('About share is the real mini-dashboard in %s, wit
     ratios: { strengthMaxGain: 0.42 },
   };
   const card = buildAchievementCard({ t, dashboard, dashboardRecentPrEvents, athleteLevel: 'intermediate', cycle: 7, workoutNumber: 1 });
-  expect(card.title).toBe('Kelani SBD Tracker');
+  expect(card.title).toBe('Kelani');
   expect(JSON.stringify(card)).not.toContain(t.dashboard);
   expect(card.subtitle).toBe('');
   expect(card.dashboardSummary.columns).toEqual([t.oneRM, t.e1RM]);

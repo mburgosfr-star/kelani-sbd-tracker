@@ -32,9 +32,11 @@ function sameWorkoutCompletion(left, right) {
   return sameValue(comparableRestDay(account), comparableRestDay(device));
 }
 
-function compareRecords(base, account, device, same, reconcile) {
+async function compareRecords(base, account, device, same, reconcile) {
   const records = [];
   const conflicts = [];
+  let batchStarted = performance.now();
+  let processed = 0;
   for (const key of new Set([...account.keys(), ...device.keys(), ...base.keys()])) {
     const previous = base.get(key) ?? [];
     const remote = account.get(key) ?? [];
@@ -47,6 +49,11 @@ function compareRecords(base, account, device, same, reconcile) {
     });
     if (result) records.push(...result);
     else conflicts.push({ key, account: remote, device: local });
+    if (++processed % 16 === 0 && performance.now() - batchStarted >= 8) {
+      // Let queued input and rendering run between expensive history comparisons.
+      await new Promise(resolve => setTimeout(resolve, 0));
+      batchStarted = performance.now();
+    }
   }
   return { records, conflicts };
 }
@@ -82,7 +89,7 @@ export async function mergeSyncedProfile(base, account, device, choices = {}) {
         decision.accepted === await fingerprintWorkout(remote) &&
         decision.rejected.includes(await fingerprintWorkout(local))) decided.add(key);
   }
-  const workouts = compareRecords(
+  const workouts = await compareRecords(
     new Map(base.workoutSlots.map(key => [key, []])),
     accountWorkouts, deviceWorkouts,
     sameWorkoutCompletion, ({ key, known, remote, local, accountChanged, deviceChanged, agree }) => {
@@ -100,7 +107,7 @@ export async function mergeSyncedProfile(base, account, device, choices = {}) {
       return null;
     },
   );
-  const weighings = compareRecords(
+  const weighings = await compareRecords(
     groupSyncRows(base.bodyWeights, weighingSyncKey),
     ...[account, device].map(profile => groupSyncRows(normalizeBodyWeights(profile), weighingSyncKey)),
     sameMeasurements, ({ key, known, remote, local, accountChanged, deviceChanged, agree }) => {

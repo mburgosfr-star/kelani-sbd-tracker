@@ -1,5 +1,4 @@
-import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { createPortal } from 'react-dom';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 
 const tasks = new Map();
 const listeners = new Set();
@@ -7,11 +6,12 @@ const subscribe = listener => {
   listeners.add(listener);
   return () => listeners.delete(listener);
 };
-const snapshot = () => Array.from(tasks.values()).find(key => key !== 'profileSync');
-const syncing = () => Array.from(tasks.values()).includes('profileSync');
+const snapshot = () => tasks.values().next().value;
 
-export function useSyncActivity() {
-  const active = useSyncExternalStore(subscribe, syncing);
+export function useAppActivity(task) {
+  const background = useSyncExternalStore(subscribe, snapshot);
+  const label = task || background;
+  const active = Boolean(label);
   const [visible, setVisible] = useState(false);
   useEffect(() => {
     if (!active) {
@@ -21,7 +21,7 @@ export function useSyncActivity() {
     const timer = setTimeout(() => setVisible(true), 350);
     return () => clearTimeout(timer);
   }, [active]);
-  return active && visible;
+  return active && visible ? label : null;
 }
 const notify = () => listeners.forEach(listener => listener());
 
@@ -58,20 +58,4 @@ export function armActivityFallback(element) {
     document.removeEventListener('visibilitychange', visibility);
     animation.cancel();
   };
-}
-
-export function AppActivity({ t, task }) {
-  const background = useSyncExternalStore(subscribe, snapshot);
-  const label = task || background;
-  const fallback = useRef(null);
-  useEffect(() => {
-    if (!label) return armActivityFallback(fallback.current);
-  }, [label]);
-  return createPortal(label
-    ? <div key="active" className="app-activity" role="status" aria-live="polite">
-        <span>{t[label]}</span>
-      </div>
-    : <div key="fallback" ref={fallback} className="app-activity app-activity-fallback" aria-hidden="true">
-        <span>{t.profileSyncBusy}</span>
-      </div>, document.body);
 }

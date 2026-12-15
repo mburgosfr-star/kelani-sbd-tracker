@@ -9,7 +9,7 @@ const snapAppId = getSnapAppId(process.platform, process.env);
 const { pathToFileURL } = require('node:url');
 const { APP_ORIGIN, isAppUrl, resolveAssetPath, isAllowedExternalUrl, writeVerifiedBackup, createBackupHistoryStore, normalizeTimer, createTimerController } = require('./runtime.cjs');
 
-app.setName('Kelani SBD Tracker Desktop Prototype');
+app.setName('Kelani');
 // Keep the prototype separate from both Android and any later desktop release.
 const userData = path.join(app.getPath('appData'), 'Kelani SBD Tracker Desktop Prototype');
 fs.mkdirSync(userData, { recursive: true });
@@ -131,7 +131,7 @@ if (activationOnly) {
     window = new BrowserWindow({
       width: 460, height: 960, minWidth: 360, minHeight: 640,
       backgroundColor: '#000000', icon: path.join(assetRoot, 'kelani-icon.png'),
-      title: 'Kelani SBD Tracker',
+      title: 'Kelani',
       webPreferences: { preload: path.join(__dirname, 'preload.cjs'), nodeIntegration: false, contextIsolation: true, sandbox: true, webSecurity: true, webviewTag: false, backgroundThrottling: false },
     });
     Menu.setApplicationMenu(null);

@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import App, { storeImportedBackup, validateImportedBackup } from './App';
 import ProfileSyncSection from './ProfileSyncSection';
 import { translations } from './translations';
-import { applyInitialProfileBasis, readProfileSyncRecovery, resolveProfileSyncRecords, synchronizeInitialProfile } from './initialProfileSync';
+import { applyInitialProfileBasis, PROFILE_SYNC_RECOVERY_KEY, readProfileSyncRecovery, resolveProfileSyncRecords, synchronizeInitialProfile } from './initialProfileSync';
 import { readProfileSyncPreference } from './profileSyncSession';
 import { PROFILE_KEY, PROFILE_SYNC_BASE_KEY, readProfile, replaceProfile } from './workoutPersistence';
 import { calculatePrsFromHistory, getCompletedWorkoutCount } from './workoutHistoryStats';
@@ -297,7 +297,9 @@ test('the App only replaces the account after an explicit second confirmation', 
   await within(dialog).findByText('This device’s profile is now in your account.');
   expect(service.replaceInitialProfile).toHaveBeenCalledTimes(1);
   expect(account.profile.currentCycle).toBe(1);
-  expect(within(dialog).getByRole('button', { name: /Download Account profile/ })).toBeInTheDocument();
+  const copies = within(dialog).getByRole('combobox', { name: 'Recovery Copies' });
+  expect(within(copies).getByRole('option', { name: /Account profile/ })).toBeInTheDocument();
+  expect(within(dialog).getByRole('button', { name: 'Download copy' })).toBeInTheDocument();
 }, 12000);
 
 test('the App loads the chosen account profile and exports the former local profile as a restorable backup', async () => {
@@ -331,10 +333,10 @@ test('the App loads the chosen account profile and exports the former local prof
   ]);
 
   const recoveryDialog = screen.queryByRole('dialog', { name: 'Kelani Account' }) ?? await openAccount();
-  if (!within(recoveryDialog).queryByRole('button', { name: /Download Profile on this device/ })) {
+  if (!within(recoveryDialog).queryByRole('button', { name: 'Download copy' })) {
     await signIn(recoveryDialog);
   }
-  const exportButton = await within(recoveryDialog).findByRole('button', { name: /Download Profile on this device/ });
+  const exportButton = await within(recoveryDialog).findByRole('button', { name: 'Download copy' });
   const originalCreate = URL.createObjectURL;
   const originalRevoke = URL.revokeObjectURL;
   const create = vi.fn(() => 'blob:recovery-test');
@@ -787,6 +789,38 @@ test.each([false, true])('the App confirms a workout conflict before replacing i
     .getByRole('status')).toHaveTextContent(translations.en.profileSyncHealthy);
 }, 12000);
 
+
+test('a long recovery list uses one picker and downloads the selected copy', async () => {
+  const account = 'fixture-account';
+  const records = Array.from({ length: 20 }, (_, index) => ({
+    account,
+    side: index % 2 ? 'account' : 'device',
+    savedAt: new Date(Date.UTC(2026, 11, 15, 20 - index)).toISOString(),
+    profile: { ...fixture, currentCycle: index + 1 },
+  }));
+  localStorage.setItem(PROFILE_SYNC_RECOVERY_KEY, JSON.stringify(records));
+  const exportRecovery = vi.fn();
+  render(<ProfileSyncSection
+    session={{ account, email: fixtureEmail }}
+    preference={{ enabled: true, account }}
+    t={translations.en}
+    language="en"
+    service={{}}
+    storage={localStorage}
+    exportRecovery={exportRecovery}
+    trigger={open => <button onClick={open}>Account</button>}
+    Modal={({ children }) => children}
+    buttonStyle={() => ({})}
+  />);
+  fireEvent.click(screen.getByRole('button', { name: 'Account' }));
+  const picker = await screen.findByRole('combobox', { name: 'Recovery Copies' });
+  expect(within(picker).getAllByRole('option')).toHaveLength(20);
+  expect(picker).toHaveValue('0');
+  fireEvent.change(picker, { target: { value: '19' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Download copy' }));
+  expect(exportRecovery).toHaveBeenCalledExactlyOnceWith(records[19].profile, records[19].savedAt);
+  expect(screen.getAllByRole('button', { name: 'Close' })).toHaveLength(1);
+});
 
 test('Android account restores the remembered session and signing out clears it before revocation', async () => {
   const account = 'fixture-account';

@@ -103,14 +103,13 @@ function main() {
   // Optional fast path: if a workflow run already built and verified this
   // exact commit cleanly on CI, reuse its result instead of repeating the
   // ~2 minute isolated clean-clone rebuild locally. Safety over speed: any
-  // ambiguity at all (gh missing, no run, more than one run, log fetch
-  // failure, more than one distinct hash) falls back to the full local
+  // ambiguity at all (missing or ambiguous CI evidence) falls back to the full local
   // rebuild below, no exceptions. A real hash mismatch is NOT treated as
   // ambiguous — it fails loudly, the same way a local rebuild mismatch
   // always has.
   const ciRun = findMatchingCiRun(commit);
   const ciAssetsSha256 = ciRun
-    ? fetchCiPublicAssetsSha256(ciRun.databaseId)
+    ? fetchCiPublicAssetsSha256(ciRun)
     : null;
 
   let cleanBuild;
@@ -147,6 +146,17 @@ function main() {
       publicAssetsSha256: ciAssetsSha256,
     };
   } else {
+    if (
+      localAssets.text.includes('  assets/public/profile-sync-origin.json\n') &&
+      (!process.env.VITE_KELANI_SYNC_URL || !process.env.VITE_KELANI_SYNC_PUBLIC_KEY)
+    ) {
+      fail(
+        'The candidate includes profile sync. Set the same public ' +
+        'VITE_KELANI_SYNC_URL and VITE_KELANI_SYNC_PUBLIC_KEY as CI ' +
+        'before running the isolated build.'
+      );
+    }
+
     run('node', [
       'scripts/test-izzy-build.js',
     ], {
@@ -155,6 +165,7 @@ function main() {
         KELANI_IZZY_REPORT_PATH:
           path.relative(root, izzyReportPath),
         KELANI_IZZY_KEEP_WORKDIR: '1',
+        KELANI_IZZY_EXPECTED_PUBLIC_APK: publicApk,
       },
     });
 

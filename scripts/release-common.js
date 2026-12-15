@@ -2,12 +2,61 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
-const { spawnSync, execFileSync } = require('child_process');
+const { spawn, spawnSync, execFileSync } = require('child_process');
 
 const root = path.resolve(__dirname, '..');
 const packageName = 'com.kelani.sbdtracker';
 const releaseCertificateSha256 = '15d23f2e5ee95ebc2a530b48be6f27dad7a568f722bc819f4571b3470a2ff39d';
 const fallbackJavaHome = '/usr/lib/jvm/java-21-openjdk-amd64';
+
+async function runLiveLogged(label, command, args, options, logPath) {
+  const relativeLogPath = path.relative(root, logPath);
+  const startedAt = Date.now();
+  const log = fs.openSync(logPath, 'w');
+  const commandLine = '$ ' + [command, ...args].join(' ') + '\n';
+  process.stdout.write(commandLine);
+  try {
+    fs.writeFileSync(log, commandLine);
+    await new Promise((resolve, reject) => {
+      const child = spawn(command, args, {
+        cwd: options.cwd || root,
+        env: options.env || process.env,
+        stdio: ['ignore', 'pipe', 'pipe'],
+        shell: false,
+      });
+
+      for (const [source, destination] of [
+        [child.stdout, process.stdout],
+        [child.stderr, process.stderr],
+      ]) {
+        source.on('data', chunk => {
+          try {
+            fs.writeFileSync(log, chunk);
+          } catch (error) {
+            child.kill();
+            reject(error);
+          }
+          if (!destination.write(chunk)) {
+            source.pause();
+            destination.once('drain', () => source.resume());
+          }
+        });
+      }
+      child.once('error', reject);
+      child.once('close', (code, signal) => {
+        if (code === 0) resolve();
+        else reject(new Error(signal ? `Signal: ${signal}` : `Exit code: ${code}`));
+      });
+    });
+  } catch (error) {
+    fail(`${label} failed. ${error.message}\nFull log: ${relativeLogPath}`);
+  } finally {
+    fs.closeSync(log);
+  }
+
+  const elapsed = Math.round((Date.now() - startedAt) / 1000);
+  console.log(`✅ ${label} passed in ${elapsed}s (log: ${relativeLogPath})`);
+}
 
 function fail(message) {
   const error = new Error(message);
@@ -47,6 +96,10 @@ function runLogged(label, command, args = [], options = {}) {
 
   fs.mkdirSync(logDir, { recursive: true });
   console.log(`\n> ${label}`);
+
+  if (options.live) {
+    return runLiveLogged(label, command, args, options, logPath);
+  }
 
   const result = spawnSync(command, args, {
     cwd: options.cwd || root,
@@ -554,12 +607,62 @@ function findMatchingCiRun(commit, {
   return matches.length === 1 ? matches[0] : null;
 }
 
-// Extracts the sha256 that scripts/test-izzy-build.js printed as
-// "Public assets manifest: <sha256>" from a CI run's full log. Returns null
-// (never throws) unless the log yields exactly one distinct hash, so a
-// missing run, fetch failure, timeout, or unexpected/duplicate log content
-// all fall back the same way as findMatchingCiRun.
-function fetchCiPublicAssetsSha256(runId, { timeoutMs = 30000 } = {}) {
+// Read canonical evidence from the exact successful workflow attempt.
+function readCiPublicAssetsArtifact(ciRun, timeoutMs) {
+  let directory;
+  try {
+    const metadata = spawnSync('gh', [
+      'api', `repos/{owner}/{repo}/actions/runs/${ciRun.databaseId}`,
+    ], { cwd: root, encoding: 'utf8', timeout: timeoutMs });
+    if (metadata.error || metadata.signal || metadata.status !== 0) return null;
+
+    const run = JSON.parse(metadata.stdout);
+    const attempt = run.run_attempt;
+    if (
+      run.id !== ciRun.databaseId ||
+      run.head_sha !== ciRun.headSha ||
+      run.event !== 'push' ||
+      run.status !== 'completed' ||
+      run.conclusion !== 'success' ||
+      !Number.isSafeInteger(attempt) || attempt < 1
+    ) return null;
+
+    directory = fs.mkdtempSync(path.join(os.tmpdir(), 'kelani-ci-assets-'));
+    const result = spawnSync('gh', [
+      'run', 'download', String(ciRun.databaseId),
+      '--name', `kelani-public-assets-${attempt}`,
+      '--dir', directory,
+    ], { cwd: root, stdio: 'ignore', timeout: timeoutMs });
+    if (result.error || result.signal || result.status !== 0) return null;
+
+    const proofPath = path.join(directory, 'public-assets-proof.json');
+    const info = fs.lstatSync(proofPath);
+    if (!info.isFile() || info.size > 4096) return null;
+
+    const proof = JSON.parse(fs.readFileSync(proofPath, 'utf8'));
+    if (
+      proof?.schema !== 1 ||
+      proof.commit !== ciRun.headSha ||
+      proof.runId !== ciRun.databaseId ||
+      proof.runAttempt !== attempt ||
+      typeof proof.publicAssetsSha256 !== 'string' ||
+      !/^[0-9a-f]{64}$/.test(proof.publicAssetsSha256)
+    ) return null;
+
+    return proof.publicAssetsSha256;
+  } catch {
+    return null;
+  } finally {
+    if (directory) fs.rmSync(directory, { recursive: true, force: true });
+  }
+}
+
+// Older runs and unavailable artifacts retain the existing log fallback.
+function fetchCiPublicAssetsSha256(ciRun, { timeoutMs = 30000 } = {}) {
+  const artifactHash = readCiPublicAssetsArtifact(ciRun, timeoutMs);
+  if (artifactHash) return artifactHash;
+
+  const runId = ciRun.databaseId;
   const result = spawnSync('gh', [
     'run', 'view', String(runId), '--log',
   ], {

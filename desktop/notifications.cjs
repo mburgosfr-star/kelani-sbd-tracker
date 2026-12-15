@@ -26,7 +26,7 @@ function createDesktopNotifier({ Notification, platform, icon, soundPath, spawn,
     notification.show();
     if (platform === 'linux') {
       const child = spawn(audioPlayerPath, [
-        '--client-name=Kelani SBD Tracker', `--stream-name=${value.title}`,
+        '--client-name=Kelani', `--stream-name=${value.title}`,
         '--property=media.role=event', soundPath,
       ], { shell: false, stdio: 'ignore' });
       audio = child;

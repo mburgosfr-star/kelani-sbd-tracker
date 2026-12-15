@@ -191,6 +191,38 @@ function ProfileMergeReview({ t, language, weightUnit, merged, onApply, buttonSt
   </section>;
 }
 
+function RecoveryCopies({ records, language, t, onDownload, busy, buttonStyle, closeButton }) {
+  const [selection, setSelection] = useState(null);
+  const selectedIndex = Math.max(0, records.indexOf(selection));
+  const dateFormat = new Intl.DateTimeFormat(workoutScheduleLocale(language), {
+    dateStyle: 'short',
+    timeStyle: 'medium',
+  });
+  return (
+    <section>
+      <div className="kelani-backup-selection">
+        <label>
+          <strong>{t.profileSyncRecoveryTitle}</strong>
+          <select value={selectedIndex} disabled={busy}
+            onChange={event => setSelection(records[Number(event.target.value)])}>
+            {records.map(({ side, savedAt }, index) => {
+              const profile = side === 'account' ? t.profileSyncAccountProfile : t.profileSyncDeviceProfile;
+              return <option key={index} value={index}>{profile} · {dateFormat.format(new Date(savedAt))}</option>;
+            })}
+          </select>
+        </label>
+      </div>
+      <div className="kelani-button-grid" style={{ marginTop: 14 }}>
+        <button type="button" disabled={busy} style={buttonStyle()}
+          onClick={() => onDownload(records[selectedIndex])}>
+          {t.profileSyncExportRecovery}
+        </button>
+        {closeButton}
+      </div>
+    </section>
+  );
+}
+
 export default function ProfileSyncSection({
   session, setSession, t, language, weightUnit, service, storage, credentialStore, validateProfile,
   preference, setPreference,
@@ -508,7 +540,7 @@ export default function ProfileSyncSection({
 
   function trapFocus(event) {
     if (event.key !== 'Tab') return;
-    const controls = [...dialog.current.querySelectorAll('input:not(:disabled), button:not(:disabled), a[href]')];
+    const controls = [...dialog.current.querySelectorAll('input:not(:disabled), select:not(:disabled), button:not(:disabled), a[href]')];
     const first = controls[0];
     const last = controls.at(-1);
     if (event.shiftKey && (document.activeElement === first || document.activeElement === dialog.current)) {
@@ -594,33 +626,21 @@ export default function ProfileSyncSection({
             </a>
           </p>
         </>}
-        {busy && <p role="status">{t.profileSyncBusy}</p>}
         {message && <p role="status">{message}</p>}
         {error && <p role="alert">{error}</p>}
         {review && <ProfileSyncReview t={t} language={language} comparison={review.comparison}
           onApply={canApplyBasis ? applyBasis : undefined} buttonStyle={buttonStyle} />}
         {mergeReview && <ProfileMergeReview t={t} language={language} weightUnit={weightUnit}
           merged={mergeReview.merged} onApply={applyRecords} buttonStyle={buttonStyle} closeButton={closeButton} />}
-        {!focusedReview && preference.enabled && session && recoveries.length > 0 && <section>
-          <h3>{t.profileSyncRecoveryTitle}</h3>
-          <div className="kelani-button-grid">
-            {recoveries.map(({ side, savedAt, profile }, index) => <button key={index}
-              type="button" disabled={busy} style={buttonStyle()} onClick={() => {
-                try {
-                  exportRecovery(profile, savedAt);
-                } catch {
-                  setError(t.exportDataError);
-                }
-              }}>
-              {t.profileSyncExportRecovery.replace('{profile}', side === 'account'
-                ? t.profileSyncAccountProfile : t.profileSyncDeviceProfile).replace('{date}',
-                new Intl.DateTimeFormat(workoutScheduleLocale(language), {
-                  dateStyle: 'short', timeStyle: 'medium',
-                }).format(new Date(savedAt)))}
-            </button>)}
-            {closeButton}
-          </div>
-        </section>}
+        {!focusedReview && preference.enabled && session && recoveries.length > 0 &&
+          <RecoveryCopies records={recoveries} language={language} t={t} busy={busy}
+            buttonStyle={buttonStyle} closeButton={closeButton} onDownload={({ profile, savedAt }) => {
+              try {
+                exportRecovery(profile, savedAt);
+              } catch {
+                setError(t.exportDataError);
+              }
+            }} />}
         {!mergeReview && (focusedReview || !preference.enabled) && closeButton}
       </section>
     </Modal>}

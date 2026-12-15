@@ -178,7 +178,7 @@ button[data-kelani-button-size='contextual'] {
   min-height: 0;
 }
 
-button.kelani-sync-status {
+.kelani-sync-status {
   --sync-foreground: #ffd0a2;
   --sync-border: #774b2b;
   --sync-background: linear-gradient(110deg, #332014, #1d1510);
@@ -196,14 +196,14 @@ button.kelani-sync-status {
   cursor: pointer;
 }
 
-button.kelani-sync-status[data-neutral] {
+.kelani-sync-status[data-neutral] {
   --sync-foreground: #e2d9cf;
   --sync-border: #635b54;
   --sync-background: #24211f;
   --sync-accent: #d3c7ba;
 }
 
-button.kelani-sync-status[data-error] {
+.kelani-sync-status[data-error] {
   --sync-foreground: #ffc9c4;
   --sync-border: #8d4038;
   --sync-background: linear-gradient(110deg, #391d1b, #221211);
@@ -211,7 +211,7 @@ button.kelani-sync-status[data-error] {
   --sync-icon-ink: #33110e;
 }
 
-button.kelani-sync-status[data-success] {
+.kelani-sync-status[data-success] {
   --sync-foreground: #b6efcf;
   --sync-border: #34674d;
   --sync-background: linear-gradient(110deg, #193527, #111e17);
@@ -244,7 +244,7 @@ button.kelani-sync-status[data-success] {
   font-size: 16px;
 }
 
-button.kelani-sync-status[aria-busy="true"] .kelani-sync-icon {
+.kelani-sync-status[aria-busy="true"] .kelani-sync-icon {
   box-sizing: border-box;
   background: transparent;
   border: 3px solid var(--sync-border);
@@ -959,47 +959,41 @@ button.onboarding-route-option:disabled {
 }
 .exercise-dose input::-webkit-inner-spin-button { appearance: none; }
 
-.app-activity {
-  pointer-events: none;
-  position: fixed;
-  inset: 0;
-  z-index: 2000;
+/* Keep all progress in the existing header slot. */
+.kelani-header-activity {
+  grid-column: 2;
+  position: relative;
+  min-height: 44px;
   display: grid;
   place-items: center;
-  align-content: start;
-  padding: calc(env(safe-area-inset-top, 0px) + 96px) 12px 0;
+}
+.kelani-activity-announcement {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.kelani-activity-fallback {
+  position: absolute;
+  inset: 0 auto 0 50%;
+  min-width: max(100%, 90px);
+  transform: translateX(-50%);
   opacity: 0;
-  animation: show-app-status 80ms 350ms forwards;
+  pointer-events: none;
+  background: #000;
 }
-.app-activity-fallback { animation: none; }
-.app-activity span {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  max-width: 90%;
-  padding: 5px 12px 5px 7px;
-  font-size: 13px;
-  font-weight: 700;
-  background: #241910;
-  border: 2px solid #774b2b;
-  border-radius: 24px;
-  color: #ffd0a2;
+.kelani-activity-fallback .kelani-sync-icon,
+.kelani-sync-status[aria-busy="true"] .kelani-sync-icon {
+  box-sizing: border-box;
+  background: transparent;
+  border: 3px solid var(--sync-border);
+  border-top-color: var(--sync-accent);
+  border-right-color: var(--sync-accent);
 }
-.app-activity span::before {
-  content: '';
-  flex: none;
-  width: 18px;
-  height: 18px;
-  border: 3px solid #754726;
-  border-top-color: #ff913d;
-  border-radius: 50%;
-  animation: app-activity-spin 850ms linear infinite;
-}
-@keyframes show-app-status { to { opacity: 1; } }
 @keyframes app-activity-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) {
-  .app-activity span::before,
-  button.kelani-sync-status[aria-busy="true"] .kelani-sync-icon { animation: none; }
+  .kelani-sync-status[aria-busy="true"] .kelani-sync-icon { animation: none; }
 }
 
 .lift-preparation {
@@ -1007,7 +1001,7 @@ button.onboarding-route-option:disabled {
   flex-wrap: wrap;
   justify-content: center;
   align-items: flex-end;
-  gap: 10px 0;
+  gap: 10px 4px;
 }
 .mixed-preparation {
   grid-column: 1 / -1;
@@ -1015,12 +1009,16 @@ button.onboarding-route-option:disabled {
   padding: 0;
 }
 .inline-preparation { display: contents; }
-.mixed-preparation [data-workout-circle-item] {
-  flex: 1 1 25%;
-  min-width: 62px !important;
+.lift-preparation > [data-workout-circle-item],
+.mixed-preparation .inline-preparation > [data-workout-circle-item] {
+  flex: 1 1 calc(25% - 3px);
+  min-inline-size: 62px !important;
 }
-.mixed-preparation .inline-preparation [data-workout-circle-item] {
-  min-width: min-content !important;
+/* Leave room for a wider label without splitting the words of an exercise name. */
+.lift-preparation > [data-workout-circle-item]:has(.lift-prep-name),
+.mixed-preparation .inline-preparation > [data-workout-circle-item] {
+  flex-basis: 21%;
+  min-inline-size: min-content !important;
 }
 .lift-prep-name {
   display: flex;
@@ -1033,6 +1031,7 @@ button.onboarding-route-option:disabled {
   word-break: normal;
   hyphens: none;
   text-wrap: balance;
+  padding-inline: 3px;
 }
 .lift-prep-name .prep-word {
   display: inline-flex;
@@ -1043,7 +1042,7 @@ button.onboarding-route-option:disabled {
   vertical-align: middle;
   gap: 1px 3px;
 }
-.prep-word > span { flex: none; }
+.prep-word > span { flex: 0 1 auto; }
 .lift-prep-name .prep-detail {
   display: block;
   margin-top: 1px;

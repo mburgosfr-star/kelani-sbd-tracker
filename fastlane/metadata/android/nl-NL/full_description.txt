@@ -1,4 +1,4 @@
-Kelani SBD Tracker is een rustige, offline-first powerlifting-tracker voor gestructureerde Squat-, Bench Press- en Deadlift-training.
+Kelani is een rustige, offline-first powerlifting-tracker voor gestructureerde Squat-, Bench Press- en Deadlift-training.
 
 Plan, registreer en voltooi je SBD-workouts offline zonder account. Er zijn geen advertenties, abonnementen of automatische analytics. Als je versie Kelani-account aanbiedt, kun je zelf profielsynchronisatie inschakelen. De optionele Android-agenda-integratie schrijft korte workoutafspraken naar een agenda die je kiest. De aanbieder kan die afspraken synchroniseren.
 

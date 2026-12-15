@@ -1,4 +1,4 @@
-# Kelani SBD Tracker
+# Kelani
 
 [![Latest release](https://img.shields.io/github/v/release/mburgosfr-star/kelani-sbd-tracker?label=Latest%20release)](https://github.com/mburgosfr-star/kelani-sbd-tracker/releases/latest)
 
