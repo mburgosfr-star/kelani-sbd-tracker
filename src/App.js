@@ -3953,11 +3953,11 @@ export function WhatsNewModal({
   onClose,
 }) {
   const items = [
-    t.whatsNewBrandingItem,
-    t.whatsNewPreparationItem,
-    t.whatsNewWorkoutControlsItem,
+    t.whatsNewWorkoutSetupItem,
+    t.whatsNewSetEditsItem,
+    t.whatsNewAccessoryRepsItem,
+    t.whatsNewMixedFeedbackItem,
     t.whatsNewBackgroundSyncItem,
-    t.whatsNewRestTimerItem,
   ];
 
   return (
