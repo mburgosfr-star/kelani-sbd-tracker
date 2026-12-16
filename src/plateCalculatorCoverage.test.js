@@ -265,3 +265,13 @@ test('the calculator uses one 20 kg bar and shows the microplates without bar-se
   expect(screen.getByText('0.25 kg')).toBeInTheDocument();
   expect(screen.queryByText('15 kg bar')).not.toBeInTheDocument();
 });
+
+test('the calculator distinguishes the equipment target from the additional load reduction', () => {
+  const show = vi.fn();
+  const set = { labelKey: 'backoff', weight: 100, reps: 12, pct: 0.5, originalWeight: 100,
+    returnOriginalWeight: 125, weightLimitPrescription: { weight: 160, reps: 3 } };
+  render(<BackoffGroup compactGrid entries={[{ index: 0, set }]} activeIndex={0} isReadOnly={false}
+    onToggle={noop} onShowPlateCalculator={show} t={translations.nl} lift="Deadlift" />);
+  fireEvent.click(screen.getByRole('button', { name: /Schijf.*100 kg/ }));
+  expect(show.mock.calls[0][1]).toBe('Met limiet: 12 × 125 kg. Belasting verlaagd van 125 kg naar 100 kg.');
+});

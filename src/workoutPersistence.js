@@ -53,18 +53,14 @@ function compressCheckpoint(json) {
   return compressed.length < json.length ? compressed : json;
 }
 
-export function compactProfileCheckpoint(storage) {
-  const raw = storage.getItem(PROFILE_KEY);
-  if (raw == null) return;
-  const compact = compressCheckpoint(JSON.stringify(packProfileSnapshots(parseCheckpoint(raw))));
-  if (compact.length < raw.length) storage.setItem(PROFILE_KEY, compact);
+export function compactProfileCheckpoint(raw) {
+  return compressCheckpoint(JSON.stringify(packProfileSnapshots(parseCheckpoint(raw))));
 }
 
 function writeCheckpoint(storage, profile) {
-  const wasCompressed = storage.getItem?.(PROFILE_KEY)?.startsWith(compressedCheckpointPrefix);
-  const preferred = wasCompressed
-    ? compressCheckpoint(JSON.stringify(packProfileSnapshots(profile)))
-    : JSON.stringify(profile);
+  // A smaller recovery archive can free space after a one-off quota
+  // failure. Do not force all future saves through synchronous compression.
+  const preferred = JSON.stringify(profile);
   try {
     storage.setItem(PROFILE_KEY, preferred);
   } catch (error) {
@@ -83,8 +79,30 @@ function writeCheckpoint(storage, profile) {
 // the stored strings so repeated checks do not decode the full history.
 export function captureProfileStorage(storage) {
   const values = new Map([PROFILE_KEY, progressKey, 'language'].map(key => [key, storage.getItem(key)]));
+  let base;
+  function effectiveSetup(raw) {
+    const delta = JSON.parse(raw);
+    if (!base) {
+      const checkpoint = parseCheckpoint(values.get(PROFILE_KEY));
+      base = { progressRevision: checkpoint?.progressRevision, workoutSetup: checkpoint?.workoutSetup };
+    }
+    return JSON.stringify(base?.progressRevision && delta?.revision === base.progressRevision &&
+      !delta.inProgress?.workouts && delta.workoutSetup ? delta.workoutSetup : base?.workoutSetup);
+  }
   return {
     getItem: key => values.get(key),
+    acceptCompaction(change) {
+      if (change && change.raw === values.get(PROFILE_KEY)) values.set(PROFILE_KEY, change.compact);
+    },
+    // Only workoutSetup can change the shared projection in a progress delta.
+    // Never use this relaxed guard for writes to the local workout.
+    isSharedCurrent() {
+      if (storage.getItem(PROFILE_KEY) !== values.get(PROFILE_KEY) ||
+          storage.getItem('language') !== values.get('language')) return false;
+      const progress = storage.getItem(progressKey);
+      return progress === values.get(progressKey) ||
+        effectiveSetup(progress) === effectiveSetup(values.get(progressKey));
+    },
     isCurrent: () => [...values].every(([key, value]) => storage.getItem(key) === value),
   };
 }

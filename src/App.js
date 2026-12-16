@@ -3126,7 +3126,7 @@ export function WarmupGrid({ mixedPreparation, warmups = [], referenceSets = [],
           <SetActions
             set={warmup} compactGrid t={t} weightUnit={weightUnit}
             lift={lift} benchPressVariant={benchPressVariant}
-            onWeightChange={value => onWarmupWeight(index, Math.min(value, maximum))}
+            onWeightChange={(value, ...args) => onWarmupWeight(index, Math.min(value, maximum), ...args)}
             onRestoreWeight={() => onWarmupWeight(index, null)}
             failTitle={t.skipWarmup}
             onMarkFailed={() => onSkip(index)}
@@ -3421,70 +3421,63 @@ export function formatWorkoutSetPercentDisplay(set = {}) {
     : formatSetPercentDisplay(displayPct);
 }
 
-function SetActions({ set, compactGrid, weightUnit, lift, benchPressVariant, t,
+function SetEditor({ weight, reps, weightUnit, lift, benchPressVariant, compactGrid, group = false,
+  accessory = false, onChange, close, t }) {
+  const displayKg = accessory ? weight : workoutDisplayWeightKg(weight, lift, benchPressVariant);
+  const initial = formatWeightValue(kgToDisplayWeight(displayKg, weightUnit), weightUnit);
+  const [load, setLoad] = useState(String(initial));
+  const [count, setCount] = useState(String(reps ?? ''));
+  const value = Number(load.replace(',', '.'));
+  const valid = Number.isFinite(value) && value > 0 &&
+    (reps == null || (/^\d+$/.test(count) && Number.isSafeInteger(Number(count)) && Number(count) > 0));
+  function save() {
+    if (!valid) return;
+    const weightChanged = value !== Number(String(initial).replace(',', '.'));
+    const kg = !weightChanged ? weight : accessory ? displayWeightToKg(value, weightUnit)
+      : workoutInputWeightKg(value, weightUnit, lift, benchPressVariant);
+    if (reps != null && Number(count) !== Number(reps)) onChange(kg, Number(count), weightChanged);
+    else onChange(kg);
+    close();
+  }
+  useEffect(() => {
+    const dismiss = event => { event.preventDefault(); close(); };
+    window.addEventListener('kelani-data-back', dismiss);
+    return () => window.removeEventListener('kelani-data-back', dismiss);
+  }, [close]);
+  return <div className="workout-set-editor" style={compactGrid ? { gridColumn: '1 / -1', order: 1 } : undefined}
+    onKeyDown={event => {
+      if (event.key === 'Escape') close();
+      if (event.key === 'Enter' && event.target.tagName === 'INPUT') { event.preventDefault(); save(); }
+    }}>
+    <div className="set-editor-inputs">
+      <label>{t.weight} ({normalizeWeightUnit(weightUnit)})
+        <input type={group ? "number" : "text"} step="0.5" inputMode="decimal" autoFocus
+          value={load} onChange={event => setLoad(event.target.value)} />
+      </label>
+      {reps != null && <label>{t.reps}
+        <input type={group ? 'text' : 'number'} inputMode="numeric" min="1" step="1"
+          value={count} onChange={event => setCount(event.target.value)} />
+      </label>}
+    </div>
+    <div className="kelani-button-grid">
+      <button type="button" style={compactModalActionButtonStyle('secondary')} onClick={close}>{t.cancel}</button>
+      <button type="button" style={compactModalActionButtonStyle('primary')} disabled={!valid} onClick={save}>{t.save}</button>
+    </div>
+  </div>;
+}
+
+function SetActions({ set, allowReps = true, compactGrid, weightUnit, lift, benchPressVariant, t,
   onWeightChange, onRestoreWeight, onMarkFailed, failTitle = t.markSetFailed }) {
   const [editing, setEditing] = useState(false);
-  const [inputVal, setInputVal] = useState(String(set.weight));
-  const inputRef = useRef(null);
-
-  useEffect(() => {
-    if (editing && inputRef.current) inputRef.current.focus();
-  }, [editing]);
-
-  function handleEditClick(e) {
-    e.stopPropagation();
-    setInputVal(formatWeightValue(kgToDisplayWeight(workoutDisplayWeightKg(set.weight, lift, benchPressVariant), weightUnit), weightUnit));
+  function handleEditClick(event) {
+    event.stopPropagation();
     setEditing(true);
   }
 
-  function handleConfirm() {
-    const val = parseFloat(String(inputVal).replace(',', '.'));
-
-    if (!isNaN(val) && val > 0) {
-      onWeightChange(workoutInputWeightKg(val, weightUnit, lift, benchPressVariant));
-    } else {
-      setInputVal(formatWeightValue(kgToDisplayWeight(workoutDisplayWeightKg(set.weight, lift, benchPressVariant), weightUnit), weightUnit));
-    }
-
-    setEditing(false);
-  }
-
-  function handleKeyDown(e) {
-    if (e.key === 'Enter') handleConfirm();
-    if (e.key === 'Escape') setEditing(false);
-  }
-
   return editing ? (
-    <div style={{
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'flex-start',
-      gap: 8,
-      gridColumn: compactGrid ? '1 / -1' : undefined,
-      order: compactGrid ? 1 : undefined,
-    }}>
-      <input
-        ref={inputRef}
-        type="text"
-        aria-label={t.edit}
-        inputMode="decimal"
-        value={inputVal}
-        onChange={e => setInputVal(e.target.value)}
-        onKeyDown={handleKeyDown}
-        onBlur={handleConfirm}
-        style={{
-          width: 96,
-          boxSizing: 'border-box',
-          padding: '4px 8px',
-          fontSize: RESPONSIVE_WORKOUT_UI.circleFontSize,
-          fontWeight: 700,
-          borderRadius: 4,
-          border: '2px solid #e74c3c',
-          textAlign: 'right',
-        }}
-      />
-      <span style={{ fontSize: RESPONSIVE_WORKOUT_UI.circleFontSize, color: THEME.text }}>{normalizeWeightUnit(weightUnit)}</span>
-    </div>
+    <SetEditor weight={set.weight} reps={allowReps ? set.reps : null} compactGrid={compactGrid}
+      {...{ weightUnit, lift, benchPressVariant, t }} close={() => setEditing(false)}
+      onChange={(kg, reps) => reps == null ? onWeightChange(kg) : onWeightChange(kg, reps)} />
   ) : (
     <div
       data-testid="workout-set-action-grid"
@@ -3529,7 +3522,7 @@ function SetActions({ set, compactGrid, weightUnit, lift, benchPressVariant, t,
   );
 }
 
-export function SetRow({ sequential = false, set, index, label, isWarmup = false, compactGrid = false, gridSpan = null, gridPosition = null, phaseTag = null, onToggle, onWeightChange, onMarkFailed, onRestoreWeight, isActive, isReadOnly, t, weightUnit = WEIGHT_UNITS.KG, lift, benchPressVariant = 'standard' , onShowPlateCalculator, onToggleWeightLimit }) {
+export function SetRow({ allowReps = true, sequential = false, set, index, label, isWarmup = false, compactGrid = false, gridSpan = null, gridPosition = null, phaseTag = null, onToggle, onWeightChange, onMarkFailed, onRestoreWeight, isActive, isReadOnly, t, weightUnit = WEIGHT_UNITS.KG, lift, benchPressVariant = 'standard' , onShowPlateCalculator, onToggleWeightLimit }) {
   const weightAdjustment = getWorkoutWeightAdjustment(set, t);
   const repsAdjustment = getWorkoutRepsAdjustment(set, t);
   const labelColor = getWorkoutSetStatusColor(set, weightAdjustment || repsAdjustment);
@@ -3583,7 +3576,7 @@ export function SetRow({ sequential = false, set, index, label, isWarmup = false
   ) : null;
 
   const actions = isActive && !isWarmup && !isSetComplete && !isReadOnly && (
-    <SetActions {...{ set, compactGrid, weightUnit, lift, benchPressVariant, t, onWeightChange, onRestoreWeight, onMarkFailed }} />
+    <SetActions {...{ set, allowReps, compactGrid, weightUnit, lift, benchPressVariant, t, onWeightChange, onRestoreWeight, onMarkFailed }} />
   );
 
   const circleLabel = detail;
@@ -5850,7 +5843,18 @@ function getWorkoutWeightAdjustment(set, t) {
 
 function getPlateCalculatorWeightLimitNote(set, t, weightUnit) {
   const original = set.weightLimitPrescription;
-  if (!original || set.weightLimitUnavailable) return null;
+  if (set.weightLimitUnavailable) return null;
+  if (set.returnOriginalWeight > set.originalWeight) {
+    const load = t.plateCalculatorLoadChange
+      .replace('{original}', formatWeightFromKg(set.returnOriginalWeight, weightUnit))
+      .replace('{adjusted}', formatWeightFromKg(set.originalWeight, weightUnit));
+    if (!original) return load;
+    const limit = t.plateCalculatorCappedPlan
+      .replace('{weight}', formatWeightFromKg(set.returnOriginalWeight, weightUnit))
+      .replace('{reps}', set.plannedReps ?? set.reps);
+    return limit + ' ' + load;
+  }
+  if (!original) return null;
   if (!(original.weight > set.weight) || !t.plateCalculatorLimitWeightChange) return t.weightLimitAdjusted;
 
   const weightChange = t.plateCalculatorLimitWeightChange
@@ -5867,7 +5871,8 @@ function getPlateCalculatorWeightLimitNote(set, t, weightUnit) {
 
 function getWorkoutRepsAdjustment(set, t) {
   if (set.failed || set.skipped || !(set.reps > 0)) return null;
-  if (set.done && set.reps < set.plannedReps) return { label: t.workoutRepsAdjusted, increase: false };
+  if (set.reps > set.plannedReps) return { label: t.workoutRepsIncreased, increase: true };
+  if (set.reps < set.plannedReps) return { label: t.workoutRepsAdjusted, increase: false };
   if (set.reps > set.weightLimitPrescription?.reps) return { label: t.workoutRepsIncreased, increase: true };
   return null;
 }
@@ -5901,7 +5906,15 @@ function hasActionAfterMainLift(workout, liftIndex) {
       ['done', 'failed', 'skipped'].some(key => (accessory[key] || []).some(Boolean)));
 }
 
-export function BackoffGroup({ sequential = false, entries, workSetPosition, activeIndex, isReadOnly, compactGrid = false, showPhaseTags = false, onToggle, onEditAll, onRestoreAll, onMarkFailed, renderTimer, t, weightUnit = WEIGHT_UNITS.KG, lift, benchPressVariant = 'standard' , onShowPlateCalculator, onToggleWeightLimit, workoutCompleted = false, hasLaterSetAction = false }) {
+function editOpenGroup(entries, change, kg, reps, weightChanged = true) {
+  const open = entries.filter(({ set }) => !set.done && !set.skipped);
+  open.forEach(({ index }, position) => {
+    if (position === 0 && reps != null) change(index, kg, reps);
+    else if (weightChanged) change(index, kg);
+  });
+}
+
+export function BackoffGroup({ allowReps = true, sequential = false, entries, workSetPosition, activeIndex, isReadOnly, compactGrid = false, showPhaseTags = false, onToggle, onEditAll, onRestoreAll, onMarkFailed, renderTimer, t, weightUnit = WEIGHT_UNITS.KG, lift, benchPressVariant = 'standard' , onShowPlateCalculator, onToggleWeightLimit, workoutCompleted = false, hasLaterSetAction = false }) {
   const [editing, setEditing] = useState(false);
   const firstSet = entries?.[0]?.set || {};
   const firstOpenEntry = entries.find(({ set }) => !set.done && !set.skipped) || entries[0];
@@ -5912,35 +5925,10 @@ export function BackoffGroup({ sequential = false, entries, workSetPosition, act
   const failedEntry = latestActionEntry?.set?.failed || latestActionEntry?.set?.skipped
     ? latestActionEntry
     : null;
-  const [inputVal, setInputVal] = useState(String(editableSet.weight || ''));
-
-  useEffect(() => {
-    if (editing) {
-      setInputVal(formatWeightValue(kgToDisplayWeight(workoutDisplayWeightKg(editableSet.weight || '', lift, benchPressVariant), weightUnit), weightUnit));
-    }
-  }, [editing, editableSet.weight, weightUnit, lift, benchPressVariant]);
-
   if (!entries?.length) return null;
-
-  function confirmEdit() {
-    const val = parseFloat(String(inputVal).replace(',', '.'));
-
-    if (!Number.isNaN(val) && val > 0) {
-      onEditAll(workoutInputWeightKg(val, weightUnit, lift, benchPressVariant));
-    }
-
-    setEditing(false);
-  }
-
-  function handleEditClick(e) {
-    e.stopPropagation();
-    setInputVal(formatWeightValue(kgToDisplayWeight(workoutDisplayWeightKg(editableSet.weight || '', lift, benchPressVariant), weightUnit), weightUnit));
+  function handleEditClick(event) {
+    event.stopPropagation();
     setEditing(true);
-  }
-
-  function handleKeyDown(e) {
-    if (e.key === 'Enter') confirmEdit();
-    if (e.key === 'Escape') setEditing(false);
   }
 
   const timerNode = entries
@@ -5951,39 +5939,8 @@ export function BackoffGroup({ sequential = false, entries, workSetPosition, act
   const isActiveGroup = activeIndex >= 0;
 
   const actions = !isActiveGroup || isGroupComplete || isReadOnly ? null : editing ? (
-    <div style={{
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'flex-start',
-      gap: 8,
-      marginTop: 8,
-      gridColumn: compactGrid ? '1 / -1' : undefined,
-      order: compactGrid ? 1 : undefined,
-    }}>
-      <input
-        type="number"
-        step="0.5"
-        value={inputVal}
-        autoFocus
-        onChange={e => setInputVal(e.target.value)}
-        onKeyDown={handleKeyDown}
-        onBlur={confirmEdit}
-        style={{
-          width: 66,
-          padding: '4px 6px',
-          fontSize: 14,
-          fontWeight: 800,
-          borderRadius: 4,
-          border: `2px solid ${THEME.primary}`,
-          background: THEME.bg,
-          color: THEME.text,
-          textAlign: 'right',
-        }}
-      />
-      <span style={{ fontSize: RESPONSIVE_WORKOUT_UI.circleFontSize, color: THEME.text }}>
-        {normalizeWeightUnit(weightUnit)}
-      </span>
-    </div>
+    <SetEditor group weight={editableSet.weight} reps={allowReps ? editableSet.reps : null}
+      {...{ compactGrid, weightUnit, lift, benchPressVariant, t }} close={() => setEditing(false)} onChange={onEditAll} />
   ) : (
     <div
       data-testid="workout-set-group-action-grid"
@@ -6144,40 +6101,16 @@ export function BackoffGroup({ sequential = false, entries, workSetPosition, act
   );
 }
 
-export function AccessoryGroup({ sequential = false, acc, accIndex, isActiveGroup, isReadOnly, hasMoreAccessoryWork, onToggle, onEditAll, onRestoreAll, onMarkFailed, renderTimer, t, weightUnit = WEIGHT_UNITS.KG, onShowPlateCalculator }) {
+export function AccessoryGroup({ workoutSetup, onSaveSetup, liftOrder = [], sequential = false, acc, accIndex, isActiveGroup, isReadOnly, hasMoreAccessoryWork, onToggle, onEditAll, onRestoreAll, onMarkFailed, renderTimer, t, weightUnit = WEIGHT_UNITS.KG, onShowPlateCalculator }) {
   const [editing, setEditing] = useState(false);
   const firstWeight = acc.weights?.[0] || 0;
   const firstOpenIndex = (acc.done || []).findIndex(done => !done);
   const editableWeight = Number(acc.weights?.[firstOpenIndex] ?? firstWeight) || 0;
   const isBodyweight = Boolean(acc.bodyweight);
-  const durationSeconds = Number(acc.durationSeconds) || 0;
-  const [inputVal, setInputVal] = useState(String(editableWeight || ''));
 
-  useEffect(() => {
-    if (editing) {
-      setInputVal(formatWeightValue(kgToDisplayWeight(editableWeight || '', weightUnit), weightUnit));
-    }
-  }, [editing, editableWeight, weightUnit]);
-
-  function confirmEdit() {
-    const val = parseFloat(String(inputVal).replace(',', '.'));
-
-    if (!Number.isNaN(val) && val > 0) {
-      onEditAll(displayWeightToKg(val, weightUnit));
-    }
-
-    setEditing(false);
-  }
-
-  function handleEditClick(e) {
-    e.stopPropagation();
-    setInputVal(formatWeightValue(kgToDisplayWeight(editableWeight || '', weightUnit), weightUnit));
+  function handleEditClick(event) {
+    event.stopPropagation();
     setEditing(true);
-  }
-
-  function handleKeyDown(e) {
-    if (e.key === 'Enter') confirmEdit();
-    if (e.key === 'Escape') setEditing(false);
   }
 
   const timerNode = (acc.done || [])
@@ -6188,33 +6121,13 @@ export function AccessoryGroup({ sequential = false, acc, accIndex, isActiveGrou
   const isAccessoryComplete = (acc.done || []).length > 0 && (acc.done || []).every(Boolean);
 
   const actions = !isActiveGroup || isAccessoryComplete || isReadOnly ? null : isBodyweight ? (
-    <SkipExerciseAction t={t} testId="workout-accessory-action-grid" onSkip={() => onMarkFailed(firstOpenIndex)} />
+    <ExerciseSetupActions section="accessories" item={acc} workoutSetup={workoutSetup}
+      lift={liftOrder.find(lift => workoutSetup?.accessories?.byLift?.[lift]?.some(entry => entry.key === acc.key))}
+      onSave={onSaveSetup} t={t} onSkip={() => onMarkFailed(firstOpenIndex)} />
   ) : editing ? (
-    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-start', gap: 8, marginTop: 8 }}>
-      <input
-        type="number"
-        step="0.5"
-        value={inputVal}
-        autoFocus
-        onChange={e => setInputVal(e.target.value)}
-        onKeyDown={handleKeyDown}
-        onBlur={confirmEdit}
-        style={{
-          width: 66,
-          padding: '4px 6px',
-          fontSize: 14,
-          fontWeight: 800,
-          borderRadius: 4,
-          border: `2px solid ${THEME.primary}`,
-          background: THEME.bg,
-          color: THEME.text,
-          textAlign: 'right',
-        }}
-      />
-      <span style={{ fontSize: RESPONSIVE_WORKOUT_UI.circleFontSize, color: THEME.text }}>
-        {normalizeWeightUnit(weightUnit)}
-      </span>
-    </div>
+    <SetEditor group accessory weight={editableWeight} weightUnit={weightUnit} t={t}
+      reps={acc.durationSeconds ? null : acc.completedReps?.[firstOpenIndex] ?? acc.reps}
+      close={() => setEditing(false)} onChange={onEditAll} />
   ) : (
     <div
       data-testid="workout-accessory-action-grid"
@@ -6260,6 +6173,8 @@ export function AccessoryGroup({ sequential = false, acc, accIndex, isActiveGrou
         }}
       >
         {(acc.done || []).map((done, index) => {
+          const durationSeconds = Number(acc.durationSecondsBySet?.[index] ?? acc.durationSeconds) || 0;
+          const plannedReps = acc.plannedRepsBySet?.[index] ?? acc.reps;
           const setWeight =
             Number(acc.weights?.[index] ?? firstWeight) || 0;
           const originalWeight =
@@ -6281,9 +6196,9 @@ export function AccessoryGroup({ sequential = false, acc, accIndex, isActiveGrou
               `${acc.perSide ? ` ${t.perSideSuffix}` : ''}`;
           const completedReps = weightState.failed && (done || weightState.skipped)
             ? 0
-            : acc.completedReps?.[index] ?? acc.reps;
+            : acc.completedReps?.[index] ?? plannedReps;
           const repsAdjustment = getWorkoutRepsAdjustment({
-            ...weightState, done, reps: completedReps, plannedReps: acc.reps,
+            ...weightState, done, reps: completedReps, plannedReps,
           }, t);
           const labelColor = getWorkoutSetStatusColor(weightState, weightAdjustment || repsAdjustment);
           const circleColor = labelColor ?? THEME.primary;
@@ -7521,7 +7436,7 @@ function RestartWorkoutButton({ t, onRestart }) {
   </>;
 }
 
-export function WorkoutActions({ workout, smartModel, isReadOnly, onRestart,
+export function WorkoutActions({ workout, workoutSetup, onSaveSetup, smartModel, isReadOnly, onRestart,
   canChangeReturnTraining, onChooseReturnTraining, t, children }) {
   const [editing, setEditing] = useState(false);
   const legacy = workout?.smartReturnTraining && !workout.liftReductions;
@@ -7529,27 +7444,31 @@ export function WorkoutActions({ workout, smartModel, isReadOnly, onRestart,
     workout?.type === 'training' && !workout.completed &&
     canChangeReturnTraining && onChooseReturnTraining && workout.lifts.some(hasOpenLoad) &&
     (!legacy || !workoutHasUserProgress(workout)));
-  return (
-    <div className="kelani-button-grid workout-actions" data-testid="workout-actions" style={{
-      display: 'flex', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'stretch',
-      gap: 8, margin: workoutCompletionButtonMargin(), minWidth: 0,
-      flexShrink: 0, padding: '4px 0', boxSizing: 'border-box',
-      minHeight: 'calc(var(--kelani-button-height) + 8px)',
-    }}>
-      {React.cloneElement(children, { style: {
-        ...children.props.style, margin: 0, padding: '10px 12px',
-        flex: '0 1 160px', minWidth: 0, maxWidth: canChoose ? 'calc(50% - 4px)' : '100%',
-      } })}
-      {onRestart && !isReadOnly && !workout.completed && workoutHasUserProgress(workout) && (
-        <RestartWorkoutButton t={t} onRestart={onRestart} />
-      )}
-      {canChoose && <button type="button" onClick={() => legacy ? onChooseReturnTraining(false) : setEditing(true)}
+  const restart = onRestart && !isReadOnly && !workout.completed && workoutHasUserProgress(workout)
+    ? <RestartWorkoutButton t={t} onRestart={onRestart} /> : null;
+  const adjust = canChoose && <button type="button" onClick={() => legacy ? onChooseReturnTraining(false) : setEditing(true)}
         style={{
           ...workoutCompletionButtonStyle(), margin: 0, padding: '10px 12px',
           flex: '0 1 160px', minWidth: 0, maxWidth: 'calc(50% - 4px)',
         }}>
         {legacy ? t.smartReturnTrainingRestore : t.smartReturnTrainingChoose}
-      </button>}
+      </button>;
+  const setup = onSaveSetup && smartModel && !isReadOnly && workout.type === 'training' && !workout.completed
+    ? <WorkoutSetupSection inWorkout workoutSetup={workoutSetup} onSave={onSaveSetup} t={t} /> : null;
+  const secondary = [restart, adjust, setup].filter(Boolean);
+  const inline = secondary.length === 2;
+  return (
+    <div className="kelani-button-grid workout-actions" data-testid="workout-actions" data-inline-completion={inline} style={{
+      display: 'flex', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'stretch',
+      gap: 8, margin: workoutCompletionButtonMargin(), minWidth: 0,
+      flexShrink: 0, padding: '4px 0', boxSizing: 'border-box',
+      minHeight: 'calc(var(--kelani-button-height) + 8px)',
+    }}>
+      {inline && secondary[0]}
+      <div className="workout-completion-slot">
+        {React.cloneElement(children, { style: { ...children.props.style, margin: 0 } })}
+      </div>
+      {inline ? secondary[1] : <>{restart}{adjust}{setup}</>}
       {canChoose && editing && <LiftLoadDialog workout={workout} t={t} close={() => setEditing(false)} save={onChooseReturnTraining} />}
     </div>
   );
@@ -7564,7 +7483,7 @@ function WorkoutWeightLimitNotice({ workout, t }) {
 }
 
 export function CurrentWorkout({
-  trainingModel = TRAINING_MODELS.CLASSIC, workout, currentCycle, totalWorkouts, onRestart, onTogglePrepItem, onToggleWarmup, onWarmupWeight, weightLimits, onToggleSet, onMarkSetFailed, onRestoreSetWeight, onToggleAccessorySet, onMarkAccessorySetFailed, onRestoreAccessoryWeight, onToggleCooldownItem, onToggleMeetWarmup, onToggleMeetSet, onMarkLiftBlockSetFailed, onRestoreLiftBlockSetWeight, onLiftBlockWeightChange, onWeightChange, onAccessoryWeightChange, onToggleWeightLimit, onComplete, onViewAll, onActivateWorkout, onChooseReturnTraining, daysSinceLastWorkout = null, canChangeReturnTraining = false, showNewCycle, newCyclePRs, onStartNewCycle, isReadOnly, t, weightUnit = WEIGHT_UNITS.KG, benchPressVariant = 'standard', preparationMode = 'basicFirst', workoutSetup = null, timer, setTimer, startTimer , onShowPlateCalculator, athleteLevel, eStrengthRatio, eStrengthMax, latestBodyWeight, currentE1RMs = {}, meetProjectionDateLabel = '', scheduledDateKey = '', scheduleToday = new Date(), language = 'en' }) {
+  trainingModel = TRAINING_MODELS.CLASSIC, workout, currentCycle, totalWorkouts, onRestart, onSaveSetup, onTogglePrepItem, onToggleWarmup, onWarmupWeight, weightLimits, onToggleSet, onMarkSetFailed, onRestoreSetWeight, onToggleAccessorySet, onMarkAccessorySetFailed, onRestoreAccessoryWeight, onToggleCooldownItem, onToggleMeetWarmup, onToggleMeetSet, onMarkLiftBlockSetFailed, onRestoreLiftBlockSetWeight, onLiftBlockWeightChange, onWeightChange, onAccessoryWeightChange, onToggleWeightLimit, onComplete, onViewAll, onActivateWorkout, onChooseReturnTraining, daysSinceLastWorkout = null, canChangeReturnTraining = false, showNewCycle, newCyclePRs, onStartNewCycle, isReadOnly, t, weightUnit = WEIGHT_UNITS.KG, benchPressVariant = 'standard', preparationMode = 'basicFirst', workoutSetup = null, timer, setTimer, startTimer , onShowPlateCalculator, athleteLevel, eStrengthRatio, eStrengthMax, latestBodyWeight, currentE1RMs = {}, meetProjectionDateLabel = '', scheduledDateKey = '', scheduleToday = new Date(), language = 'en' }) {
   const smartModel = isSmartTrainingModel(trainingModel);
   const effectiveBenchPressVariant = workout?.type === 'meet' ? 'standard' : benchPressVariant;
   const [showActivateConfirm, setShowActivateConfirm] = useState(false);
@@ -8006,7 +7925,7 @@ export function CurrentWorkout({
                 }
                 onToggle={wi => handleToggle(() => onToggleMeetWarmup(li, wi))}
                 maximum={getLiftWeightLimit(liftBlock.lift, weightLimits, latestBodyWeight)}
-                onWarmupWeight={(index, value) => onWarmupWeight?.(li, index, value)}
+                onWarmupWeight={(index, ...args) => onWarmupWeight?.(li, index, ...args)}
                 onSkip={isMeetDay ? null : wi => handleToggle(() => onToggleMeetWarmup(li, wi, true))}
                 renderTimer={wi => renderInlineTimer({ type: 'meetWarmup', liftIndex: li, index: wi })}
                 followsPrep={prepIndices.length > 0}
@@ -8038,7 +7957,7 @@ export function CurrentWorkout({
 
                   return (
                     <React.Fragment key={`secondary-set-group-${li}`}>
-                      <BackoffGroup
+                      <BackoffGroup allowReps={!isMeetDay}
                         sequential={!isMeetDay}
                         compactGrid
                         showPhaseTags
@@ -8055,7 +7974,7 @@ export function CurrentWorkout({
                         }
                         isReadOnly={isReadOnly}
                         onToggle={index => handleToggle(() => onToggleMeetSet(li, index))}
-                        onEditAll={val => secondarySetEntries.forEach(({ index }) => onLiftBlockWeightChange(li, index, val))}
+                        onEditAll={(...values) => editOpenGroup(secondarySetEntries, (index, ...args) => onLiftBlockWeightChange(li, index, ...args), ...values)}
                         onRestoreAll={() => secondarySetEntries.forEach(({ index }) => onRestoreLiftBlockSetWeight(li, index))}
                         onMarkFailed={index => handleToggle(() => onMarkLiftBlockSetFailed(li, index))}
                         renderTimer={index => renderInlineTimer({ type: 'meetSet', liftIndex: li, index })}
@@ -8079,7 +7998,7 @@ export function CurrentWorkout({
 
                   return (
                     <React.Fragment key={`set-group-${li}-${si}`}>
-                      <BackoffGroup
+                      <BackoffGroup allowReps={!isMeetDay}
                         sequential={!isMeetDay}
                         compactGrid
                         showPhaseTags
@@ -8097,7 +8016,7 @@ export function CurrentWorkout({
                         }
                         isReadOnly={isReadOnly}
                         onToggle={index => handleToggle(() => onToggleMeetSet(li, index))}
-                        onEditAll={val => groupedSetEntries.forEach(({ index }) => onLiftBlockWeightChange(li, index, val))}
+                        onEditAll={(...values) => editOpenGroup(groupedSetEntries, (index, ...args) => onLiftBlockWeightChange(li, index, ...args), ...values)}
                         onRestoreAll={() => groupedSetEntries.forEach(({ index }) => onRestoreLiftBlockSetWeight(li, index))}
                         onMarkFailed={index => handleToggle(() => onMarkLiftBlockSetFailed(li, index))}
                         renderTimer={index => renderInlineTimer({ type: 'meetSet', liftIndex: li, index })}
@@ -8173,7 +8092,7 @@ export function CurrentWorkout({
                     </div>
                   )}
 
-                  <SetRow
+                  <SetRow allowReps={!isMeetDay}
                     sequential={!isMeetDay}
                     compactGrid
                     phaseTag={getWorkoutSetPhaseTag(set, t)}
@@ -8193,7 +8112,7 @@ export function CurrentWorkout({
                     onToggle={() => handleToggle(() => onToggleMeetSet(li, si))}
                     onMarkFailed={() => handleToggle(() => onMarkLiftBlockSetFailed(li, si))}
                     onRestoreWeight={() => handleToggle(() => onRestoreLiftBlockSetWeight(li, si))}
-                    onWeightChange={val => onLiftBlockWeightChange(li, si, val)}
+                    onWeightChange={(...args) => onLiftBlockWeightChange(li, si, ...args)}
                     onToggleWeightLimit={!isReadOnly && (set.weightLimitPrescription || set.weightLimitDisabled)
                       ? () => onToggleWeightLimit?.(li, si) : null}
                     t={t}
@@ -8215,7 +8134,10 @@ export function CurrentWorkout({
                 );
               })}
               {!isReadOnly && activeStep?.type === 'prep' && activeStep.liftIndex === li && (
-                <SkipExerciseAction compactGrid t={t} onSkip={() => handleToggle(() => onTogglePrepItem(activeStep.index, true))} />
+                <ExerciseSetupActions section="preparation" key={workout.prepItems[activeStep.index].labelKey}
+                  item={workout.prepItems[activeStep.index]} lift={liftBlock.lift}
+                  workoutSetup={workoutSetup} t={t} onSave={smartModel && !isMeetDay ? onSaveSetup : null}
+                  onSkip={() => handleToggle(() => onTogglePrepItem(activeStep.index, true))} />
               )}
               </WorkoutLiftGrid>
             </div>
@@ -8252,8 +8174,10 @@ export function CurrentWorkout({
 
               return (
                 <AccessoryGroup
+                  workoutSetup={workoutSetup} onSaveSetup={smartModel && !isMeetDay ? onSaveSetup : null}
+                  liftOrder={workout.lifts.map(block => block.lift)}
                   sequential={!isMeetDay}
-                  key={ai}
+                  key={acc.key ?? ai}
                   acc={acc}
                   accIndex={ai}
                   onShowPlateCalculator={onShowPlateCalculator}
@@ -8261,7 +8185,8 @@ export function CurrentWorkout({
                   isReadOnly={isReadOnly}
                   hasMoreAccessoryWork={hasMoreAccessoryWork}
                   onToggle={si => handleToggle(() => onToggleAccessorySet(ai, si))}
-                  onEditAll={val => (acc.done || []).forEach((_, si) => onAccessoryWeightChange(ai, si, val))}
+                  onEditAll={(...values) => editOpenGroup(acc.done.map((done, index) => ({ index, set: { done } })),
+                    (index, ...args) => onAccessoryWeightChange(ai, index, ...args), ...values)}
                   onRestoreAll={() => (acc.done || []).forEach((_, si) => onRestoreAccessoryWeight(ai, si))}
                   onMarkFailed={si => handleToggle(() => onMarkAccessorySetFailed(ai, si))}
                   renderTimer={si => renderInlineTimer({ type: 'accessory', accIndex: ai, index: si })}
@@ -8285,7 +8210,7 @@ export function CurrentWorkout({
           />
         )}
 
-      <WorkoutActions onRestart={onRestart} workout={workout} smartModel={smartModel} isReadOnly={isReadOnly}
+      <WorkoutActions workoutSetup={workoutSetup} onSaveSetup={onSaveSetup} onRestart={onRestart} workout={workout} smartModel={smartModel} isReadOnly={isReadOnly}
         canChangeReturnTraining={canChangeReturnTraining}
         onChooseReturnTraining={onChooseReturnTraining} t={t}>
         <WorkoutCompletionButton
@@ -8408,7 +8333,7 @@ export function CurrentWorkout({
             activeIndex={!isReadOnly ? workout.warmups.findIndex(wu => !wu.done) : -1}
             onToggle={i => handleToggle(() => onToggleWarmup(i))}
             maximum={getLiftWeightLimit(workout.lift, weightLimits, latestBodyWeight)}
-            onWarmupWeight={(index, value) => onWarmupWeight?.(null, index, value)}
+            onWarmupWeight={(index, ...args) => onWarmupWeight?.(null, index, ...args)}
             onSkip={i => handleToggle(() => onToggleWarmup(i, true))}
             renderTimer={i => renderInlineTimer({ type: 'warmup', index: i })}
             followsPrep={(workout.prepItems || []).length > 0}
@@ -8462,7 +8387,7 @@ export function CurrentWorkout({
                   activeIndex={!isReadOnly && allWarmupsDone && groupContainsNextSet ? firstIncompleteBackoff : -1}
                   isReadOnly={isReadOnly}
                   onToggle={index => handleToggle(() => onToggleSet(index))}
-                  onEditAll={val => groupedSetEntries.forEach(({ index }) => onWeightChange('set', index, val))}
+                  onEditAll={(...values) => editOpenGroup(groupedSetEntries, (index, ...args) => onWeightChange('set', index, ...args), ...values)}
                   onRestoreAll={() => groupedSetEntries.forEach(({ index }) => onRestoreSetWeight(index))}
                   onMarkFailed={index => handleToggle(() => onMarkSetFailed(index))}
                   renderTimer={index => renderInlineTimer({ type: 'main', index })}
@@ -8530,7 +8455,7 @@ export function CurrentWorkout({
                 onToggle={() => handleToggle(() => onToggleSet(i))}
                 onMarkFailed={() => handleToggle(() => onMarkSetFailed(i))}
                 onRestoreWeight={() => handleToggle(() => onRestoreSetWeight(i))}
-                onWeightChange={val => onWeightChange('set', i, val)}
+                onWeightChange={(...args) => onWeightChange('set', i, ...args)}
                 onToggleWeightLimit={!isReadOnly && (set.weightLimitPrescription || set.weightLimitDisabled)
                   ? () => onToggleWeightLimit?.(null, i) : null}
                 t={t}
@@ -8576,8 +8501,9 @@ export function CurrentWorkout({
 
             return (
               <AccessoryGroup
+                workoutSetup={workoutSetup} onSaveSetup={smartModel ? onSaveSetup : null} liftOrder={[workout.lift]}
                 sequential
-                key={ai}
+                key={acc.key ?? ai}
                 acc={acc}
                 accIndex={ai}
                 onShowPlateCalculator={onShowPlateCalculator}
@@ -8585,7 +8511,8 @@ export function CurrentWorkout({
                 isReadOnly={isReadOnly}
                 hasMoreAccessoryWork={hasMoreAccessoryWork}
                 onToggle={si => handleToggle(() => onToggleAccessorySet(ai, si))}
-                onEditAll={val => (acc.done || []).forEach((_, si) => onAccessoryWeightChange(ai, si, val))}
+                onEditAll={(...values) => editOpenGroup(acc.done.map((done, index) => ({ index, set: { done } })),
+                    (index, ...args) => onAccessoryWeightChange(ai, index, ...args), ...values)}
                 onRestoreAll={() => (acc.done || []).forEach((_, si) => onRestoreAccessoryWeight(ai, si))}
                 onMarkFailed={si => handleToggle(() => onMarkAccessorySetFailed(ai, si))}
                 renderTimer={si => renderInlineTimer({ type: 'accessory', accIndex: ai, index: si })}
@@ -8607,7 +8534,7 @@ export function CurrentWorkout({
       )}
 
 
-      <WorkoutActions onRestart={onRestart} workout={workout} smartModel={smartModel} isReadOnly={isReadOnly}
+      <WorkoutActions workoutSetup={workoutSetup} onSaveSetup={onSaveSetup} onRestart={onRestart} workout={workout} smartModel={smartModel} isReadOnly={isReadOnly}
         canChangeReturnTraining={canChangeReturnTraining}
         onChooseReturnTraining={onChooseReturnTraining} t={t}>
       <WorkoutCompletionButton
@@ -8970,7 +8897,21 @@ function MeetDayOption({ enabled, onChange, t }) {
   </div>;
 }
 
-export function WorkoutSetupSection({ workoutSetup, onSave, t, trainingModel = TRAINING_MODELS.SMART }) {
+function ExerciseSetupActions({ section, item, lift, workoutSetup, onSave, onSkip, t }) {
+  const preparation = section === 'preparation';
+  const catalog = preparation ? PREPARATION_CATALOG : ACCESSORY_CATALOG;
+  const template = catalog[lift]?.find(entry => preparation
+    ? entry.labelKey === item.labelKey : entry.key === item.key);
+  const entry = workoutSetup?.[section]?.byLift?.[lift]?.find(value => value.key === template?.key);
+  const testId = preparation ? undefined : 'workout-accessory-action-grid';
+  if (!onSave || !entry || !template) {
+    return <SkipExerciseAction compactGrid={preparation} testId={testId} t={t} onSkip={onSkip} />;
+  }
+  return <WorkoutSetupSection inWorkout workoutSetup={workoutSetup} onSave={onSave} t={t}
+    focus={{ section, lift, template, original: item.originalDose, onSkip, testId }} />;
+}
+
+export function WorkoutSetupSection({ inWorkout = false, focus, workoutSetup, onSave, t, trainingModel = TRAINING_MODELS.SMART }) {
   const smart = isSmartTrainingModel(trainingModel);
   const [preset, setPreset] = useState('custom');
   const [open, setOpen] = useState(false);
@@ -9041,6 +8982,21 @@ export function WorkoutSetupSection({ workoutSetup, onSave, t, trainingModel = T
 
   const [group, setGroup] = useState(null);
   const [page, setPage] = useState(0);
+  useEffect(() => {
+    if (!open || !inWorkout) return undefined;
+    const dismiss = event => {
+      if (event.type === 'keydown' && event.key !== 'Escape') return;
+      event.preventDefault();
+      if (!focus && group != null) setGroup(null);
+      else setOpen(false);
+    };
+    document.addEventListener('keydown', dismiss);
+    window.addEventListener('kelani-data-back', dismiss);
+    return () => {
+      document.removeEventListener('keydown', dismiss);
+      window.removeEventListener('kelani-data-back', dismiss);
+    };
+  }, [open, inWorkout, group, focus]);
   const sections = [
     ['preparation', t.preparation, PREPARATION_CATALOG],
     ['accessories', t.accessories, ACCESSORY_CATALOG],
@@ -9056,18 +9012,18 @@ export function WorkoutSetupSection({ workoutSetup, onSave, t, trainingModel = T
   function renderEditor({ section, lift, exercises }) {
     const pages = Math.ceil(exercises.length / 3);
     return <>
-      <select className="exercise-group" aria-label={t.exerciseGroup} value={group}
+      {!focus && <select className="exercise-group" aria-label={t.exerciseGroup} value={group}
         style={{ width: '100%', minHeight: 44, marginBottom: 14 }}
         onChange={event => { setGroup(Number(event.target.value)); setPage(0); }}>
         {groups.map(({ label }, index) => <option key={index} value={index}>{label}</option>)}
-      </select>
+      </select>}
       {exercises.slice(page * 3, page * 3 + 3).map(template => {
         const item = (draft[section].byLift[lift] || []).find(entry => entry.key === template.key);
         const name = t[template.labelKey];
         const quantity = template.durationSeconds ? 'durationSeconds' : 'reps';
         return <div key={template.key} className="exercise-option">
           <label className="exercise-choice">
-            <input aria-label={name} type="checkbox" checked={Boolean(item)} onChange={() => toggleItem(section, lift, template)} />
+            {!focus && <input aria-label={name} type="checkbox" checked={Boolean(item)} onChange={() => toggleItem(section, lift, template)} />}
             <span>{name}{template.perSide && <small>{t.perSide}</small>}</span>
           </label>
           <ExerciseInfo name={template.labelKey} t={t} />
@@ -9089,19 +9045,52 @@ export function WorkoutSetupSection({ workoutSetup, onSave, t, trainingModel = T
         <button type="button" data-kelani-button-size="contextual" style={pageButton}
           aria-label={t.nextExercises} disabled={page + 1 === pages} onClick={() => setPage(page + 1)}>→</button>
       </div>}
-      <button type="button" style={compactModalActionButtonStyle('secondary', '14px auto 0')}
-        onClick={() => setGroup(null)}>{t.back}</button>
+      {!focus && <button type="button" style={compactModalActionButtonStyle('secondary', '14px auto 0')}
+        onClick={() => setGroup(null)}>{t.back}</button>}
     </>;
   }
 
   const pageButton = { ...compactModalActionButtonStyle('secondary', '0'), width: 56, minWidth: 48, minHeight: 44, margin: 0, background: '#282320', color: '#fff', border: '1px solid #806f61', borderRadius: 8 };
+  if (focus) {
+    const { section, lift, template, original, onSkip, testId } = focus;
+    const name = t[template.labelKey];
+    const close = () => setOpen(false);
+    const restore = () => {
+      const next = normalizeWorkoutSetup(workoutSetup);
+      const entry = next[section].byLift[lift].find(value => value.key === template.key);
+      Object.assign(entry, original);
+      onSave(normalizeWorkoutSetup(next));
+    };
+    return <>
+      <div data-testid={testId} style={workoutActionGridStyle(3, section === 'preparation')}>
+        <SetActionButton caption={t.actionEdit} title={t.actionEdit + ' · ' + name}
+          borderColor={THEME.primary} onClick={openModal}><WorkoutActionIcon type="edit" /></SetActionButton>
+        <SetActionButton caption={t.actionRestore} title={t.actionRestore + ' · ' + name}
+          borderColor="#f39c12" disabled={!original} onClick={restore}><WorkoutActionIcon type="restore" /></SetActionButton>
+        <SetActionButton caption={t.actionSkip} title={t.actionSkip} borderColor={FAILED_SET_COLOR}
+          onClick={onSkip}><WorkoutActionIcon type="failed" /></SetActionButton>
+      </div>
+      {open && <SettingsModal portal title={t.workoutSetup + ' · ' + lift} onClose={close}>
+        {renderEditor({ section, lift, exercises: [template] })}
+        <p>{t.openExerciseChanges}</p>
+        <div className="kelani-button-grid">
+          <button type="button" style={compactModalActionButtonStyle('secondary')} onClick={close}>{t.cancel}</button>
+          <button type="button" style={compactModalActionButtonStyle('primary')}
+            onClick={() => { onSave(normalizeWorkoutSetup(draft)); close(); }}>{t.save}</button>
+        </div>
+      </SettingsModal>}
+    </>;
+  }
   return <>
-    <SettingsCard label={t.workoutSetup} tone="training" onAction={openModal} />
-    {open && groups[group] && <SettingsModal title={t.editExercises} onClose={() => setGroup(null)}>
+    {inWorkout ? <button type="button" style={compactModalActionButtonStyle('secondary', 0)}
+      onClick={openModal}>{t.workoutSetup}</button>
+      : <SettingsCard label={t.workoutSetup} tone="training" onAction={openModal} />}
+    {open && groups[group] && <SettingsModal portal={inWorkout} title={t.editExercises} onClose={() => setGroup(null)}>
       {renderEditor(groups[group])}
     </SettingsModal>}
-    {open && !groups[group] && <SettingsModal title={t.workoutSetup} onClose={() => setOpen(false)}>
-      {isSmartTrainingModel(trainingModel) && <MeetDayOption enabled={draft.meetDayEnabled}
+    {open && !groups[group] && <SettingsModal portal={inWorkout} title={t.workoutSetup} onClose={() => setOpen(false)}>
+      {inWorkout && <p style={{ margin: '0 0 12px' }}>{t.openExerciseChanges}</p>}
+      {!inWorkout && isSmartTrainingModel(trainingModel) && <MeetDayOption enabled={draft.meetDayEnabled}
         onChange={meetDayEnabled => setDraft(current => ({ ...current, meetDayEnabled }))} t={t} />}
       {smart && <label style={{ display: 'grid', gap: 6, marginTop: 12 }}>
         {t.exercisePresets}
@@ -11209,12 +11198,13 @@ function App({ syncService = null } = {}) {
       ? globalThis.kelaniDesktop.profileSyncCredential
       : Capacitor.getPlatform() === 'web' ? browserCredentialStore : null;
   const [profileLoadRevision, setProfileLoadRevision] = useState(0);
-  const [showLaunchSplash, setShowLaunchSplash] = useState(true);
+  const [showLaunchSplash, setShowLaunchSplash] = useState(() => Capacitor.getPlatform() !== 'android');
 
   useEffect(() => {
-    const timeoutId = window.setTimeout(() => setShowLaunchSplash(false), 1800);
+    if (!showLaunchSplash) return;
+    const timeoutId = window.setTimeout(() => setShowLaunchSplash(false), 2100);
     return () => window.clearTimeout(timeoutId);
-  }, []);
+  }, [showLaunchSplash]);
 
   const [language, setLanguage] = useState(() => {
     const savedLanguage = localStorage.getItem('language');
@@ -12369,7 +12359,7 @@ function App({ syncService = null } = {}) {
   const persistedProfile = useRef(null);
   const [profileSaveFailed, setProfileSaveFailed] = useState(false);
   const [profileSaveAttempt, setProfileSaveAttempt] = useState(0);
-  const storedData = useMemo(() => ({
+  const sharedProfile = useMemo(() => ({
       version: 1,
       strengthPrecisionVersion: STRENGTH_PRECISION_VERSION,
       history,
@@ -12385,7 +12375,6 @@ function App({ syncService = null } = {}) {
       weightUnit: normalizeWeightUnit(weightUnit),
       meetPlannerAttempts,
       meetPrepChecklist,
-      restTimeSeconds,
       restDurations,
       trainingModel,
       programProfile,
@@ -12401,6 +12390,12 @@ function App({ syncService = null } = {}) {
       benchPressVariant,
       showWhatsNewAfterUpdates,
       checkForUpdatesAutomatically,
+  }), [history, prs, oneRMs, smartIdealRouteStartCycle, accessoryPRs, strengthRatioMaxes, currentCycle, bodyWeights, language, weightUnit, meetPlannerAttempts, meetPrepChecklist, restDurations, trainingModel, programProfile, accessoryMode, preparationMode, workoutSetup, weightRounding, weightLimits, savedLiftReductions, trainingFocus, cooldownMode, squatVariant, deadliftVariant, benchPressVariant, showWhatsNewAfterUpdates, checkForUpdatesAutomatically]);
+
+  // Workout taps are persisted locally. Only shared changes schedule a sync.
+  const storedData = useMemo(() => ({
+      ...sharedProfile,
+      restTimeSeconds,
       calendarIntegration,
       inProgress: {
         programVersion: PROGRAM_VERSION,
@@ -12409,7 +12404,7 @@ function App({ syncService = null } = {}) {
         selectedIndex,
         workouts,
       },
-  }), [history, prs, oneRMs, smartIdealRouteStartCycle, accessoryPRs, strengthRatioMaxes, currentCycle, currentIndex, bodyWeights, language, weightUnit, meetPlannerAttempts, meetPrepChecklist, restTimeSeconds, restDurations, trainingModel, programProfile, accessoryMode, preparationMode, workoutSetup, weightRounding, weightLimits, savedLiftReductions, trainingFocus, cooldownMode, squatVariant, deadliftVariant, benchPressVariant, showWhatsNewAfterUpdates, checkForUpdatesAutomatically, calendarIntegration, selectedIndex, workouts]);
+  }), [sharedProfile, restTimeSeconds, calendarIntegration, currentCycle, currentIndex, selectedIndex, workouts]);
 
   // Never publish new options alongside the previous workout plan.
   const updatingWorkoutPlan = Boolean(pendingSetup && pendingSetup.next === workoutSetup);
@@ -12459,11 +12454,14 @@ function App({ syncService = null } = {}) {
     };
   }, [syncService, credentialStore, syncSession]);
 
-  const automaticSyncRunning = useRef(false);
+  const profileSyncRunning = useRef(false);
+  const syncRetryAfter = useRef(0);
+  const [automaticSyncBusy, setAutomaticSyncBusy] = useState(false);
   useEffect(() => {
-    if (!syncService?.progressPriority || !syncSession || !hasLoadedData || profileSaveFailed) return undefined;
+    if (!syncService?.progressPriority || !syncSession || !hasLoadedData || profileSaveFailed || updatingWorkoutPlan) return undefined;
     let active = true;
     let retryTimer;
+    let retriedChange = false;
     const enabled = () => {
       const pref = readProfileSyncPreference(localStorage);
       return active && pref.enabled && pref.account === syncSession.account;
@@ -12472,13 +12470,19 @@ function App({ syncService = null } = {}) {
     let finishSync;
     const run = async () => {
       if (!enabled() || !navigator.onLine) return;
-      if (automaticSyncRunning.current) {
+      const delay = syncRetryAfter.current - Date.now();
+      if (delay > 0) {
+        retryTimer ??= setTimeout(() => { retryTimer = undefined; run(); }, delay);
+        return;
+      }
+      if (profileSyncRunning.current) {
         retryTimer ??= setTimeout(() => { retryTimer = undefined; run(); }, 1200);
         return;
       }
       clearTimeout(retryTimer);
       retryTimer = undefined;
-      automaticSyncRunning.current = true;
+      profileSyncRunning.current = true;
+      setAutomaticSyncBusy(true);
       try {
         if (!enabled()) return;
         finishSync = beginActivity('profileSync');
@@ -12499,6 +12503,10 @@ function App({ syncService = null } = {}) {
             ? previous : { account: session.account, result: 'synced' });
         } else {
           clearSuccess();
+          if (result === 'changed' && !retriedChange) {
+            retriedChange = true;
+            retryTimer ??= setTimeout(() => { retryTimer = undefined; run(); }, 4000);
+          }
         }
         if (['received', 'restored', 'received-pending'].includes(result)) {
           setProfileLoadRevision(revision => revision + 1);
@@ -12506,19 +12514,28 @@ function App({ syncService = null } = {}) {
       } catch (error) {
         if (active) {
           const errorKey = getProfileSyncErrorKey(error);
+          syncRetryAfter.current = Date.now() + 30000;
           setSyncNotice({ account: syncSession.account, result: 'error', review: { errorKey } });
         }
         // Keep local changes; retry on reconnect, focus, or the next save.
       }
-      finally { finishSync?.(); automaticSyncRunning.current = false; }
+      finally {
+        finishSync?.();
+        profileSyncRunning.current = false;
+        setAutomaticSyncBusy(false);
+      }
     };
     clearSuccess();
     const timer = setTimeout(run, 1200);
-    const checkVisible = () => { if (!document.hidden) run(); };
+    // A poll or focus event during a slow upload does not represent a new edit.
+    // Only the save timer should queue a follow-up when the lock is held.
+    const checkVisible = () => {
+      if (!document.hidden && !profileSyncRunning.current) run();
+    };
     const refresh = setInterval(checkVisible, 30000);
     window.addEventListener('online', run);
     window.addEventListener('offline', clearSuccess);
-    window.addEventListener('focus', run);
+    window.addEventListener('focus', checkVisible);
     document.addEventListener('visibilitychange', checkVisible);
     return () => {
       active = false;
@@ -12528,10 +12545,10 @@ function App({ syncService = null } = {}) {
       clearTimeout(retryTimer);
       window.removeEventListener('online', run);
       window.removeEventListener('offline', clearSuccess);
-      window.removeEventListener('focus', run);
+      window.removeEventListener('focus', checkVisible);
       document.removeEventListener('visibilitychange', checkVisible);
     };
-  }, [syncSession, syncService, credentialStore, storedData, hasLoadedData, profileSaveFailed]);
+  }, [syncSession, syncService, credentialStore, sharedProfile, hasLoadedData, profileSaveFailed, updatingWorkoutPlan]);
 
   useEffect(() => {
     if (!hasLoadedData || !storedData.prs.Squat || !storedData.prs.Bench || !storedData.prs.Deadlift) return;
@@ -12771,6 +12788,7 @@ function App({ syncService = null } = {}) {
       ? resolveEstimatedOneRMs({ prs, oneRMs, history })
       : prs;
     const options = {
+      previousWorkoutSetup: pendingSetup?.previous,
       inProgressWorkout: workouts[currentIndex],
       programProfile,
       squat: generationMaxes.Squat,
@@ -12811,12 +12829,15 @@ function App({ syncService = null } = {}) {
         ? generatedWorkouts.map((generatedWorkout, index) => prev[index] || generatedWorkout)
         : prev;
 
-      return removeDeprecatedPrepItemsFromWorkouts(applyAccessoryPlanToWorkouts(
+      const merged = removeDeprecatedPrepItemsFromWorkouts(applyAccessoryPlanToWorkouts(
         baseWorkouts,
         generatedWorkouts,
         getCompletedWorkoutNumbers(history, currentCycle),
         Number(currentIndex) + 1
       ));
+      return pendingSetup?.next === workoutSetup && isSmartTrainingModel(trainingModel)
+        ? refreshSmartExercises(merged, options, getCompletedWorkoutNumbers(history, currentCycle))
+        : merged;
     });
   }, [workoutSetup, ...generationInputs]);
 
@@ -13202,9 +13223,9 @@ function updateWarmup(liftIndex, index, change) {
   }));
 }
 
-function changeWarmupWeight(liftIndex, index, value) {
+function changeWarmupWeight(liftIndex, index, value, reps) {
   updateWarmup(liftIndex, index, item => value == null
-    ? restoreOpenWorkoutSetWeight(item) : changeOpenWorkoutSetWeight(item, value));
+    ? restoreOpenWorkoutSetWeight(item) : changeOpenWorkoutSetWeight(item, value, reps));
 }
 
 function toggleWarmup(index, skip = false, liftIndex = null) {
@@ -13343,7 +13364,7 @@ function toggleAccessorySet(accIndex, setIndex) {
   } : w));
 }
 
-function changeWeight(type, index, val) {
+function changeWeight(type, index, val, reps) {
   setWorkouts(prev =>
     prev.map((w, wi) => {
       if (wi !== selectedIndex) return w;
@@ -13359,7 +13380,7 @@ function changeWeight(type, index, val) {
         return {
           ...w,
           sets: w.sets.map((s, i) =>
-            i === index ? changeOpenWorkoutSetWeight(s, val) : s
+            i === index ? changeOpenWorkoutSetWeight(s, val, reps) : s
           ),
         };
       }
@@ -13569,7 +13590,7 @@ function markLiftBlockSetFailed(liftIndex, setIndex) {
 
 // Smart Training and meet day both use lift-block workouts. Their open sets
 // share ordinary edit semantics; only meet attempts add strict progression.
-function changeLiftBlockSetWeight(liftIndex, setIndex, val) {
+function changeLiftBlockSetWeight(liftIndex, setIndex, val, reps) {
   setWorkouts(prev =>
     prev.map((w, wi) => {
       if (wi !== selectedIndex) return w;
@@ -13585,7 +13606,7 @@ function changeLiftBlockSetWeight(liftIndex, setIndex, val) {
               ? changeOpenMeetAttemptWeights(liftBlock.sets || [], setIndex, val)
               : (liftBlock.sets || []).map((set, index) =>
                   index === setIndex
-                    ? changeOpenWorkoutSetWeight(set, val)
+                    ? changeOpenWorkoutSetWeight(set, val, reps)
                     : set
                 ),
           };
@@ -13652,7 +13673,7 @@ function restoreAccessoryWeight(accIndex, setIndex) {
   );
 }
 
-function changeAccessoryWeight(accIndex, setIndex, val) {
+function changeAccessoryWeight(accIndex, setIndex, val, reps) {
   setWorkouts(prev =>
     prev.map((w, wi) => {
       if (wi !== selectedIndex) return w;
@@ -13661,7 +13682,7 @@ function changeAccessoryWeight(accIndex, setIndex, val) {
         ...w,
         accessories: w.accessories.map((a, ai) => {
           if (ai !== accIndex) return a;
-          return changeOpenAccessorySetWeight(a, setIndex, val);
+          return changeOpenAccessorySetWeight(a, setIndex, val, reps);
         }),
       };
     })
@@ -14485,31 +14506,9 @@ if (showLaunchSplash) {
       touchAction: 'none',
       zIndex: 9999
     }}>
-      <style>
-        {`
-          @keyframes kelaniSplashIn {
-            0% {
-              opacity: 0;
-              transform: scale(0.88);
-              filter: blur(2px);
-            }
-            45% {
-              opacity: 1;
-              transform: scale(1.03);
-              filter: blur(0);
-            }
-            100% {
-              opacity: 1;
-              transform: scale(1);
-              filter: blur(0);
-            }
-          }
-        `}
-      </style>
-      <img src="/kelani-wordmark.png" alt={t.appName}
-        style={{ display: 'block', width: 'min(74vw, 320px)', height: 'auto',
-          animation: 'kelaniSplashIn 1150ms ease-out both' }} />
-
+      <div className="kelani-launch-art">
+        <img className="kelani-launch-mark" src="/kelani-wordmark.png" alt={t.appName} />
+      </div>
     </div>
   );
 }
@@ -15561,10 +15560,16 @@ function profileSyncEntry(onboarding = false) {
     service={syncService}
     storage={localStorage}
     validateProfile={data => validateImportedBackup({ storageKey: STORAGE_KEY, data })}
+    syncRunning={profileSyncRunning}
+    automaticBusy={automaticSyncBusy}
+    onSyncReview={(result, review) => setSyncNotice({ account: syncSession?.account, result, review })}
     reviewRequest={syncReviewRequest}
     onReviewOpened={() => setSyncReviewRequest(null)}
     onSyncUnconfirmed={() => setSyncNotice(notice => notice?.result === 'synced' ? null : notice)}
-    onSyncFailed={errorKey => setSyncNotice({ account: syncSession?.account, result: 'error', review: { errorKey } })}
+    onSyncFailed={errorKey => {
+      syncRetryAfter.current = Date.now() + 30000;
+      setSyncNotice({ account: syncSession?.account, result: 'error', review: { errorKey } });
+    }}
     onSyncResolved={() => setSyncNotice({ account: syncSession?.account, result: 'synced' })}
     onRestored={(confirmed = true) => {
       setSyncNotice(confirmed ? { account: syncSession?.account, result: 'synced' } : null);
@@ -15987,6 +15992,7 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
       {screen === 'current' && (
         <CurrentWorkout
           key={`${currentCycle}-${selectedIndex}-${restartCount}`}
+          onSaveSetup={selectedIndex === currentIndex && !programPreview ? saveWorkoutOptions : undefined}
           onRestart={selectedIndex === currentIndex && !programPreview ? () => {
             stopTimer();
             setWorkouts(plan => plan.map((item, index) => index === selectedIndex ? restartWorkout(item) : item));

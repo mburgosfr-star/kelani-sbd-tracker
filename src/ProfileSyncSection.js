@@ -1,7 +1,7 @@
 import { beginActivity } from './AppActivity';
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  applyInitialProfileBasis, getProfileSyncErrorKey, loadProfileSyncRecovery, resolveProfileSyncRecords, synchronizeInitialProfile,
+  applyInitialProfileBasis, getProfileSyncErrorKey, lastConfirmedWorkout, loadProfileSyncRecovery, resolveProfileSyncRecords, synchronizeInitialProfile,
 } from './initialProfileSync';
 import { canChooseWeighing, canChooseWorkout } from './profileSyncMerge';
 import { parseWorkoutDateKey, workoutScheduleLocale } from './workoutScheduleDates';
@@ -9,7 +9,7 @@ import { getSmartLiftSetsFromSnapshot } from './workoutHistoryStats';
 import { formatWeightFromKg } from './workoutUnits';
 
 import {
-  PROFILE_SYNC_PREFERENCE_KEY, isInvalidProfileSyncSession, refreshProfileSyncSession,
+  PROFILE_SYNC_PREFERENCE_KEY, readProfileSyncPreference, isInvalidProfileSyncSession, refreshProfileSyncSession,
   restoreProfileSyncSession, saveProfileSyncSession,
 } from './profileSyncSession';
 
@@ -225,7 +225,7 @@ function RecoveryCopies({ records, language, t, onDownload, busy, buttonStyle, c
 
 export default function ProfileSyncSection({
   session, setSession, t, language, weightUnit, service, storage, credentialStore, validateProfile,
-  preference, setPreference,
+  preference, setPreference, syncRunning, automaticBusy = false, onSyncReview,
   onRestored, onSyncResolved, onSyncUnconfirmed, onSyncFailed, reviewRequest, onReviewOpened, exportRecovery, trigger, Modal, buttonStyle, inputStyle,
 }) {
   const [open, setOpen] = useState(false);
@@ -283,7 +283,7 @@ export default function ProfileSyncSection({
     const dismiss = event => {
       if (event.type === 'keydown' && event.key !== 'Escape') return;
       event.preventDefault();
-      if (!pending.current) setOpen(false);
+      if (pending.current !== true) setOpen(false);
     };
     window.addEventListener('kelani-data-back', dismiss);
     document.addEventListener('keydown', dismiss);
@@ -299,9 +299,10 @@ export default function ProfileSyncSection({
     setPreference(next);
   }
 
-  async function perform(action, errorText) {
-    if (pending.current) return;
-    pending.current = true;
+  async function perform(action, errorText, backgroundSync = false) {
+    if (pending.current || (backgroundSync && syncRunning?.current)) return;
+    if (backgroundSync && syncRunning) syncRunning.current = true;
+    pending.current = backgroundSync ? 'sync' : true;
     const finish = beginActivity('profileSyncBusy');
     setBusy(true);
     setError('');
@@ -326,6 +327,7 @@ export default function ProfileSyncSection({
       setError(typeof errorText === 'function' ? errorText(failure) : errorText);
     } finally {
       finish();
+      if (backgroundSync && syncRunning) syncRunning.current = false;
       pending.current = false;
       setBusy(false);
     }
@@ -476,14 +478,26 @@ export default function ProfileSyncSection({
       onSyncUnconfirmed?.();
       const current = await usableSession();
       let compared = false;
+      const isActive = () => {
+        if (!syncRunning) return true;
+        const pref = readProfileSyncPreference(storage);
+        return pref.enabled && pref.account === current.account;
+      };
+      if (!isActive()) return;
       const result = await synchronizeInitialProfile({
-        storage, session: current, service, validateProfile,
+        storage, session: current, service, validateProfile, isActive,
         onConflict: (comparison, expected) => {
           compared = true;
+          onSyncReview?.('conflict', { comparison, expected });
           showReview(comparison, expected);
         },
-        onMergeConflict: showMergeReview,
+        onMergeConflict: (merged, expected) => {
+          onSyncReview?.('merge-conflict', { merged, expected });
+          showMergeReview(merged, expected);
+        },
       });
+      if (!isActive()) return;
+      if (result === 'started-workout') onSyncReview?.(result);
       if (result === 'restored' || result === 'received-pending') onRestored(result !== 'received-pending');
       else if (result === 'conflict') {
         if (!compared) setError(t.profileSyncConflict);
@@ -497,7 +511,7 @@ export default function ProfileSyncSection({
       const errorKey = getProfileSyncErrorKey(failure);
       onSyncFailed?.(errorKey);
       return t[errorKey];
-    });
+    }, true);
   }
 
   function applyRecords(choices) {
@@ -553,14 +567,19 @@ export default function ProfileSyncSection({
   }
 
   const fieldsStyle = { display: 'grid', gap: 8 };
-  const closeButton = <button type="button" disabled={busy} onClick={() => setOpen(false)} style={buttonStyle()}>
+  // Dismissing a profile check leaves it running in the persistent app shell.
+  // Keep confirmation and sign-in operations protected until they finish.
+  const closeBlocked = busy && pending.current !== 'sync';
+  const closeButton = <button type="button" disabled={closeBlocked} onClick={() => setOpen(false)} style={buttonStyle()}>
     {t.close}
   </button>;
+  const confirmed = open && message && session && [t.profileSyncHealthy, t.profileSyncMerged, t.profileSyncUploaded].includes(message)
+    ? lastConfirmedWorkout(storage, session.account) : null;
   const showDetails = review || mergeReview || recoveries.length > 0;
   const focusedReview = Boolean(review || mergeReview || noticeOnly);
   return <>
     {trigger(openAccount)}
-    {open && <Modal title={t.profileSyncTitle} onClose={() => { if (!busy) setOpen(false); }}>
+    {open && <Modal title={t.profileSyncTitle} onClose={() => { if (!closeBlocked) setOpen(false); }}>
       <section ref={dialog} role="dialog" aria-modal="true" aria-label={t.profileSyncTitle}
         tabIndex={-1} onKeyDown={trapFocus} style={{ outline: 'none' }}>
         {!focusedReview && <>
@@ -610,7 +629,7 @@ export default function ProfileSyncSection({
           {preference.enabled && session && <>
             <p>{t.profileSyncSignedIn.replace('{email}', session.email)}</p>
             <div className="kelani-button-grid">
-              <button type="button" disabled={busy} onClick={sync} style={buttonStyle('primary')}>
+              <button type="button" disabled={busy || automaticBusy} onClick={sync} style={buttonStyle('primary')}>
                 {t.profileSyncStart}
               </button>
               {(credentialStore || service.signOutDevice) && <button type="button" disabled={busy}
@@ -626,7 +645,10 @@ export default function ProfileSyncSection({
             </a>
           </p>
         </>}
-        {message && <p role="status">{message}</p>}
+        {message && <p role="status">{message}
+          {confirmed && <><br /><strong>{t.profileSyncLastConfirmed
+            .replace('{cycle}', confirmed.cycle).replace('{workout}', confirmed.workout)}</strong></>}
+        </p>}
         {error && <p role="alert">{error}</p>}
         {review && <ProfileSyncReview t={t} language={language} comparison={review.comparison}
           onApply={canApplyBasis ? applyBasis : undefined} buttonStyle={buttonStyle} />}
@@ -634,13 +656,10 @@ export default function ProfileSyncSection({
           merged={mergeReview.merged} onApply={applyRecords} buttonStyle={buttonStyle} closeButton={closeButton} />}
         {!focusedReview && preference.enabled && session && recoveries.length > 0 &&
           <RecoveryCopies records={recoveries} language={language} t={t} busy={busy}
-            buttonStyle={buttonStyle} closeButton={closeButton} onDownload={({ profile, savedAt }) => {
-              try {
-                exportRecovery(profile, savedAt);
-              } catch {
-                setError(t.exportDataError);
-              }
-            }} />}
+            buttonStyle={buttonStyle} closeButton={closeButton} onDownload={selection => perform(async () => {
+              const profile = await loadProfileSyncRecovery(storage, session.account, selection);
+              exportRecovery(profile, selection.savedAt);
+            }, t.exportDataError)} />}
         {!mergeReview && (focusedReview || !preference.enabled) && closeButton}
       </section>
     </Modal>}

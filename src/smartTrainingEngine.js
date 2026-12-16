@@ -1,3 +1,4 @@
+import { updateOpenExercises, withOriginalPreparation } from './openWorkoutExercises';
 import { getWorkoutCooldown } from './workoutSetup';
 import { applyWeightLimitsToWorkouts, applyWorkoutWeightLimits, latestLimitBodyWeight } from './weightLimits';
 import { normalizeWeightRounding, roundAccessoryLoads, roundingPoliciesEqual } from './weightRounding';
@@ -6158,14 +6159,22 @@ export function refreshSmartExercises(workouts, options, completedNumbers) {
   return workouts.map((workout, index) => {
     if (index < currentIndex || !['training', 'meet'].includes(workout.type) ||
         workout.completed || completedNumbers.has(Number(workout.number ?? index + 1)) ||
-        workout.smartReturnTraining || workoutHasUserProgress(workout)) return workout;
+        (workout.type === 'meet' && workoutHasUserProgress(workout))) return workout;
     const prepItems = generateSmartWorkoutPrepItems(workout.lifts, preparationMode, workoutSetup);
     if (workout.type === 'meet') return { ...workout, prepItems };
     const accessories = generateAccessoriesForWorkout(workout, {
       workoutSetup, accessoryPRs, history, oneRMs: maxes, smart: true,
     });
-    return { ...workout, prepItems, accessories: roundAccessoryLoads(accessories, policy.training),
-      ...(workoutSetup.cooldown && { cooldownItems: getWorkoutCooldown(workoutSetup) }) };
+    const generated = {
+      prepItems: index === currentIndex
+        ? withOriginalPreparation(workout, prepItems, options.previousWorkoutSetup) : prepItems,
+      accessories: roundAccessoryLoads(accessories, policy.training),
+      cooldownItems: workoutSetup.cooldown ? getWorkoutCooldown(workoutSetup) : workout.cooldownItems };
+    if (workout.smartReturnTraining || workoutHasUserProgress(workout) ||
+        index === currentIndex) {
+      return updateOpenExercises(workout, generated, index === currentIndex);
+    }
+    return { ...workout, ...generated };
   });
 }
 

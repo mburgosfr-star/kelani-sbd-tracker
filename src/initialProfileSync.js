@@ -1,7 +1,7 @@
 import { processArchive } from './recoveryArchive';
 import { runRecoveryTask } from './recoveryTask';
 import {
-  captureProfileStorage, compactProfileCheckpoint, PROFILE_SYNC_BASE_KEY, readProfile, replaceProfile,
+  captureProfileStorage, PROFILE_KEY, PROFILE_SYNC_BASE_KEY, readProfile, replaceProfile,
 } from './workoutPersistence';
 import { workoutHasUserProgress } from './workoutStateMerge';
 import { getCompletedWorkoutNumbers, normalizeBodyWeights } from './workoutHistoryStats';
@@ -14,6 +14,7 @@ import { applyWorkoutResolutions, readWorkoutResolutions } from './profileSyncWo
 
 export function getProfileSyncErrorKey(error) {
   if (error?.name === 'QuotaExceededError') return 'profileSyncStorageFull';
+  if (error?.name === 'RecoveryTimeoutError') return 'profileSyncRecoveryTimeout';
   if (error?.name === 'TimeoutError' || error?.status === 504) return 'profileSyncTimeout';
   return 'profileSyncError';
 }
@@ -69,6 +70,29 @@ function rememberBase(storage, session, profile, revision) {
   }));
 }
 
+// Use the last acknowledged account baseline, never the currently selected
+// workout. A second device can still have an upload pending.
+export function lastConfirmedWorkout(storage, account) {
+  let saved;
+  try {
+    saved = JSON.parse(storage.getItem(PROFILE_SYNC_BASE_KEY));
+  } catch {
+    // No reliable confirmation to display. The sync path reports storage errors.
+    return null;
+  }
+  const slots = saved?.baseline?.workoutSlots;
+  if (!account || saved?.account !== account || !Array.isArray(slots)) return null;
+  let latest = null;
+  for (const slot of slots) {
+    const [cycle, workout] = String(slot).split(':').map(Number);
+    if (!Number.isSafeInteger(cycle) || cycle < 1 || !Number.isSafeInteger(workout) || workout < 1) continue;
+    if (!latest || cycle > latest.cycle || (cycle === latest.cycle && workout > latest.workout)) {
+      latest = { cycle, workout };
+    }
+  }
+  return latest;
+}
+
 function readBase(storage, session, validateProfile) {
   const base = JSON.parse(storage.getItem(PROFILE_SYNC_BASE_KEY));
   if (base?.account !== session.account) return null;
@@ -87,11 +111,11 @@ export function readProfileSyncRecovery(storage, account) {
   return processArchive({ saved: storage.getItem(PROFILE_SYNC_RECOVERY_KEY), account });
 }
 
-export function loadProfileSyncRecovery(storage, account) {
-  return runRecoveryTask({ saved: storage.getItem(PROFILE_SYNC_RECOVERY_KEY), account });
+export function loadProfileSyncRecovery(storage, account, selection) {
+  return runRecoveryTask({ saved: storage.getItem(PROFILE_SYNC_RECOVERY_KEY), account, listOnly: !selection, selection });
 }
 
-async function saveRecovery(storage, record, current) {
+async function saveRecovery(storage, record, current, capture) {
   const saved = storage.getItem(PROFILE_SYNC_RECOVERY_KEY);
   const archive = await runRecoveryTask({ saved, record });
   // Another tab, a sign-out or a new workout can supersede this request.
@@ -102,7 +126,15 @@ async function saveRecovery(storage, record, current) {
     storage.setItem(PROFILE_SYNC_RECOVERY_KEY, archive);
   } catch (error) {
     if (error.name !== 'QuotaExceededError') throw error;
-    compactProfileCheckpoint(storage);
+    const raw = storage.getItem(PROFILE_KEY);
+    if (!raw) throw error;
+    const compact = await runRecoveryTask({ checkpoint: raw });
+    if (!current() || storage.getItem(PROFILE_KEY) !== raw ||
+        storage.getItem(PROFILE_SYNC_RECOVERY_KEY) !== saved) return false;
+    if (!compact || typeof compact !== 'string' || compact.length >= raw.length) throw error;
+    storage.setItem(PROFILE_KEY, compact);
+    capture?.acceptCompaction({ raw, compact });
+    if (!current()) return false;
     storage.setItem(PROFILE_SYNC_RECOVERY_KEY, archive);
   }
   return true;
@@ -301,18 +333,21 @@ function progressOrder(local, remote) {
 export async function synchronizeInitialProfile({
   storage, session, service, validateProfile, onConflict, onMergeConflict, automatic = false, confirmation, isActive = () => true,
 }) {
-  const captured = service.progressPriority ? captureProfileStorage(storage) : null;
+  let captured = service.progressPriority ? captureProfileStorage(storage) : null;
   let local = captured ? null : readSyncProfile(storage);
   if (local && !validateProfile(local)) throw new Error('Invalid local profile');
 
   let remote = await service.readInitialProfile(session);
   if (captured) {
+    if (!isActive() || !captured.isSharedCurrent()) return 'changed';
+    if (!captured.isCurrent()) captured = captureProfileStorage(storage);
     const current = () => isActive() && captured.isCurrent();
+    const sharedCurrent = () => isActive() && captured.isSharedCurrent();
     if (!current()) return 'changed';
     const last = confirmation?.current;
     const versioned = remote?.mode === 'records' && Number.isSafeInteger(remote.revision) && remote.revision > 0;
     if (versioned && last && last.service === service && last.account === session.account &&
-        last.revision === remote.revision && last.storage === storage && last.captured.isCurrent() &&
+        last.revision === remote.revision && last.storage === storage && last.captured.isSharedCurrent() &&
         last.base === storage.getItem(PROFILE_SYNC_BASE_KEY)) return 'uploaded';
     local = readSyncProfile(captured);
     if (local && !validateProfile(local)) throw new Error('Invalid local profile');
@@ -336,7 +371,7 @@ export async function synchronizeInitialProfile({
       const order = progressOrder(local, account);
       const base = readBase(storage, session, validateProfile);
       const merged = await mergeSyncedProfile(base ?? emptySyncBase, account, local);
-      if (!current()) return 'changed';
+      if (!sharedCurrent()) return 'changed';
       if (merged?.workoutConflicts.length || merged?.weighingConflicts.length) {
         onMergeConflict?.(merged, { snapshot: remote, local });
         return 'merge-conflict';
@@ -346,6 +381,7 @@ export async function synchronizeInitialProfile({
       // training history for each ordinary weigh-in.
       const onlyWeighingsChanged = order === 0 && base &&
         sameValue({ ...device, bodyWeights: account.bodyWeights }, projectProfile(account));
+      if (!current() && (merged.workoutSelections.length || onlyWeighingsChanged || order < 0)) return 'changed';
       if (merged.workoutSelections.length || onlyWeighingsChanged) {
         return reconcileProfiles({ storage, session, service, validateProfile, base: base ?? emptySyncBase,
           local, snapshot: remote, onMergeConflict, isActive, mergedProfile: merged });
@@ -370,14 +406,15 @@ export async function synchronizeInitialProfile({
           ...(finalRestDay && { currentCycle: account.currentCycle }),
           history: profile.history.slice(0, account.history.length),
         });
+        const receivedWeighings = !sameValue(device.bodyWeights, merged.bodyWeights);
+        const uploadCurrent = receivedWeighings ? current : sharedCurrent;
         if (!appendOnly) {
           if (!await saveRecovery(storage, { account: session.account, side: 'account', profile: remote.profile,
-            savedAt: new Date().toISOString() }, current)) return 'changed';
+            savedAt: new Date().toISOString() }, uploadCurrent, captured)) return 'changed';
         }
         const result = await service.replaceInitialProfile(session, { expected: remote,
-          replacement: { formatVersion: 1, profile }, isLocalCurrent: current });
-        if (!result.applied || !current() || !sameValue(projectProfile(readSnapshot(result.snapshot, validateProfile)), profile)) return 'changed';
-        const receivedWeighings = !sameValue(device.bodyWeights, merged.bodyWeights);
+          replacement: { formatVersion: 1, profile }, isLocalCurrent: uploadCurrent });
+        if (!result.applied || !uploadCurrent() || !sameValue(projectProfile(readSnapshot(result.snapshot, validateProfile)), profile)) return 'changed';
         if (receivedWeighings) replaceProfile(storage, { ...local, bodyWeights: merged.bodyWeights });
         rememberBase(storage, session, profile, result.snapshot.revision);
         return receivedWeighings ? 'received' : 'uploaded';

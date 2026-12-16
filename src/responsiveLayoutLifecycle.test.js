@@ -1,3 +1,5 @@
+import { Capacitor } from '@capacitor/core';
+import * as updateChannel from './updateChannel';
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import App from './App';
@@ -84,4 +86,12 @@ test('dialog refits for less and then more viewport space without navigation', a
   availableHeight = 650;
   fireEvent(window, new Event('resize'));
   await waitFor(() => expect(scaleOf(panel)).toBe(1.1));
+});
+
+test('Android goes straight to the app without replaying the web splash', async () => {
+  vi.spyOn(Capacitor, 'getPlatform').mockReturnValue('android');
+  vi.spyOn(updateChannel, 'resolveUpdateChannel').mockResolvedValue('direct');
+  const view = render(<App />);
+  expect(view.container.querySelector('.kelani-launch-mark')).toBeNull();
+  expect(await screen.findByTestId('onboarding-content')).toBeInTheDocument();
 });

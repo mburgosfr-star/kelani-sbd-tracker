@@ -1,29 +1,47 @@
+import { checklistDose } from './workoutSetup';
+
 export function getWorkoutAdjustmentDirections(workout = {}) {
   let lowered = false;
   let raised = false;
 
-  const compareWeight = (weight, originalWeight) => {
-    if (weight == null || originalWeight == null) return;
-    lowered ||= Number(weight) < Number(originalWeight);
-    raised ||= Number(weight) > Number(originalWeight);
-  };
+  function compare(actual, planned) {
+    if (actual == null || planned == null) return;
+    lowered ||= Number(actual) < Number(planned);
+    raised ||= Number(actual) > Number(planned);
+  }
 
-  const liftSets = (workout.lifts || []).flatMap(block => block?.sets || []);
-  const workSets = liftSets.length ? liftSets : workout.sets || [];
-  for (const set of workSets) {
-    if (!set || (!set.done && !set.failed && !set.skipped) || set.weightLimitUnavailable) continue;
-    // originalWeight is the load offered to the lifter, after equipment limits.
-    compareWeight(set.weight, set.effortBaselineWeight ?? set.originalWeight);
-    lowered ||= set.plannedReps != null && Number(set.reps) < Number(set.plannedReps);
+  const blocks = workout.lifts || [];
+  const items = key => {
+    const nested = blocks.flatMap(block => block?.[key] || []);
+    return nested.length ? nested : workout[key] || [];
+  };
+  for (const set of [...items('sets'), ...items('warmups')]) {
+    if (!set?.done || set.failed || set.skipped || set.weightLimitUnavailable) continue;
+    // Use the effective plan after equipment limits, never the uncapped prescription.
+    compare(set.weight, set.effortBaselineWeight ?? set.originalWeight);
+    compare(set.reps, set.plannedReps);
+  }
+
+  for (const item of [...items('prepItems'), ...(workout.cooldownItems || [])]) {
+    if (!item?.done || item.skipped || !item.originalDose) continue;
+    const dose = checklistDose(item);
+    compare(dose.sets, item.originalDose.sets);
+    compare(dose.reps, item.originalDose.reps);
+    compare(dose.durationSeconds, item.originalDose.durationSeconds);
   }
 
   for (const accessory of workout.accessories || []) {
-    accessory.done?.forEach((done, index) => {
-      if (!done && !accessory.failed?.[index] && !accessory.skipped?.[index]) return;
-      compareWeight(accessory.weights?.[index], accessory.originalWeights?.[index]);
-      const completedReps = accessory.completedReps?.[index];
-      lowered ||= completedReps != null && Number(completedReps) < Number(accessory.reps);
+    const original = accessory.originalDose;
+    const done = accessory.done || [];
+    done.forEach((logged, index) => {
+      if (!logged || accessory.failed?.[index] || accessory.skipped?.[index]) return;
+      compare(accessory.weights?.[index], accessory.originalWeights?.[index]);
+      const planned = accessory.plannedRepsBySet?.[index] ?? accessory.reps;
+      compare(accessory.completedReps?.[index] ?? planned, original?.reps ?? planned);
+      compare(accessory.durationSecondsBySet?.[index] ?? accessory.durationSeconds, original?.durationSeconds);
     });
+    // Count a changed set total only after the group has been logged.
+    if (done.length && done.every(Boolean)) compare(done.length, original?.sets);
   }
 
   return { lowered, raised };

@@ -202,6 +202,15 @@ export function getWorkoutCooldown(setup) {
   return resolveItems(setup, 'cooldown', COOLDOWN_CATALOG, ['All']).map(checklistItem);
 }
 
+// Older preparation items store repetitions only in the prescription.
+export function checklistDose(item) {
+  const match = /^(\d+)×(\d+)/.exec(item.prescription || '');
+  const sets = item.sets ?? (match && Number(match[1]));
+  return item.durationSeconds
+    ? { sets, durationSeconds: item.durationSeconds }
+    : { sets, reps: item.reps ?? (match && Number(match[2])) };
+}
+
 export function checklistItem(item) {
   return {
     labelKey: item.labelKey,

@@ -7,7 +7,7 @@ export async function runRecoveryTask(input) {
   try {
     return await new Promise((resolve, reject) => {
       const fail = () => reject(new Error('Recovery archive processing failed'));
-      timer = setTimeout(() => reject(new DOMException('Recovery archive timed out', 'TimeoutError')), 60000);
+      timer = setTimeout(() => reject(new DOMException('Recovery archive timed out', 'RecoveryTimeoutError')), 60000);
       worker.onerror = worker.onmessageerror = fail;
       worker.onmessage = ({ data }) => data.error ? fail() : resolve(data.result);
       worker.postMessage(input);

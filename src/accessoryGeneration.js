@@ -454,6 +454,7 @@ export function applyAccessoryPlanToWorkouts(
     return (generatedCooldownItems || []).map(generatedItem => {
       const currentItem = currentItemsByKey.get(cooldownKey(generatedItem));
       if (!currentItem) return generatedItem;
+      if (currentItem.originalDose && currentItem.prescription === generatedItem.prescription) return currentItem;
 
       return {
         ...generatedItem,

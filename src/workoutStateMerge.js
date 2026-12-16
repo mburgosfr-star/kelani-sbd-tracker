@@ -14,6 +14,7 @@ export function setHasUserState(set) {
     set.adjustedWeight != null ||
     set.adjustedFromFailedSet ||
     set.adjustedFromOriginal ||
+    set.plannedReps != null ||
     set.weightLimitDisabled ||
     set.effort ||
     Number(set.weight) !== Number(set.originalWeight ?? set.weight)
@@ -22,7 +23,9 @@ export function setHasUserState(set) {
 
 export function accessoriesHaveUserProgress(accessories = []) {
   return (accessories || []).some(accessory =>
+    accessory.originalDose ||
     (accessory.done || []).some(Boolean) ||
+    (accessory.completedReps || []).some(value => value != null) ||
     (accessory.failed || []).some(Boolean) ||
     (accessory.skipped || []).some(Boolean) ||
     (accessory.adjustedFromFailedSet || []).some(Boolean) ||
@@ -53,15 +56,23 @@ export function mergeWorkoutPrepItems(
     if (!progressByKey.get(key)?.done) progressByKey.set(key, item);
   });
 
-  return (generatedWorkout.prepItems || []).map((item, index) => {
+  const generated = generatedWorkout.prepItems || [];
+  const keys = new Set(generated.map(prepItemKey));
+  const retained = defaultDone ? [] : [...progressByKey.entries()]
+    .filter(([key, item]) => item.done && !keys.has(key)).map(([, item]) => item);
+  return retained.concat(generated.map((item, index) => {
     const key = prepItemKey(item, index);
     const saved = progressByKey.get(key);
+    if (!defaultDone && saved?.done) return saved;
+    if (!defaultDone && saved?.originalDose && item.prescription === saved.prescription) {
+      return { ...item, originalDose: saved.originalDose };
+    }
     return {
       ...item,
       done: saved ? Boolean(saved.done) : (item.done ?? defaultDone),
       ...(saved && (saved.skipped || item.skipped) && { skipped: Boolean(saved.done && saved.skipped) }),
     };
-  });
+  }));
 }
 
 // True if the athlete has actually started this workout (a set marked
@@ -91,7 +102,7 @@ export function workoutHasUserProgress(workout) {
     (block?.warmups || []).some(setHasUserState)
   ) ||
     (workout?.prepItems || []).some(item => item?.done) ||
-    (workout?.cooldownItems || []).some(item => item?.done) ||
+    (workout?.cooldownItems || []).some(item => item?.done || item?.originalDose) ||
     accessoriesHaveUserProgress(workout?.accessories);
 }
 
@@ -203,6 +214,9 @@ export function mergeGeneratedWorkoutStructure(workouts, generatedWorkouts, hist
           };
         }
 
+        if (workout.prepItems?.some(item => item.originalDose)) {
+          return { ...generated, prepItems: mergeWorkoutPrepItems(workout, generated) };
+        }
         return generated;
       }
 

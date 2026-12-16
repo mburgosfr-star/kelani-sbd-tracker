@@ -799,3 +799,56 @@ test('restart shares the completion row and requires explicit confirmation', () 
   view.rerender(renderActions(true));
   expect(screen.queryByText(t.restartWorkout)).toBeNull();
 });
+
+test('editing the third warm-up keeps both fields open and saves weight and reps together', () => {
+  const t = translations.nl;
+  const onWarmupWeight = vi.fn();
+  render(<WarmupGrid warmups={[{ weight: 20, reps: 5, done: true }, { weight: 60, reps: 5, done: true },
+    { weight: 100, reps: 3 }]} referenceSets={[{ weight: 140 }]} lift="Squat"
+    activeIndex={2} t={t} onWarmupWeight={onWarmupWeight} onSkip={vi.fn()} />);
+  fireEvent.click(screen.getByRole('button', { name: t.edit }));
+  const weight = screen.getByRole('textbox');
+  fireEvent.change(weight, { target: { value: '85,5' } });
+  fireEvent.blur(weight);
+  expect(onWarmupWeight).not.toHaveBeenCalled();
+  const reps = screen.getByLabelText(t.reps);
+  expect(reps).toHaveValue(3);
+  for (const value of ['0', '-1', '1.5', '']) {
+    fireEvent.change(reps, { target: { value } });
+    expect(screen.getByText(t.save)).toBeDisabled();
+  }
+  fireEvent.change(reps, { target: { value: '4' } });
+  fireEvent.click(screen.getByText(t.save));
+  expect(onWarmupWeight).toHaveBeenCalledWith(2, 85.5, 4);
+  expect(onWarmupWeight).toHaveBeenCalledTimes(1);
+});
+
+test('editing only the current accessory reps leaves the remaining weights untouched', () => {
+  const t = translations.en;
+  const handlers = renderCurrentWorkout({
+    type: 'training', number: 1, lift: 'Squat', warmups: [], sets: [{ done: true, reps: 3, weight: 100 }],
+    accessories: [{ key: 'row', name: 'Row', weights: [30, 35, 40], reps: 10, done: [true, false, false] }],
+    cooldownItems: [],
+  });
+  fireEvent.click(screen.getByRole('button', { name: t.edit }));
+  fireEvent.change(screen.getByLabelText(t.reps), { target: { value: '12' } });
+  fireEvent.click(screen.getByText(t.save));
+  expect(handlers.onAccessoryWeightChange).toHaveBeenCalledTimes(1);
+  expect(handlers.onAccessoryWeightChange).toHaveBeenCalledWith(0, 1, 35, 12);
+});
+
+test.each(['en', 'nl', 'ca'])('completion is the middle action when a workout is ready in %s', language => {
+  const t = translations[language];
+  const actions = done => <WorkoutActions workout={{ type: 'training', lifts: [
+    { lift: 'Squat', warmups: [{ done: true }], sets: [{ done }] },
+  ] }} t={t} smartModel canChangeReturnTraining onChooseReturnTraining={vi.fn()}
+    onRestart={vi.fn()} onSaveSetup={vi.fn()}><WorkoutCompletionButton>{t.completeWorkout}</WorkoutCompletionButton></WorkoutActions>;
+  const view = render(actions(false));
+  const row = screen.getByTestId('workout-actions');
+  expect(row).toHaveAttribute('data-inline-completion', 'false');
+  expect(within(row).getAllByRole('button')).toHaveLength(4);
+  view.rerender(actions(true));
+  expect(row).toHaveAttribute('data-inline-completion', 'true');
+  expect(within(row).getAllByRole('button').map(button => button.textContent))
+    .toEqual([t.restartWorkout, t.completeWorkout, t.workoutSetup]);
+});

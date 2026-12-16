@@ -22,10 +22,10 @@ function roundedLoad(weight, factor, incrementKg = 0.5) {
 
 function trainingMaxForBlock(block) {
   const reference = (block.sets || []).find(set =>
-    Number(set.weight) > 0 && Number(set.precisePct || set.pct) > 0
+    Number(set.weight) > 0 && Number((set.weightLimitPrescription ? set.pct : set.precisePct) || set.pct) > 0
   );
   return reference
-    ? Number(reference.weight) / Number(reference.precisePct || reference.pct)
+    ? Number(reference.weight) / Number((reference.weightLimitPrescription ? reference.pct : reference.precisePct) || reference.pct)
     : 0;
 }
 
@@ -188,10 +188,10 @@ export function buildReducedWorkout(workout, choices, ongoing = false) {
       // Start from the equipment-adjusted plan, including its rep target.
       const weight = Math.min(set.weight, roundedLoad(set.weight, 1 - reduction / 100, increment));
       const exact = max > 0 ? weight / max : 0;
-      const pct = exact ? roundPercent(exact) : set.pct;
+      const pct = exact || set.pct;
       const adjusted = { ...set, weight, originalWeight: weight, pct, originalPct: pct,
         returnOriginalWeight: set.weight };
-      delete adjusted.weightLimitPrescription;
+      // Keep the uncapped prescription for per-set toggles and rep explanations.
       if (exact) adjusted.precisePct = exact;
       if (set.prescribedPct) adjusted.prescribedPct = pct;
       return adjusted;
@@ -228,7 +228,9 @@ export function adjustRemainingLoads(workout, choices, ongoing = false) {
       if (recorded(set) || set.weightLimitUnavailable) return set;
       const next = target.sets[i];
       if (!next) return set;
-      return { ...next, effortBaselineWeight: set.effortBaselineWeight ?? set.originalWeight ?? set.weight };
+      if (!reductions[block.lift] && set.effortBaselineReduction === 0) return next;
+      return { ...next, effortBaselineWeight: set.effortBaselineWeight ?? set.originalWeight ?? set.weight,
+        effortBaselineReduction: set.effortBaselineReduction ?? workout.liftReductions?.[block.lift] ?? 0 };
     });
     const previous = block.warmups || [];
     const logged = previous.filter(recorded);
@@ -239,7 +241,55 @@ export function adjustRemainingLoads(workout, choices, ongoing = false) {
           set.weight > (logged.at(-1)?.weight || 0))];
     return { ...block, sets, warmups };
   });
+  if (!lifts.some(block => reductions[block.lift] ||
+      block.sets.some(set => recorded(set) && set.returnOriginalWeight > set.originalWeight))) {
+    // Undoing a reduction before performing it must not mark the day as reduced.
+    const { smartReturnTraining, smartReturnTrainingVersion, smartReturnBaseline,
+      liftReductions, ongoingReduction, ...regular } = workout;
+    return { ...regular, lifts, sets: lifts[0].sets, warmups: lifts[0].warmups };
+  }
   return { ...workout, smartReturnTraining: true, smartReturnTrainingVersion: SMART_RETURN_TRAINING.version,
     smartReturnBaseline: baseline, liftReductions: reductions, ongoingReduction: ongoing,
     lifts, sets: lifts[0].sets, warmups: lifts[0].warmups };
+}
+
+
+// Rebuild only the open work that depends on a changed equipment prescription.
+// An equipment change is neutral for effort, a mid-session reduction is not.
+export function rebaseReducedLoads(workout, baseline) {
+  const plan = buildReducedWorkout(baseline, workout.liftReductions, workout.ongoingReduction);
+  const step = normalizeWeightRounding(baseline.weightRounding).training;
+  const lifts = workout.lifts.map((block, index) => {
+    const source = baseline.lifts[index];
+    const previous = workout.smartReturnBaseline.lifts[index];
+    if (!source || source.lift !== block.lift) return block;
+    if (source === previous) {
+      // Older reduced workouts only kept the equipment prescription on the baseline.
+      let changed = false;
+      const sets = block.sets.map((set, i) => {
+        const prescription = source.sets[i]?.weightLimitPrescription;
+        if (recorded(set) || set.weightLimitPrescription || !prescription) return set;
+        changed = true;
+        return { ...set, weightLimitPrescription: prescription };
+      });
+      return changed ? { ...block, sets } : block;
+    }
+    const target = plan.lifts[index];
+    const sets = target.sets.map((next, i) => {
+      const current = block.sets[i];
+      if (!current) return next;
+      if (recorded(current) || source.sets[i] === previous.sets[i]) return current;
+      if (current.effortBaselineWeight == null) return next;
+      const reduction = current.effortBaselineReduction ?? 0;
+      const weight = source.sets[i].weight;
+      return { ...next, effortBaselineReduction: reduction,
+        effortBaselineWeight: reduction ? roundedLoad(weight, 1 - reduction / 100, step) : weight };
+    });
+    const logged = (block.warmups || []).filter(recorded);
+    const warmups = block.sets.some(recorded) || (logged.length && logged.length === block.warmups.length)
+      ? block.warmups : [...logged, ...(target.warmups || []).filter(set => !recorded(set) &&
+          (set.weightLimitUnavailable || set.weight > (logged.at(-1)?.weight || 0)))];
+    return { ...block, sets, warmups };
+  });
+  return { ...workout, smartReturnBaseline: baseline, lifts, sets: lifts[0].sets, warmups: lifts[0].warmups };
 }

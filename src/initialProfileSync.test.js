@@ -4,9 +4,9 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import App, { storeImportedBackup, validateImportedBackup } from './App';
 import ProfileSyncSection from './ProfileSyncSection';
 import { translations } from './translations';
-import { applyInitialProfileBasis, PROFILE_SYNC_RECOVERY_KEY, readProfileSyncRecovery, resolveProfileSyncRecords, synchronizeInitialProfile } from './initialProfileSync';
+import { applyInitialProfileBasis, getProfileSyncErrorKey, PROFILE_SYNC_RECOVERY_KEY, readProfileSyncRecovery, resolveProfileSyncRecords, synchronizeInitialProfile } from './initialProfileSync';
 import { readProfileSyncPreference } from './profileSyncSession';
-import { PROFILE_KEY, PROFILE_SYNC_BASE_KEY, readProfile, replaceProfile } from './workoutPersistence';
+import { PROFILE_KEY, PROFILE_SYNC_BASE_KEY, readProfile, replaceProfile, saveProfile } from './workoutPersistence';
 import { calculatePrsFromHistory, getCompletedWorkoutCount } from './workoutHistoryStats';
 
 if (!globalThis.crypto.subtle) {
@@ -346,7 +346,7 @@ test('the App loads the chosen account profile and exports the former local prof
   const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
   try {
     fireEvent.click(exportButton);
-    expect(click).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(click).toHaveBeenCalledTimes(1));
     const backup = await new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => resolve(JSON.parse(reader.result));
@@ -787,6 +787,7 @@ test.each([false, true])('the App confirms a workout conflict before replacing i
   fireEvent.click(resolved);
   expect(within(await screen.findByRole('dialog', { name: 'Kelani Account' }))
     .getByRole('status')).toHaveTextContent(translations.en.profileSyncHealthy);
+  expect(screen.getByText('Last confirmed: cycle 1 · workout 2')).toBeInTheDocument();
 }, 12000);
 
 
@@ -818,7 +819,7 @@ test('a long recovery list uses one picker and downloads the selected copy', asy
   expect(picker).toHaveValue('0');
   fireEvent.change(picker, { target: { value: '19' } });
   fireEvent.click(screen.getByRole('button', { name: 'Download copy' }));
-  expect(exportRecovery).toHaveBeenCalledExactlyOnceWith(records[19].profile, records[19].savedAt);
+  await waitFor(() => expect(exportRecovery).toHaveBeenCalledExactlyOnceWith(records[19].profile, records[19].savedAt));
   expect(screen.getAllByRole('button', { name: 'Close' })).toHaveLength(1);
 });
 
@@ -1202,4 +1203,92 @@ test('a local edit during archive compression supersedes the pending sync', asyn
     expect((await service.readInitialProfile()).profile.language).toBe('en');
     expect(readProfileSyncRecovery(phone.options.storage, phone.options.session.account)).toEqual([]);
   } finally { vi.unstubAllGlobals(); }
+});
+
+test('set taps during a preference upload preserve the local workout and do not invalidate confirmation', async () => {
+  const service = { ...sharedSyncService(), progressPriority: true };
+  const device = newDevice(service, 0);
+  const { storage } = device.options;
+  const options = { automatic: true, confirmation: {}, validateProfile: vi.fn(validateProfile) };
+  let data = { ...fixture, language: 'en', workoutSetup: { meetDayEnabled: false },
+    inProgress: { workouts: [{ number: 2, done: false }] } };
+  let saved = saveProfile(storage, data);
+  expect(await device.sync(options)).toBe('uploaded');
+  data = { ...data, language: 'nl' };
+  saved = saveProfile(storage, data, saved);
+  const replace = service.replaceInitialProfile;
+  service.replaceInitialProfile = async (session, request) => {
+    data = { ...data, inProgress: { workouts: [{ number: 2, done: true }] } };
+    saved = saveProfile(storage, data, saved);
+    return replace(session, request);
+  };
+  expect(await device.sync(options)).toBe('uploaded');
+  expect(device.read()).toEqual(data);
+  const remote = await service.readInitialProfile();
+  expect(remote.profile.language).toBe('nl');
+  expect(remote.profile.inProgress).toBeUndefined();
+  remote.mode = 'records';
+  await device.sync(options);
+  options.validateProfile.mockClear();
+  data = { ...data, inProgress: { workouts: [{ number: 2, done: false }] } };
+  saved = saveProfile(storage, data, saved);
+  expect(await device.sync(options)).toBe('uploaded');
+  expect(options.validateProfile).not.toHaveBeenCalled();
+  data = { ...data, workoutSetup: { meetDayEnabled: true } };
+  saved = saveProfile(storage, data, saved);
+  expect(await device.sync(options)).toBe('uploaded');
+  expect((await service.readInitialProfile()).profile.workoutSetup).toEqual(data.workoutSetup);
+});
+
+test('making room for a recovery copy does not cancel the pending completion upload', async () => {
+  const service = { ...sharedSyncService(), progressPriority: true };
+  const phone = newDevice(service, 0);
+  const { storage } = phone.options;
+  phone.save(fixture);
+  await phone.sync({ automatic: true });
+  const put = storage.setItem;
+  storage.setItem = (key, value) => {
+    if (key === PROFILE_SYNC_RECOVERY_KEY && !storage.getItem(PROFILE_KEY).startsWith('lz-utf16:')) {
+      throw new DOMException('Full', 'QuotaExceededError');
+    }
+    put(key, value);
+  };
+  const history = [...fixture.history, ...completedRows(2, ['Squat', 'Bench'])];
+  phone.save({ history, restDurations: { work: 160 } });
+  expect(await phone.sync({ automatic: true })).toBe('uploaded');
+  expect(phone.read().history).toEqual(history);
+  expect((await service.readInitialProfile()).profile.history).toEqual(history);
+  expect(readProfileSyncRecovery(storage, phone.options.session.account)).toHaveLength(1);
+});
+
+test('Close and Dashboard stay usable during a slow manual sync and focus cannot start a second read', async () => {
+  localStorage.setItem('language', 'en');
+  replaceProfile(localStorage, fixture);
+  const service = { ...sharedSyncService(), progressPriority: true };
+  let release;
+  const delayed = new Promise(resolve => { release = resolve; });
+  service.readInitialProfile.mockImplementationOnce(() => delayed);
+  render(<App syncService={service} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Settings' }, { timeout: 3500 }));
+  fireEvent.click(screen.getByRole('button', { name: 'Kelani Account' }));
+  const dialog = screen.getByRole('dialog', { name: 'Kelani Account' });
+  fireEvent.click(await signIn(dialog));
+  await waitFor(() => expect(service.readInitialProfile).toHaveBeenCalledTimes(1));
+  const close = within(dialog).getByRole('button', { name: 'Close' });
+  expect(close).toBeEnabled();
+  fireEvent.click(close);
+  expect(dialog).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Dashboard' }));
+  fireEvent.focus(window);
+  await new Promise(resolve => setTimeout(resolve, 50));
+  expect(service.readInitialProfile).toHaveBeenCalledTimes(1);
+  release(null);
+  await waitFor(() => expect(service.seedInitialProfile).toHaveBeenCalledTimes(1));
+  expect(screen.queryByRole('dialog', { name: 'Kelani Account' })).not.toBeInTheDocument();
+}, 10000);
+
+
+test('a local recovery timeout is distinguished from a server timeout', () => {
+  expect(getProfileSyncErrorKey(new DOMException('archive', 'RecoveryTimeoutError'))).toBe('profileSyncRecoveryTimeout');
+  expect(getProfileSyncErrorKey(new DOMException('fetch', 'TimeoutError'))).toBe('profileSyncTimeout');
 });

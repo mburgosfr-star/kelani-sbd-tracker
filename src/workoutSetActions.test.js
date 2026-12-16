@@ -241,13 +241,20 @@ test('timed accessories still toggle without counting down time or reps', () => 
   expect(cycleAccessorySetReps(completed, 0)).toMatchObject({ durationSeconds: 30, done: [false], failed: [false] });
 });
 
-test('bodyweight repetitions undo in one tap after completion or skip', () => {
-  const acc = { bodyweight: true, reps: 5, done: [false, false] };
-  for (const action of [cycleAccessorySetReps, markOpenAccessorySetFailed]) {
-    const logged = action(acc, 0);
-    expect(logged.done).toEqual([true, false]);
-    expect(cycleAccessorySetReps(logged, 0)).toMatchObject({
-      done: [false, false], skipped: [false, false], failed: [false, false], completedReps: [null, null],
+test('bodyweight reps count down per set and reset after zero or a direct skip', () => {
+  const acc = { key: 'deadBug', bodyweight: true, perSide: true, reps: 8, done: [false, true], completedReps: [null, 6] };
+  let logged = cycleAccessorySetReps(acc, 0);
+  expect(logged.done).toEqual([true, true]);
+  for (let reps = 7; reps >= 0; reps--) {
+    logged = cycleAccessorySetReps(logged, 0);
+    expect(logged).toMatchObject({
+      reps: 8, done: [true, true], completedReps: [reps, 6],
+      failed: [reps === 0, false], skipped: [reps === 0, false],
+    });
+  }
+  for (const result of [logged, markOpenAccessorySetFailed(acc, 0)]) {
+    expect(cycleAccessorySetReps(result, 0)).toMatchObject({
+      done: [false, true], skipped: [false, false], failed: [false, false], completedReps: [null, 6],
     });
   }
 });
@@ -271,4 +278,23 @@ test('restart clears only session progress and restores targets without mutating
   expect(workout.sets[0].done).toBe(true);
   const completed = { ...workout, completed: true };
   expect(restartWorkout(completed)).toBe(completed);
+});
+
+test('manual reps survive completion, decrement against the planned count and reset', () => {
+  const edited = changeOpenWorkoutSetWeight(openSet(), 100, 4);
+  expect(edited).toMatchObject({ reps: 4, plannedReps: 3 });
+  const logged = cycleWorkoutSetReps(edited);
+  expect(logged).toMatchObject({ done: true, reps: 4, plannedReps: 3 });
+  expect(cycleWorkoutSetReps(logged)).toMatchObject({ reps: 3, plannedReps: 3 });
+  expect(changeOpenWorkoutSetWeight(logged, 95, 6)).toBe(logged);
+  expect(restoreOpenWorkoutSetWeight(changeOpenWorkoutSetWeight(edited, 90, 2)))
+    .toMatchObject({ weight: 100, reps: 3 });
+  expect(restartWorkout({ sets: [logged] }).sets[0]).toMatchObject({ done: false, reps: 3 });
+});
+
+test('accessory rep changes persist when logged and can be restored while open', () => {
+  const initial = { reps: 8, weights: [30, 30], done: [true, false] };
+  const edited = changeOpenAccessorySetWeight(initial, 1, 25, 10);
+  expect(cycleAccessorySetReps(edited, 1).completedReps).toEqual([null, 10]);
+  expect(restoreOpenAccessorySetWeight(edited, 1)).toMatchObject({ weights: [30, 30], completedReps: [null, null] });
 });

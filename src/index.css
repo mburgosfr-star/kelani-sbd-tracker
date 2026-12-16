@@ -1063,6 +1063,7 @@ button.onboarding-route-option:disabled {
 }
 
 .kelani-button-grid.workout-actions {
+  container-type: inline-size;
   --kelani-action-padding-inline: 5px;
   align-self: center;
 }
@@ -1070,4 +1071,98 @@ button.onboarding-route-option:disabled {
 .kelani-button-grid.workout-actions > button:not([data-kelani-button-size='contextual']) {
   flex: 1 1 0 !important;
   min-inline-size: min-content !important;
+}
+
+.workout-actions > .workout-completion-slot {
+  display: flex;
+  justify-content: center;
+  flex: 0 0 100%;
+  max-width: 100%;
+  order: -1;
+}
+
+@container (min-width: 350px) {
+  .workout-actions[data-inline-completion="true"] > .workout-completion-slot {
+    order: 0;
+    flex: 1 1 calc((100% - 16px) / 3);
+    max-width: var(--kelani-button-width);
+  }
+  .workout-actions[data-inline-completion="true"] > button:not([data-kelani-button-size='contextual']) {
+    flex-basis: calc((100% - 16px) / 3) !important;
+  }
+}
+
+.workout-set-editor {
+  display: grid;
+  gap: 10px;
+  width: 100%;
+  max-width: 22rem;
+  margin: 6px auto 12px;
+}
+.set-editor-inputs {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+}
+.set-editor-inputs label {
+  display: grid;
+  gap: 5px;
+  flex: 1;
+  min-width: 0;
+  color: #ded3c7;
+  font-size: .85rem;
+  font-weight: 600;
+  text-align: center;
+}
+.set-editor-inputs input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  border: 1px solid #806f61;
+  border-radius: 8px;
+  background: #231f1c;
+  color: white;
+  text-align: center;
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+.set-editor-inputs input:focus { outline: 2px solid #ff913d; }
+
+.kelani-launch-art {
+  position: relative;
+  width: min(74vw, 320px, 160dvh);
+}
+
+.kelani-launch-mark {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .kelani-launch-art {
+    animation: kelani-launch-in 2100ms ease-in-out both;
+  }
+  .kelani-launch-art::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(110deg, transparent 40%, #fff9d578 50%, transparent 60%)
+      100% center / 300% 100% no-repeat;
+    -webkit-mask: url('/kelani-wordmark.png') center / contain no-repeat;
+    mask: url('/kelani-wordmark.png') center / contain no-repeat;
+    animation: kelani-launch-light 950ms 410ms ease-in-out both;
+  }
+  @keyframes kelani-launch-light {
+    from { background-position: 100% center; }
+    to { background-position: 0% center; }
+  }
+  @keyframes kelani-launch-in {
+    0% { opacity: 0.3; transform: scale(0.9); }
+    25%, 68% { opacity: 1; transform: scale(1); }
+    88% { opacity: 1; transform: scale(1.055); }
+    100% { opacity: 0; transform: scale(1.075); }
+  }
 }

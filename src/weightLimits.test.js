@@ -158,3 +158,13 @@ test('a saved custom warm-up survives reapplying a cap and does not create anoth
   workout.warmups[0].done = true;
   expect(reload().warmups.map(w => w.weight)).toEqual([17.5, 70, 120, 150]);
 });
+
+test('a capped workout retains an edited warm-up and restores both original targets', () => {
+  const limit = w => applyWorkoutWeightLimits(w, { Squat: 169 }, null, policy);
+  const day = limit(training());
+  day.warmups[0].done = day.warmups[1].done = true;
+  day.warmups[2] = changeOpenWorkoutSetWeight(day.warmups[2], 110, 4);
+  const saved = limit(JSON.parse(JSON.stringify(day)));
+  expect(saved.warmups[2]).toMatchObject({ weight: 110, reps: 4, plannedReps: 3 });
+  expect(restoreOpenWorkoutSetWeight(saved.warmups[2])).toMatchObject({ weight: 120, reps: 3 });
+});

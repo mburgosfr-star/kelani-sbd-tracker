@@ -1,3 +1,4 @@
+import { rebaseReducedLoads } from './smartReturnTraining';
 import { normalizeWeightRounding } from './weightRounding';
 import { generateWarmups } from './warmupAndPrepGeneration';
 import { isTopSetLabel } from './workoutHistoryStats';
@@ -34,7 +35,7 @@ export function getLiftWeightLimit(lift, limits, bodyWeight) {
 export function setWorkoutWeightLimitDisabled(workout, liftIndex, setIndex, disabled) {
   if (!workout) return workout;
   const updateSets = sets => (sets || []).map((set, index) => {
-    if (index !== setIndex) return set;
+    if (index !== setIndex || finalized(set)) return set;
     if (disabled) {
       const source = set.weightLimitPrescription;
       if (!source || set.done || set.failed || set.skipped) return set;
@@ -44,7 +45,7 @@ export function setWorkoutWeightLimitDisabled(workout, liftIndex, setIndex, disa
       delete rest.weightLimitWarmupWeight;
       delete rest.weightLimitPrescription;
       const pct = Number.isFinite(Number(source.pct)) ? Number(source.pct) : Number(set.pct) || 0;
-      return { ...rest, weight: Number(source.weight), reps: Number(source.reps), pct,
+      return { ...rest, ...source, weight: Number(source.weight), reps: Number(source.reps), pct,
         originalWeight: Number(source.weight), originalPct: pct, weightLimitDisabled: true };
     }
     if (!set.weightLimitDisabled) return set;
@@ -63,22 +64,45 @@ export function setWorkoutWeightLimitDisabled(workout, liftIndex, setIndex, disa
 
 const finalized = set => set.done || set.failed || set.skipped;
 
-export function applyWorkoutWeightLimits(workout, limits, bodyWeight, rounding) {
+export function applyWorkoutWeightLimits(workout, limits, bodyWeight, rounding, activeLifts = null) {
   if (!workout || workout.completed || workout.type !== 'training') return workout;
+  if (workout.liftReductions && workout.smartReturnBaseline?.lifts?.length) {
+    // Limit the unreduced plan exactly once. Applying the rep conversion to
+    // an already reduced weight makes the result depend on edit order.
+    let baseline = workout.smartReturnBaseline;
+    let missingPrescription = false;
+    workout.lifts.forEach((block, index) => {
+      block.sets.forEach((set, i) => {
+        const original = baseline.lifts[index]?.sets[i];
+        if (!original || finalized(set)) return;
+        if (original.weightLimitPrescription && !set.weightLimitPrescription) missingPrescription = true;
+        if (Boolean(set.weightLimitDisabled) !== Boolean(original.weightLimitDisabled)) {
+          baseline = setWorkoutWeightLimitDisabled(baseline, index, i, Boolean(set.weightLimitDisabled));
+        }
+      });
+    });
+    const limited = applyWorkoutWeightLimits(baseline, limits, bodyWeight, rounding, workout.lifts);
+    return !missingPrescription && limited === workout.smartReturnBaseline ? workout : rebaseReducedLoads(workout, limited);
+  }
   const step = normalizeWeightRounding(rounding || workout.weightRounding).training;
   let changed = false;
   const blocks = workout.lifts?.length ? workout.lifts : [workout];
-  const lifts = blocks.map(block => {
+  const lifts = blocks.map((block, blockIndex) => {
     const lift = block.lift || workout.lift;
     const maximum = getLiftWeightLimit(lift, limits, bodyWeight);
     const trainingMax = Number(workout.smartLoadMaxes?.[lift]) || 0;
     const cappedWeight = Math.floor(maximum / step) * step;
     let blockChanged = false;
-    const applyLimit = (set, minimumReps = 0) => {
+    const applyLimit = (set, index, minimumReps = 0) => {
+      const active = activeLifts?.[blockIndex]?.sets?.[index];
+      if (active && finalized(active)) return set;
       if (finalized(set) || set.weightLimitDisabled) return set;
       const unavailable = maximum < 20;
       const metadata = Number.isFinite(maximum) ? maximum : undefined;
-      const source = set.weightLimitPrescription || { weight: set.weight, reps: set.reps, pct: set.pct };
+      const source = set.weightLimitPrescription || {
+        weight: set.originalWeight ?? set.weight, reps: set.plannedReps ?? set.reps, pct: set.originalPct ?? set.pct,
+        ...(set.precisePct != null && { precisePct: set.precisePct }),
+      };
       const matchTop = minimumReps > Number(source.reps) && !setHasUserState(set);
       if (!matchTop && Number(set.weight) <= maximum && !set.weightLimitUnavailable &&
           (!set.weightLimitPrescription || setHasUserState(set))) {
@@ -106,17 +130,18 @@ export function applyWorkoutWeightLimits(workout, limits, bodyWeight, rounding) 
           Boolean(set.weightLimitUnavailable) === unavailable) return set;
       blockChanged = true;
       return { ...set, weight: target, reps, pct, originalWeight: target, originalPct: pct,
+        ...(source.precisePct != null && { precisePct: pct }),
         equipmentMaxWeight: metadata, weightLimitUnavailable: unavailable,
         weightLimitPrescription: source };
     };
     const originalSets = block.sets || [];
     const topIndex = originalSets.findIndex(set => isTopSetLabel(set.labelKey));
-    const top = topIndex >= 0 ? applyLimit(originalSets[topIndex]) : null;
+    const top = topIndex >= 0 ? applyLimit(originalSets[topIndex], topIndex) : null;
     const topTargetReps = top?.plannedReps ?? top?.reps;
     const minimumBackoffReps = top?.weightLimitPrescription && !top.weightLimitUnavailable &&
       topTargetReps > top.weightLimitPrescription.reps ? topTargetReps : 0;
     let sets = originalSets.map((set, index) => index === topIndex ? top :
-      applyLimit(set, index > topIndex && set.labelKey === 'backoff' ? minimumBackoffReps : 0));
+      applyLimit(set, index, index > topIndex && set.labelKey === 'backoff' ? minimumBackoffReps : 0));
     const firstWork = sets.find(set => isTopSetLabel(set.labelKey)) || sets[0];
     const previousWarmups = block.warmups || [];
     let warmups = previousWarmups;
@@ -124,7 +149,7 @@ export function applyWorkoutWeightLimits(workout, limits, bodyWeight, rounding) 
       warmups = previousWarmups.map(set => finalized(set) || set.weightLimitUnavailable ? set : {
         ...set, weight: 0, originalWeight: 0, weightLimitWarmupWeight: set.weight, weightLimitUnavailable: true,
       });
-    } else if ((firstWork?.weightLimitPrescription || previousWarmups.some(set => set.weightLimitUnavailable)) &&
+    } else if ((firstWork?.weightLimitPrescription || firstWork?.weightLimitDisabled || originalSets.some(set => set.weightLimitPrescription) || previousWarmups.some(set => set.weightLimitUnavailable)) &&
         !sets.some(finalized)) {
       // Use the effective load and rep count, even if the cap was applied
       // earlier and this workout is now being restored from storage.
@@ -134,10 +159,10 @@ export function applyWorkoutWeightLimits(workout, limits, bodyWeight, rounding) 
       const open = generateWarmups(sets).filter(set => set.weight > lastRecordedWeight);
       warmups = [...recorded, ...open.map(set => previousWarmups.find(previous =>
         !finalized(previous) && !previous.weightLimitUnavailable &&
-        (previous.originalWeight ?? previous.weight) === set.weight && previous.weight <= maximum && previous.reps === set.reps
+        (previous.originalWeight ?? previous.weight) === set.weight && previous.weight <= maximum && (previous.plannedReps ?? previous.reps) === set.reps
       ) || set)];
 
-      if (!block.smartPrescription?.fixedBackoffCount && block.smartPrescription?.completeGrid && !sets.some(setHasUserState) &&
+      if (!activeLifts && !block.smartPrescription?.fixedBackoffCount && block.smartPrescription?.completeGrid && !sets.some(setHasUserState) &&
           (sets.length + warmups.length) % WORKOUT_GRID_COLUMNS !== 0) {
         sets = completeWorkoutVolumeGrid({ sets, warmups });
         blockChanged = true;

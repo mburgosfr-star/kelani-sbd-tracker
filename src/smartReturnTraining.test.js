@@ -16,7 +16,7 @@ import { mergeGeneratedWorkoutStructure } from './workoutStateMerge';
 import { warmupLoadJumpsNeverIncrease } from './warmupAndPrepGeneration';
 import { formatSetPercentDisplay } from './workoutHistoryStats';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { applyWorkoutWeightLimits } from './weightLimits';
+import { applyWorkoutWeightLimits, setWorkoutWeightLimitDisabled } from './weightLimits';
 import App, { CurrentWorkout, resolveWorkoutEffortForCompletion } from './App';
 import { translations } from './translations';
 
@@ -437,3 +437,113 @@ test('the active workout saves a second reduction after a logged top set and sur
   await open();
   expect(block().sets.slice(0, 2)).toEqual([top, backoff]);
 }, 15000);
+
+describe('equipment limits combined with remaining load adjustments', () => {
+  const plan = () => ({
+    type: 'training', weightRounding: { training: 2.5, meet: 2.5 },
+    smartLoadMaxes: { Deadlift: 200, Bench: 100 },
+    lifts: [
+      { lift: 'Deadlift', warmups: [{ weight: 20, reps: 5 }, { weight: 140, reps: 3 }],
+        sets: [{ labelKey: 'topSet', weight: 160, reps: 3, pct: 0.8, precisePct: 0.8 },
+          { labelKey: 'backoff', weight: 150, reps: 4, pct: 0.75 }] },
+      { lift: 'Bench', warmups: [], sets: [{ labelKey: 'topSet', weight: 90, reps: 1, pct: 0.9 }] },
+    ],
+  });
+  const cap = (workout, Deadlift = 125) => applyWorkoutWeightLimits(workout, { Deadlift });
+  const reduce = (workout, Deadlift = 20) => adjustRemainingLoads(workout, { Deadlift });
+  const reload = workout => JSON.parse(JSON.stringify(workout));
+
+  test('applying in either order and changing limits gives the same weights, reps and intensity', () => {
+    const expected = reduce(cap(plan()));
+    const next = cap(reduce(plan()));
+    expect(next.sets).toEqual(expected.sets);
+    expect(next.sets[0]).toMatchObject({ weight: 100, reps: 12, pct: 0.5, originalWeight: 100 });
+    expect(next.warmups).toEqual(expected.warmups);
+    const tighter = cap(reload(next), 100);
+    expect(tighter.sets).toEqual(reduce(cap(plan(), 100)).sets);
+    expect(tighter.sets[0]).toMatchObject({ weight: 80, reps: 23, pct: 0.4 });
+    expect(cap(tighter, 100)).toBe(tighter);
+    expect(cap(tighter, null).sets[0]).toMatchObject({ weight: 127.5, reps: 3, pct: 0.6375 });
+    expect(reduce(tighter, 0).sets[0]).toMatchObject({ weight: 100, reps: 23, pct: 0.5 });
+  });
+
+  test('reopening a legacy reduced workout restores the missing limit without changing its loads', () => {
+    const initial = reduce(cap(plan()));
+    const legacy = reload(initial);
+    delete legacy.lifts[0].sets[0].weightLimitPrescription;
+    const restored = cap(legacy);
+    expect(restored.sets).toEqual(initial.sets);
+    expect(cap(restored)).toBe(restored);
+  });
+
+  test('disabling and restoring a single cap respects the active reduction', () => {
+    const initial = reduce(cap(plan()));
+    const bypass = cap(setWorkoutWeightLimitDisabled(initial, 0, 0, true));
+    expect(bypass.sets[0]).toMatchObject({ weight: 127.5, reps: 3, weightLimitDisabled: true });
+    expect(bypass.sets[1].weight).toBeLessThanOrEqual(100);
+    const restored = cap(setWorkoutWeightLimitDisabled(reload(bypass), 0, 0, false));
+    expect(restored.sets).toEqual(initial.sets);
+    expect(restored.warmups).toEqual(initial.warmups);
+  });
+
+  test('restoring normal after warmups clears the unused reduction and keeps the equipment plan', () => {
+    const limited = cap(plan());
+    limited.lifts[0].warmups[0].done = true;
+    const lighter = reduce(limited);
+    const reset = reduce(reload(lighter), 0);
+    expect(reset.smartReturnTraining).toBeFalsy();
+    expect(reset.sets[0]).toMatchObject({ weight: 125, reps: 12, precisePct: 0.625 });
+    expect(reset.warmups[0].done).toBe(true);
+    expect(cap(reset, null).sets[0]).toMatchObject({ weight: 160, reps: 3, precisePct: 0.8 });
+  });
+
+  test('a temporarily unavailable bench capacity can recover without losing a reduction', () => {
+    const lighter = adjustRemainingLoads(plan(), { Bench: 20 });
+    const blocked = applyWorkoutWeightLimits(lighter, { benchCapacity: 155 }, null);
+    expect(blocked.lifts[1].sets[0].weightLimitUnavailable).toBe(true);
+    const restored = applyWorkoutWeightLimits(reload(blocked), { benchCapacity: 155 }, 80);
+    expect(restored.lifts[1].sets[0]).toMatchObject({ weight: 60, reps: 7, pct: 0.6 });
+    expect(restored.lifts[0].sets).toEqual(lighter.lifts[0].sets);
+  });
+
+  test('a completed reduced top set cannot inflate the next backoff when the limit changes', () => {
+    const first = reduce(cap(plan()));
+    first.sets[0].done = true;
+    const changed = cap(reload(first), 100);
+    expect(changed.sets[0]).toEqual(first.sets[0]);
+    expect(changed.sets[1]).toMatchObject({ weight: 80, reps: 21 });
+  });
+
+  test('changing a cap after the top set preserves logged work and keeps equipment changes neutral', () => {
+    const before = cap(plan());
+    before.lifts[0].warmups.forEach(set => { set.done = true; });
+    before.sets[0].done = true;
+    const lighter = reduce(before);
+    const changed = cap(reload(lighter), 100);
+    expect(changed.sets[0]).toEqual(before.sets[0]);
+    expect(changed.warmups).toEqual(before.warmups);
+    expect(changed.sets[1]).toMatchObject({ weight: 80, effortBaselineWeight: 100 });
+    const normal = reduce(changed, 0);
+    expect(normal.sets[1].weight).toBe(100);
+    expect(normal.sets[1].effortBaselineWeight).toBeUndefined();
+    normal.sets[1].done = true;
+    expect(resolveWorkoutEffortForCompletion(normal, 'good')).toBe('good');
+  });
+});
+
+test('generated Smart lifts have the same open set targets regardless of which control is applied first', () => {
+  const workouts = generateWorkoutsForTrainingModel(TRAINING_MODELS.SMART, options);
+  const training = workouts.filter(w => w.type === 'training' && w.lifts?.length).slice(0, 4);
+  expect(training.length).toBeGreaterThan(0);
+  for (const workout of training) {
+    const limits = { Squat: 80, Bench: 55, Deadlift: 110 };
+    const choices = { Squat: 10, Bench: 20, Deadlift: 30 };
+    const limit = w => applyWorkoutWeightLimits(w, limits);
+    const reduce = w => adjustRemainingLoads(w, choices);
+    const targets = w => w.lifts.map(block => block.sets.map(({ weight, reps, pct }) => [weight, reps, pct]));
+    const expected = reduce(limit(workout));
+    const actual = limit(reduce(workout));
+    expect(targets(actual)).toEqual(targets(expected));
+    expect(targets(limit(JSON.parse(JSON.stringify(actual))))).toEqual(targets(actual));
+  }
+});

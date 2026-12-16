@@ -9,6 +9,7 @@ export function isWorkoutSetFinalized(set = {}) {
 
 function hasWorkoutSetRestoreTarget(set = {}) {
   return Boolean(
+    set.plannedReps != null ||
     set.adjustedFromFailedSet ||
     set.adjustedFromOriginal ||
     set.adjustedWeight ||
@@ -17,7 +18,8 @@ function hasWorkoutSetRestoreTarget(set = {}) {
   );
 }
 
-export function changeOpenWorkoutSetWeight(set = {}, requestedWeight) {
+export function changeOpenWorkoutSetWeight(set = {}, requestedWeight, reps) {
+  if (reps != null && (!Number.isSafeInteger(reps) || reps < 1)) return set;
   if (isWorkoutSetFinalized(set)) return set;
 
   if (set.weightLimitUnavailable || !Number.isFinite(Number(requestedWeight))) return set;
@@ -25,6 +27,9 @@ export function changeOpenWorkoutSetWeight(set = {}, requestedWeight) {
     Number.isFinite(set.equipmentMaxWeight) ? Math.floor(set.equipmentMaxWeight / 0.5) * 0.5 : Infinity);
   if (!Number.isFinite(nextWeight) || nextWeight <= 0) return set;
 
+  const { plannedReps, ...base } = set;
+  const target = plannedReps ?? set.reps;
+  const nextReps = reps ?? set.reps;
   const originalWeight = Number(set.originalWeight ?? set.weight) || nextWeight;
   const originalPct = Number(set.originalPct ?? set.pct) || 0;
   const nextPct = getSetPctForWeight(
@@ -33,7 +38,9 @@ export function changeOpenWorkoutSetWeight(set = {}, requestedWeight) {
   );
 
   return {
-    ...set,
+    ...base,
+    ...(nextReps != null && { reps: nextReps }),
+    ...(target != null && nextReps !== target && { plannedReps: target }),
     weight: nextWeight,
     pct: nextPct || set.pct,
     done: false,
@@ -57,8 +64,10 @@ export function restoreOpenWorkoutSetWeight(set = {}) {
     set.originalPct ?? getSetPctForWeight(set, restoredWeight)
   ) || set.pct;
 
+  const { plannedReps, ...base } = set;
   return {
-    ...set,
+    ...base,
+    ...(plannedReps != null && { reps: plannedReps }),
     weight: restoredWeight,
     pct: restoredPct,
     done: false,
@@ -113,7 +122,7 @@ export function cycleWorkoutSetReps(set) {
       effort: null,
     };
   }
-  if (!set.done) return { ...previous, done: true, failed: false };
+  if (!set.done) return { ...set, done: true, failed: false };
   if (set.reps <= 1) {
     return { ...markOpenWorkoutSetFailed({ ...previous, done: false }), reps: 0, plannedReps: target };
   }
@@ -129,8 +138,9 @@ export function cycleAccessorySetReps(accessory, index) {
 
   const done = Boolean(accessory.done[index]);
   const failed = Boolean(accessory.failed?.[index] || accessory.skipped?.[index]);
-  const reps = accessory.completedReps?.[index] ?? accessory.reps;
-  const countable = !accessory.bodyweight && !(Number(accessory.durationSeconds) > 0) && Number(accessory.reps) > 0;
+  const reps = accessory.completedReps?.[index] ?? accessory.plannedRepsBySet?.[index] ?? accessory.reps;
+  const duration = accessory.durationSecondsBySet?.[index] ?? accessory.durationSeconds;
+  const countable = !(Number(duration) > 0) && Number(accessory.plannedRepsBySet?.[index] ?? accessory.reps) > 0;
   if (done && !failed && countable && reps <= 1) {
     const next = markOpenAccessorySetFailed({
       ...accessory,
@@ -150,7 +160,7 @@ export function cycleAccessorySetReps(accessory, index) {
     adjustedFromFailedSet: accessory.done.map((_, i) => i === index ? false : Boolean(accessory.adjustedFromFailedSet?.[i])),
     adjustedFromOriginal: accessory.done.map((_, i) => i === index && !done ? false : Boolean(accessory.adjustedFromOriginal?.[i])),
     completedReps: accessory.done.map((_, i) => i === index
-      ? (done && !failed && countable ? Number(reps) - 1 : null)
+      ? (!done ? accessory.completedReps?.[i] ?? null : !failed && countable ? Number(reps) - 1 : null)
       : accessory.completedReps?.[i] ?? null),
   };
 }
@@ -222,7 +232,8 @@ function isAccessorySetFinalized(accessory = {}, setIndex) {
   );
 }
 
-export function changeOpenAccessorySetWeight(accessory = {}, setIndex, requestedWeight) {
+export function changeOpenAccessorySetWeight(accessory = {}, setIndex, requestedWeight, reps) {
+  if (reps != null && (!Number.isSafeInteger(reps) || reps < 1)) return accessory;
   if (isAccessorySetFinalized(accessory, setIndex)) return accessory;
 
   const nextWeight = Number(requestedWeight);
@@ -244,6 +255,8 @@ export function changeOpenAccessorySetWeight(accessory = {}, setIndex, requested
   return {
     ...accessory,
     weights,
+    ...(reps != null && { completedReps: weights.map((_, i) => i === setIndex
+      ? (reps === accessory.reps ? null : reps) : accessory.completedReps?.[i] ?? null) }),
     originalWeights,
     adjustedFromOriginal,
   };
@@ -288,6 +301,7 @@ export function restoreOpenAccessorySetWeight(accessory = {}, setIndex) {
   return {
     ...accessory,
     weights,
+    ...(accessory.completedReps && { completedReps: accessory.completedReps.map((value, i) => i === setIndex ? null : value) }),
     adjustedFromOriginal,
     adjustedFromFailedSet,
     failed,
