@@ -1,13 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Keep the wide mark inside the 192dp safe circle on the 288dp canvas. -->
-    <item>
-        <shape android:shape="rectangle">
-            <size android:width="288dp" android:height="288dp" />
-            <solid android:color="@android:color/transparent" />
-        </shape>
-    </item>
-    <item android:width="180dp" android:height="66dp" android:gravity="center">
-        <bitmap android:src="@drawable/launch_mark" android:gravity="fill" android:filter="true" />
-    </item>
-</layer-list>
+<!-- Android masks launcher icons. Leave the system surface blank until the first web frame. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <size android:width="288dp" android:height="288dp" />
+    <solid android:color="@android:color/transparent" />
+</shape>

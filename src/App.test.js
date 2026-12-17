@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { readProfile } from './workoutPersistence';
 import { screenContentPadding } from './appChromeLayout';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -2240,16 +2241,24 @@ test('onboarding uses the full viewport without reserving absent navigation', as
   localStorage.clear();
   render(<App />);
 
-  const content = await screen.findByTestId('onboarding-content', {}, { timeout: 3000 });
-  expect(content.style.height).toBe('100dvh');
-  expect(screen.queryByRole('button', { name: 'Dashboard' })).not.toBeInTheDocument();
+  const start = await screen.findByRole('button', { name: 'Get started' }, { timeout: 5000 });
+  const welcomeStyles = readFileSync('src/WelcomeCarousel.css', 'utf8');
+  for (const stage of ['welcome', 'welcome-auth']) {
+    const content = screen.getByRole('main');
+    expect(content).toHaveClass(stage);
+    const rule = welcomeStyles.split('.' + stage + ' {')[1].split('}')[0];
+    expect(rule).toMatch(/\bheight:\s*100dvh;/);
+    expect(screen.queryByRole('button', { name: 'Dashboard' })).not.toBeInTheDocument();
+    if (stage === 'welcome') fireEvent.click(start);
+  }
 });
 
 test('new setup offers Smart directly without a Classic model choice', async () => {
   localStorage.clear();
   render(<App />);
 
-  await screen.findByText('Start with Smart Training', {}, { timeout: 3000 });
+  fireEvent.click(await screen.findByText('Get started', {}, { timeout: 5000 }));
+  fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
   expect(screen.queryByText('Kelani SBD Classic')).not.toBeInTheDocument();
   expect(screen.queryByText('Choose training model')).not.toBeInTheDocument();
   expect(screen.getByLabelText('Body weight')).toBeInTheDocument();
@@ -2260,39 +2269,34 @@ test('new setup offers Smart directly without a Classic model choice', async () 
   expect(screen.queryByText('Body data')).not.toBeInTheDocument();
 });
 
-test('three-step onboarding persists the practical route and previews calculated training days', async () => {
+test('four-step onboarding persists the practical route and previews calculated training days', async () => {
   localStorage.clear();
   render(<App />);
 
-  await screen.findByText('Start with Smart Training', {}, { timeout: 3000 });
-  const title = screen.getByRole('heading', { level: 2, name: 'Start with Smart Training' });
+  fireEvent.click(await screen.findByText('Get started', {}, { timeout: 5000 }));
+  fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
+  expect(screen.getByText('Step 2 of 4')).toBeVisible();
   fireEvent.change(screen.getByLabelText('Body weight'), { target: { value: '55' } });
   fireEvent.change(screen.getByRole('spinbutton', { name: 'Squat Weight' }), { target: { value: '45' } });
   fireEvent.change(screen.getByRole('spinbutton', { name: 'Bench Weight' }), { target: { value: '35' } });
   fireEvent.change(screen.getByRole('spinbutton', { name: 'Deadlift Weight' }), { target: { value: '62.5' } });
-  const onboardingContent = screen.getByTestId('onboarding-content');
-  expect(onboardingContent).toHaveStyle({ display: 'grid', alignContent: 'stretch', gridTemplateRows: 'auto auto minmax(0, 1fr) auto' });
   fireEvent.click(screen.getByRole('button', { name: 'Next' }));
 
-  expect(screen.getByRole('heading', { level: 2, name: 'Choose Your Training Route' })).toBe(title);
-  expect(screen.getByText('Step 2 of 3')).toBeInTheDocument();
-  expect(onboardingContent).toHaveStyle({ display: 'grid', gridTemplateRows: 'auto auto minmax(0, 1fr) auto' });
-  expect(screen.getByTestId('onboarding-step-content')).toHaveStyle({ gridTemplateRows: 'minmax(min-content, 1fr)' });
+  expect(screen.getByRole('heading', { level: 1, name: 'Choose Your Training Route' })).toBeVisible();
+  expect(screen.getByText('Step 3 of 4')).toBeInTheDocument();
   expect(screen.getByText('Calculated starting level')).toBeInTheDocument();
   expect(screen.getByText('Beginner')).toBeInTheDocument();
   expect(screen.getByText('3 / 7')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: /Practical SBD Route/ }));
   fireEvent.click(screen.getByRole('button', { name: 'Next' }));
 
-  expect(screen.getByRole('heading', { level: 2, name: /how to use kelani/i })).toBe(title);
-  expect(screen.getByText('Step 3 of 3')).toBeInTheDocument();
-  expect(onboardingContent).toHaveStyle({ display: 'grid', gridTemplateRows: 'auto auto minmax(0, 1fr) auto' });
-  expect(screen.getByTestId('onboarding-step-content')).toHaveStyle({ gridTemplateRows: 'minmax(min-content, 1fr)' });
-  expect(screen.getByText('Log your sets')).toBeInTheDocument();
+  expect(screen.getByRole('heading', { level: 1, name: translations.en.planSummaryTitle })).toBeVisible();
+  expect(screen.getByText('Step 4 of 4')).toBeInTheDocument();
+  expect(screen.getByText(translations.en.planProgress)).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Back' }));
   expect(screen.getByRole('button', { name: /Practical SBD Route/ })).toHaveAttribute('aria-pressed', 'true');
   fireEvent.click(screen.getByRole('button', { name: 'Next' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Start training' }));
 
   await waitFor(() => {
     const saved = readProfile(localStorage);
@@ -2306,7 +2310,8 @@ test('onboarding does not promise beginner-only squat focus at a higher starting
   localStorage.clear();
   render(<App />);
 
-  await screen.findByText('Start with Smart Training', {}, { timeout: 3000 });
+  fireEvent.click(await screen.findByText('Get started', {}, { timeout: 5000 }));
+  fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
   fireEvent.change(screen.getByLabelText('Body weight'), { target: { value: '80' } });
   fireEvent.change(screen.getByRole('spinbutton', { name: 'Squat Weight' }), { target: { value: '150' } });
   fireEvent.change(screen.getByRole('spinbutton', { name: 'Bench Weight' }), { target: { value: '100' } });
@@ -2314,15 +2319,20 @@ test('onboarding does not promise beginner-only squat focus at a higher starting
   fireEvent.click(screen.getByRole('button', { name: 'Next' }));
 
   expect(screen.getByText('Intermediate')).toBeInTheDocument();
-  expect(screen.getByText('4 / 7')).toBeInTheDocument();
+  const days = screen.getByRole('combobox', { name: 'Training days per week' });
+  expect(days).toHaveValue('4');
+  expect(days.options).toHaveLength(4);
+  fireEvent.change(days, { target: { value: '3' } });
   expect(screen.queryByRole('button', { name: /Squat and legs focus/ })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: /Practical SBD Route/ }));
   fireEvent.click(screen.getByRole('button', { name: 'Next' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Start training' }));
 
   await waitFor(() => {
     const saved = readProfile(localStorage);
     expect(saved.trainingFocus).toBe('practical');
+    expect(saved.workoutSetup.weeklyTrainingDays).toBe(3);
+    expect(saved.inProgress.workouts[1].type).toBe('rest');
     expect(saved.inProgress.workouts[0].lifts.map(block => block.lift))
       .toEqual(['Squat', 'Bench', 'Deadlift']);
   });
@@ -2351,7 +2361,8 @@ test('finishing the compact setup creates a Smart user with body weight and star
   localStorage.clear();
   render(<App />);
 
-  await screen.findByText('Start with Smart Training', {}, { timeout: 3000 });
+  fireEvent.click(await screen.findByText('Get started', {}, { timeout: 5000 }));
+  fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
   fireEvent.change(screen.getByLabelText('Body weight'), {
     target: { value: '80' },
   });
@@ -2369,7 +2380,7 @@ test('finishing the compact setup creates a Smart user with body weight and star
   });
   fireEvent.click(screen.getByRole('button', { name: 'Next' }));
   fireEvent.click(screen.getByRole('button', { name: 'Next' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Start training' }));
 
   await waitFor(() => {
     const saved = readProfile(localStorage);
@@ -2397,14 +2408,15 @@ test('every Smart set has a phase label without breaking the five-column grid', 
   localStorage.clear();
   render(<App />);
 
-  await screen.findByText('Start with Smart Training', {}, { timeout: 3000 });
+  fireEvent.click(await screen.findByText('Get started', {}, { timeout: 5000 }));
+  fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
   fireEvent.change(screen.getByLabelText('Body weight'), { target: { value: '60' } });
   fireEvent.change(screen.getByRole('spinbutton', { name: 'Squat Weight' }), { target: { value: '50' } });
   fireEvent.change(screen.getByRole('spinbutton', { name: 'Bench Weight' }), { target: { value: '30' } });
   fireEvent.change(screen.getByRole('spinbutton', { name: 'Deadlift Weight' }), { target: { value: '65' } });
   fireEvent.click(screen.getByRole('button', { name: 'Next' }));
   fireEvent.click(screen.getByRole('button', { name: 'Next' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Start training' }));
   fireEvent.click(await screen.findByRole('button', { name: 'Workout' }));
 
   const squatGrid = await screen.findByTestId('workout-lift-grid-0');
@@ -2429,14 +2441,15 @@ test('opening Stats after Smart setup renders the screen and all tabs', async ()
   localStorage.clear();
   render(<App />);
 
-  await screen.findByText('Start with Smart Training', {}, { timeout: 3000 });
+  fireEvent.click(await screen.findByText('Get started', {}, { timeout: 5000 }));
+  fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
   fireEvent.change(screen.getByLabelText('Body weight'), { target: { value: '60' } });
   fireEvent.change(screen.getByRole('spinbutton', { name: 'Squat Weight' }), { target: { value: '50' } });
   fireEvent.change(screen.getByRole('spinbutton', { name: 'Bench Weight' }), { target: { value: '30' } });
   fireEvent.change(screen.getByRole('spinbutton', { name: 'Deadlift Weight' }), { target: { value: '65' } });
   fireEvent.click(screen.getByRole('button', { name: 'Next' }));
   fireEvent.click(screen.getByRole('button', { name: 'Next' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Start training' }));
   fireEvent.click(await screen.findByRole('button', { name: 'Statistics' }));
 
   expect(await screen.findByTestId('stats-screen')).toBeInTheDocument();
@@ -3268,7 +3281,7 @@ test('full reset is available only through Data and still requires a separate de
   fireEvent.click(screen.getByRole('button', { name: 'Delete all data' }));
   fireEvent.click(screen.getByRole('button', { name: 'Yes, delete everything' }));
   expect(localStorage.getItem(key)).toBeNull();
-  expect(await screen.findByText('Start with Smart Training')).toBeInTheDocument();
+  expect(await screen.findByText('Get started')).toBeInTheDocument();
 });
 
 test('the header mark opens About without changing workout data', async () => {
@@ -3706,3 +3719,50 @@ test('single lift: reopening a set returns focus without clearing later results'
   fireEvent.click(circles()[0]);
   expect(props.onToggleWarmup).toHaveBeenCalledWith(0);
 });
+
+test('Smart work sets show the actual bar load against the lift max', () => {
+  const display = (weight, max) => formatWorkoutSetPercentDisplay({ weight, pct: 0.825 }, max);
+  expect(display(77.5, 95)).toBe('81.6');
+  expect(display(75, 95)).toBe('78.9');
+  expect(display(120, 150)).toBe('80');
+  expect(display(117.5, 150)).toBe('78.3');
+  expect(display(75, undefined)).toBe('82.5');
+  expect(display(0, 95)).toBeNull();
+});
+
+test('Workout renders distinct effective intensities on both lifts when only squat is capped', async () => {
+  const { generateWorkoutsForTrainingModel } = await import('./smartTrainingEngine');
+  const [workout] = generateWorkoutsForTrainingModel('smart', {
+    squat: 150, bench: 95, deadlift: 180, athleteLevel: 'intermediate',
+    trainingFocus: 'standard', idealRouteEnabled: true, currentCycle: 1, currentIndex: 0,
+    history: [], skipMeetProjectionSimulation: true, weightRounding: { training: 2.5, meet: 2.5 },
+    weightLimits: { Squat: 120 },
+  });
+  const { container } = render(<CurrentWorkout workout={workout} currentCycle={1}
+    totalWorkouts={1} t={translations.en} onComplete={vi.fn()} />);
+  for (const percent of ['13.3%', '46.7%', '66.7%', '21.1%', '63.2%', '80%', '78.3%', '81.6%', '78.9%']) {
+    expect(container).toHaveTextContent(percent);
+  }
+  expect(container).not.toHaveTextContent('82.5%');
+});
+
+test('zero starting strengths survive profile storage and reload without invented records', async () => {
+  localStorage.clear();
+  const view = render(<App />);
+  fireEvent.click(await screen.findByText('Get started', {}, { timeout: 5000 }));
+  fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
+  for (const name of ['Body weight', 'Squat Weight', 'Bench Weight', 'Deadlift Weight']) {
+    fireEvent.change(screen.getByLabelText(name), { target: { value: name === 'Body weight' ? '70' : '0' } });
+  }
+  for (const name of ['Next', 'Next', 'Start training']) fireEvent.click(screen.getByRole('button', { name }));
+  const zero = { Squat: 0, Bench: 0, Deadlift: 0 };
+  await waitFor(() => expect(readProfile(localStorage)?.prs).toEqual(zero));
+  const saved = readProfile(localStorage);
+  expect(saved.oneRMs).toEqual(zero);
+  expect(saved.history).toEqual([]);
+  expect(saved.inProgress.workouts[0].lifts[0].sets[0].weight).toBe(2.5);
+  view.unmount();
+  render(<App />);
+  await screen.findByTestId('app-header', {}, { timeout: 3500 });
+  expect(readProfile(localStorage).prs).toEqual(zero);
+}, 12000);

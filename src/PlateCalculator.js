@@ -76,7 +76,7 @@ export default function PlateCalculator({
 
         {breakdown.perSidePlates.length === 0 ? (
           <p style={{ fontSize: 14, color: theme.muted }}>
-            {t.plateCalculatorBarOnly}
+            {breakdown.requestedTotalKg < barWeightKg ? t.plateCalculatorBelowBar : t.plateCalculatorBarOnly}
           </p>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 12 }}>
@@ -114,7 +114,7 @@ export default function PlateCalculator({
           </div>
         )}
 
-        {!breakdown.isExact && (
+        {!breakdown.isExact && breakdown.requestedTotalKg >= barWeightKg && (
           <p style={{ fontSize: 12.5, color: '#f39c12', marginBottom: 12 }}>
             {t.plateCalculatorNotExact}
           </p>

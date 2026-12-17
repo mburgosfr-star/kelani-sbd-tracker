@@ -489,7 +489,7 @@ test('never shows a "pp" delta annotation because it is confusing regardless of 
 
   const [row] = getSmartPrescriptionDetailRows(workoutWith([bench]));
 
-  expect(row.value).toContain('90% to 90%');
+  expect(row.value).toContain('89.6% to 90%');
   expect(row.value).not.toContain('pp');
 });
 

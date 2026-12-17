@@ -223,12 +223,25 @@ function RecoveryCopies({ records, language, t, onDownload, busy, buttonStyle, c
   );
 }
 
+function WelcomeDialog({ dialog, children, onKeyDown, title }) {
+  React.useLayoutEffect(() => {
+    const node = dialog.current;
+    if (node.showModal) node.showModal();
+    else node.open = true;
+    return () => node.close?.();
+  }, [dialog]);
+  return <dialog ref={dialog} className="welcome-auth" aria-label={title}
+    onCancel={event => event.preventDefault()} onKeyDown={onKeyDown}>{children}</dialog>;
+}
+
 export default function ProfileSyncSection({
+  welcome = false,
   session, setSession, t, language, weightUnit, service, storage, credentialStore, validateProfile,
   preference, setPreference, syncRunning, automaticBusy = false, onSyncReview,
   onRestored, onSyncResolved, onSyncUnconfirmed, onSyncFailed, reviewRequest, onReviewOpened, exportRecovery, trigger, Modal, buttonStyle, inputStyle,
 }) {
   const [open, setOpen] = useState(false);
+  const [creating, setCreating] = useState(false);
   const [noticeOnly, setNoticeOnly] = useState(false);
   const [email, setEmail] = useState('');
   const [remember, setRemember] = useState(false);
@@ -261,6 +274,7 @@ export default function ProfileSyncSection({
 
   useEffect(() => {
     if (!reviewRequest) return;
+    if (pending.current === true) { onReviewOpened?.(); return; }
     if (reviewRequest.result === 'account' || !preference.enabled || !session) {
       openAccount();
       onReviewOpened?.();
@@ -300,8 +314,13 @@ export default function ProfileSyncSection({
   }
 
   async function perform(action, errorText, backgroundSync = false) {
-    if (pending.current || (backgroundSync && syncRunning?.current)) return;
-    if (backgroundSync && syncRunning) syncRunning.current = true;
+    // A confirmed conflict no longer needs a dialog. Keep the header activity
+    // and lock until the write finishes, and reopen only if input is needed.
+    const resolving = Boolean(mergeReview || (noticeOnly && review)) && !backgroundSync;
+    const ownsSync = backgroundSync || resolving;
+    if (pending.current || (ownsSync && syncRunning?.current)) return;
+    if (ownsSync && syncRunning) syncRunning.current = true;
+    if (resolving) setOpen(false);
     pending.current = backgroundSync ? 'sync' : true;
     const finish = beginActivity('profileSyncBusy');
     setBusy(true);
@@ -312,6 +331,7 @@ export default function ProfileSyncSection({
     try {
       await action();
     } catch (failure) {
+      if (resolving) setOpen(true);
       if (isInvalidProfileSyncSession(failure) || failure?.code === 'credential_invalid') {
         setSession(null);
         setRecoveries([]);
@@ -327,13 +347,27 @@ export default function ProfileSyncSection({
       setError(typeof errorText === 'function' ? errorText(failure) : errorText);
     } finally {
       finish();
-      if (backgroundSync && syncRunning) syncRunning.current = false;
+      if (ownsSync && syncRunning) syncRunning.current = false;
       pending.current = false;
       setBusy(false);
     }
   }
 
+  function resetWelcome(register = false) {
+    setCreating(register);
+    setPendingEmail('');
+    setCode('');
+    setError('');
+    setMessage('');
+  }
+
   function openAccount() {
+    if (pending.current === true) return;
+    if (welcome) {
+      resetWelcome();
+      setEmail('');
+      setRemember(false);
+    }
     setNoticeOnly(false);
     if (!open) {
       setReview(null);
@@ -406,14 +440,13 @@ export default function ProfileSyncSection({
 
   function requestCode(event) {
     event.preventDefault();
-    if (!preference.enabled) return;
-    const registering = event.nativeEvent.submitter?.value === 'register';
+    if (!welcome && !preference.enabled) return;
+    const registering = welcome ? creating : event.nativeEvent.submitter?.value === 'register';
     perform(async () => {
-      setPendingEmail('');
-      setCode('');
       const address = email.trim();
       if (registering) await service.requestRegistrationCode(address);
       else await service.requestCode(address);
+      setCode('');
       setPendingEmail(address);
       setMessage(t.profileSyncCodeSent);
     }, failure => {
@@ -425,7 +458,7 @@ export default function ProfileSyncSection({
 
   function verifyCode(event) {
     event.preventDefault();
-    if (!preference.enabled || !pendingEmail) return;
+    if ((!welcome && !preference.enabled) || !pendingEmail) return;
     perform(async () => {
       const verified = await service.verifyCode(pendingEmail, code.trim());
       if (typeof verified?.account !== 'string' || !verified.account) throw new Error('Invalid account');
@@ -433,7 +466,7 @@ export default function ProfileSyncSection({
         setError(t.profileSyncAccountMismatch);
         return;
       }
-      persist({ ...preference, account: verified.account });
+      if (!welcome) persist({ ...preference, account: verified.account });
       const signedIn = { ...verified, email: pendingEmail, remembered: Boolean(secureStorage && remember) };
       if (signedIn.remembered) {
         try {
@@ -446,6 +479,7 @@ export default function ProfileSyncSection({
       } else if (credentialStore && (!credentialStore.browser || secureStorage)) {
         await credentialStore.clearCredential();
       }
+      if (welcome) persist({ ...preference, enabled: true, account: verified.account });
       setSession(signedIn);
       setPendingEmail('');
       setCode('');
@@ -453,10 +487,12 @@ export default function ProfileSyncSection({
   }
 
   function showReview(comparison, expected) {
+    if (pending.current === true) setOpen(true);
     setReview({ comparison, expected });
   }
 
   function showMergeReview(merged, expected) {
+    if (pending.current === true) setOpen(true);
     setMergeReview({ merged, expected });
   }
 
@@ -527,6 +563,7 @@ export default function ProfileSyncSection({
       } finally {
         setRecoveries(await loadProfileSyncRecovery(storage, session.account));
       }
+      if (result === 'changed' || result === 'started-workout') setOpen(true);
       showMergeResult(result);
     }, t.profileSyncApplyError);
   }
@@ -544,7 +581,7 @@ export default function ProfileSyncSection({
         setRecoveries(await loadProfileSyncRecovery(storage, session.account));
       }
       if (result === 'restored' || result === 'received-pending') onRestored(result !== 'received-pending');
-      else if (result === 'changed') setError(t.profileSyncProfilesChanged);
+      else if (result === 'changed') { setOpen(true); setError(t.profileSyncProfilesChanged); }
       else {
         onSyncResolved?.();
         setMessage(t.profileSyncBasisApplied);
@@ -577,6 +614,55 @@ export default function ProfileSyncSection({
     ? lastConfirmedWorkout(storage, session.account) : null;
   const showDetails = review || mergeReview || recoveries.length > 0;
   const focusedReview = Boolean(review || mergeReview || noticeOnly);
+  if (welcome && open && !session && !focusedReview) {
+    const title = creating ? t.profileSyncCreateAccount : t.profileSyncSignIn;
+    const back = () => {
+      if (pendingEmail) resetWelcome(creating);
+      else if (creating) resetWelcome();
+      else setOpen(false);
+    };
+    return <>
+      {trigger(openAccount)}
+      <WelcomeDialog dialog={dialog} title={title} onKeyDown={trapFocus}>
+        <header>
+          <button type="button" className="auth-link" data-kelani-button-size="contextual"
+            disabled={busy} onClick={back} aria-label={t.onboardingBack}>‹</button>
+          <img src="/kelani-wordmark.png" alt={t.appName} />
+        </header>
+        <form onSubmit={pendingEmail ? verifyCode : requestCode}>
+          <h1>{pendingEmail ? t.welcomeCheckEmail : creating ? title : t.welcomeBackTitle}</h1>
+          <p>{pendingEmail ? pendingEmail : t.welcomeSyncHint}</p>
+          {pendingEmail ? <label key="otp">{t.profileSyncCode}
+            <input type="text" autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6,10}"
+              required maxLength={10} disabled={busy} value={code} onChange={e => setCode(e.target.value)} />
+          </label> : <label key="address">{t.profileSyncEmail}
+            <input type="email" autoComplete="email" required disabled={busy} value={email} onChange={changeEmail} />
+          </label>}
+          {secureStorage && <label className="auth-remember">
+            <input type="checkbox" checked={remember} disabled={busy} onChange={e => setRemember(e.target.checked)} />
+            {credentialStore?.browser === true ? t.profileSyncRememberBrowser : t.profileSyncRemember}
+          </label>}
+          {error && <p role="alert">{error}</p>}
+          {message && <p role="status">{message}</p>}
+          <div className="auth-footer">
+            <button type="submit" className="welcome-start" disabled={busy || (pendingEmail ? !code.trim() : !email.trim())}>
+              {busy ? t.profileSyncBusy : pendingEmail ? title : creating ? t.welcomeRegisterCode : t.profileSyncRequestCode}
+            </button>
+            {pendingEmail ? <button type="button" className="auth-link" data-kelani-button-size="contextual"
+              disabled={busy} onClick={requestCode}>{t.welcomeResend}</button> :
+              service.requestRegistrationCode && !preference.account && <div>
+                {creating ? t.welcomeHasAccount : t.welcomeNewAccount}{' '}
+                <button type="button" className="auth-link" data-kelani-button-size="contextual"
+                  disabled={busy} onClick={() => resetWelcome(!creating)}>
+                  {creating ? t.profileSyncSignIn : t.profileSyncCreateAccount}
+                </button>
+              </div>}
+            <a href="mailto:mburgosfr@gmail.com?subject=Kelani">{t.welcomeHelp}</a>
+          </div>
+        </form>
+      </WelcomeDialog>
+    </>;
+  }
   return <>
     {trigger(openAccount)}
     {open && <Modal title={t.profileSyncTitle} onClose={() => { if (!closeBlocked) setOpen(false); }}>
@@ -591,7 +677,7 @@ export default function ProfileSyncSection({
           {preference.enabled && !session && <>
             {secureStorage && <label style={{ display: 'flex', gap: 10, alignItems: 'center', minHeight: 44 }}>
               <input type="checkbox" checked={remember} disabled={busy} onChange={event => setRemember(event.target.checked)} />
-              <span>{credentialStore?.browser ? t.profileSyncRememberBrowser : t.profileSyncRemember}</span>
+              <span>{credentialStore?.browser === true ? t.profileSyncRememberBrowser : t.profileSyncRemember}</span>
             </label>}
             <form onSubmit={requestCode} style={fieldsStyle}>
               <label>

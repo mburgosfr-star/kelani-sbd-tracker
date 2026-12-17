@@ -747,7 +747,38 @@ export function buildAcceleratedSmartIdealRoutePlan({
   };
 }
 
+// Six preceding calendar slots plus today form the rolling weekly window.
+function needsFrequencyRest(recent, limit) {
+  if (!limit) return false;
+  const lastSix = recent.slice(-6);
+  const gap = Math.floor(7 / limit) - 1;
+  return lastSix.filter(Boolean).length >= limit || (gap > 0 && lastSix.slice(-gap).some(Boolean));
+}
+
+function spaceRouteDays(plan, recent, limit, preserveCurrentTraining) {
+  if (!limit) return plan;
+  const slots = [...recent];
+  const result = [];
+  for (const day of plan) {
+    const training = day.type === 'training' || day.type === 'meet';
+    if (training && !(preserveCurrentTraining && !result.length)) {
+      while (needsFrequencyRest(slots, limit)) {
+        // Keep the pending route coordinate so resuming tomorrow cannot skip a lift.
+        result.push({ type: 'rest', workoutNumber: day.workoutNumber, stage: day.stage,
+          phase: day.phase, lifts: [], accessoriesAllowed: false,
+          transitionPending: true, adjustmentReason: 'weekly-frequency' });
+        slots.push(false);
+      }
+    }
+    slots.push(training);
+    result.push(day);
+  }
+  return result;
+}
+
 export function buildAdjustedSmartIdealRoutePlan({
+  weeklyTrainingDays,
+  recentTrainingSlots = [],
   athleteLevel = 'intermediate',
   trainingFocus = SMART_TRAINING_FOCUSES.STANDARD,
   trainingApproach = 'powerlifting',
@@ -759,13 +790,16 @@ export function buildAdjustedSmartIdealRoutePlan({
   hasTrailingCompletedRest = false,
   preserveCurrentTraining = false,
 } = {}) {
+  const limit = Number.isInteger(weeklyTrainingDays) && weeklyTrainingDays > 0 &&
+    weeklyTrainingDays < getSmartIdealNormalTrainingDays({ athleteLevel, trainingFocus })
+    ? weeklyTrainingDays : null;
   const acceleratedPlan = buildAcceleratedSmartIdealRoutePlan({
     athleteLevel,
     trainingFocus,
     trainingApproach,
     meetDayEnabled,
     startWorkoutNumber,
-    accelerationCredits,
+    accelerationCredits: needsFrequencyRest(recentTrainingSlots, limit) ? 0 : accelerationCredits,
     completedTrainingDays,
     hasTrailingCompletedRest,
     preserveCurrentTraining,
@@ -795,10 +829,8 @@ export function buildAdjustedSmartIdealRoutePlan({
 
   return {
     ...acceleratedPlan,
-    workouts: [
-      ...insertedRecoveryDays,
-      ...acceleratedPlan.workouts,
-    ],
+    workouts: spaceRouteDays([...insertedRecoveryDays, ...acceleratedPlan.workouts],
+      recentTrainingSlots, limit, preserveCurrentTraining),
     requestedDelayCredits,
     appliedDelayCredits: insertedRecoveryDays.length,
     unappliedDelayCredits: Math.max(

@@ -28,7 +28,7 @@ test('aligns weight labels above rep circles in the shared grid', () => {
   const warmupItem = warmupView.getByTestId('warmup-row-0');
   const shared = 'repeat(5, minmax(0, 1fr))';
   expect(warmupItem.parentElement.style.gridTemplateColumns).toBe(shared);
-  expect(warmupItem.firstElementChild).toHaveTextContent('20 kg10%');
+  expect(warmupItem.firstElementChild).toHaveTextContent('20 kg11.1%');
   expect(warmupItem.querySelector('[data-testid="workout-circle-reps"]')).toHaveTextContent('5');
   warmupView.unmount();
 
@@ -119,4 +119,15 @@ test('four warm-ups and two work sets each fill their own row', () => {
     { gridColumn: '1 / span 30', gridRow: 2 },
     { gridColumn: '31 / span 30', gridRow: 2 },
   ]);
+});
+
+test('warm-ups use the lift max even after a work set changes or is skipped', () => {
+  const view = render(<WarmupGrid
+    warmups={[{ weight: 20, reps: 5 }, { weight: 72.5, reps: 3 }]}
+    trainingMax={150}
+    referenceSets={[{ weight: 115, pct: 0.9, skipped: true }]}
+    isReadOnly activeIndex={-1} t={t} lift="Squat"
+  />);
+  expect(view.getByTestId('warmup-row-0')).toHaveTextContent('13.3%');
+  expect(view.getByTestId('warmup-row-1')).toHaveTextContent('48.3%');
 });

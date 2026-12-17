@@ -1,7 +1,7 @@
 import { createWorkoutWeightLimiter, applyWorkoutWeightLimits, getLiftWeightLimit, normalizeWeightLimits } from './weightLimits';
 import { changeOpenWorkoutSetWeight, restoreOpenWorkoutSetWeight } from './workoutSetActions';
 import { generateWorkoutsForTrainingModel, projectSmartPlanningHorizon } from './smartTrainingEngine';
-import { formatSetPercentDisplay } from './workoutHistoryStats';
+import { formatSetPercentDisplay, workoutSetRatio } from './workoutHistoryStats';
 
 const policy = { training: 2.5, meet: 2.5 };
 const training = () => ({ type: 'training', lift: 'Squat', warmups: [
@@ -118,9 +118,11 @@ test('future limited loads keep the same established strength basis instead of h
     history: [], weightRounding: { training: 0.5, meet: 2.5 }, weightLimits: { Deadlift: 170 } }, 28);
   const limitedSets = forecast.flatMap(({ workout }) => workout.type !== 'training' ? [] :
     (workout.lifts || []).filter(block => block.lift === 'Deadlift').flatMap(block => block.sets)
-      .filter(set => set.weight === 170));
+      .filter(set => set.weight === 170)
+      .map(set => workoutSetRatio(set, workout.smartLoadMaxes.Deadlift)));
   expect(limitedSets.length).toBeGreaterThan(1);
-  expect(new Set(limitedSets.map(set => formatSetPercentDisplay(set.pct)))).toEqual(new Set(['92.5']));
+  for (const ratio of limitedSets) expect(ratio).toBeCloseTo(170 / 184, 8);
+  expect(new Set(limitedSets.map(formatSetPercentDisplay))).toEqual(new Set(['92.4']));
 });
 
 test('editing one workout reuses other prescriptions and keeps the new set state', () => {
@@ -167,4 +169,28 @@ test('a capped workout retains an edited warm-up and restores both original targ
   const saved = limit(JSON.parse(JSON.stringify(day)));
   expect(saved.warmups[2]).toMatchObject({ weight: 110, reps: 4, plannedReps: 3 });
   expect(restoreOpenWorkoutSetWeight(saved.warmups[2])).toMatchObject({ weight: 120, reps: 3 });
+});
+
+test('a limited squat keeps the back-off lighter and leaves the bench plan intact', () => {
+  const options = { squat: 150, bench: 95, deadlift: 180, athleteLevel: 'intermediate',
+    trainingFocus: 'standard', idealRouteEnabled: true, currentCycle: 1, currentIndex: 0,
+    history: [], skipMeetProjectionSimulation: true, weightRounding: policy };
+  const day = generateWorkoutsForTrainingModel('smart', options)[0];
+  const apply = w => applyWorkoutWeightLimits(w, { Squat: 120 }, null, policy);
+  const limited = apply(day);
+  const loads = block => block.sets.map(s => [s.weight, s.reps]);
+  expect(loads(day.lifts[0])).toEqual([[140, 1], [132.5, 3]]);
+  expect(loads(limited.lifts[0])).toEqual([[120, 6], [117.5, 7]]);
+  expect(limited.lifts[1]).toEqual(day.lifts[1]);
+  expect(loads(limited.lifts[1])).toEqual([[77.5, 5], [75, 5], [75, 5], [75, 5]]);
+  expect(limited.smartLoadMaxes.Bench).toBe(95);
+  expect(apply(limited)).toBe(limited);
+  const restored = applyWorkoutWeightLimits(JSON.parse(JSON.stringify(limited)), {}, null, policy);
+  expect(loads(restored.lifts[0])).toEqual(loads(day.lifts[0]));
+});
+
+test('the bar is the lower bound for capped back-offs', () => {
+  const day = training();
+  const result = applyWorkoutWeightLimits(day, { Squat: 20 }, null, policy);
+  expect(result.sets.map(s => s.weight)).toEqual([20, 20]);
 });

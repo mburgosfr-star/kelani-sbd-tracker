@@ -552,3 +552,16 @@ test('half-kilogram manual loads and attempts survive backup validation and impo
   expect(restored.meetPlannerAttempts).toEqual(data.meetPlannerAttempts);
   expect(restored.inProgress.workouts[0].lifts[0].sets[0].weight).toBe(104);
 });
+
+test('unestablished starting lifts survive backup while missing and negative maxes are rejected', () => {
+  const values = { Squat: 0, Bench: 15, Deadlift: 0 };
+  const data = makeStoredData({ prs: values, oneRMs: values, history: [] });
+  const backup = JSON.parse(JSON.stringify(buildBackupPayload(data)));
+  expect(validateImportedBackup(backup)).toBe(true);
+  for (const field of ['prs', 'oneRMs']) {
+    for (const invalid of [-1, null, '', false, undefined]) {
+      const bad = { ...backup.data, [field]: { ...values, Squat: invalid } };
+      expect(validateImportedBackup({ ...backup, data: bad })).toBe(false);
+    }
+  }
+});

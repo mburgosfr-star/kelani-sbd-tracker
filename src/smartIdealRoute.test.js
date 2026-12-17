@@ -841,3 +841,20 @@ test.each(SMART_IDEAL_LEVELS)('%s respects per-lift streak limits across normal 
     }
   }
 });
+
+test.each(SMART_IDEAL_LEVELS)('reduced availability only inserts rest slots for %s', athleteLevel => {
+  for (const trainingFocus of ['standard', 'practical']) {
+    for (const meetDayEnabled of [true, false]) {
+      const config = { athleteLevel, trainingFocus, meetDayEnabled };
+      const regular = buildAdjustedSmartIdealRoutePlan(config).workouts;
+      const max = getSmartIdealNormalTrainingDays(config);
+      for (let weeklyTrainingDays = 1; weeklyTrainingDays <= max; weeklyTrainingDays++) {
+        const { workouts } = buildAdjustedSmartIdealRoutePlan({ ...config, weeklyTrainingDays });
+        expect(workouts.filter(day => day.adjustmentReason !== 'weekly-frequency')).toEqual(regular);
+        if (weeklyTrainingDays === max) expect(workouts).toEqual(regular);
+        else expect(workouts.every((_, i) =>
+          workouts.slice(i, i + 7).filter(day => day.type !== 'rest').length <= weeklyTrainingDays)).toBe(true);
+      }
+    }
+  }
+});

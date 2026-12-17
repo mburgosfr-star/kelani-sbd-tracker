@@ -28,7 +28,7 @@ export function roundAccessoryLoads(accessories = [], step = 0.5) {
     if (accessory.bodyweight) return accessory;
     const round = weight => {
       const value = Number(weight);
-      return Number.isFinite(value) && value > 0 ? Math.max(step, Math.round(value / step) * step) : weight;
+      return Number.isFinite(value) && weight != null ? Math.max(step, Math.round(value / step) * step) : weight;
     };
     const weights = (accessory.weights || []).map(round);
     return { ...accessory, weights, originalWeights: [...weights] };

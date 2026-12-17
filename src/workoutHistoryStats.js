@@ -887,17 +887,27 @@ export function getAthleteLevel({
   )];
 }
 
+export function workoutSetRatio(set, trainingMax) {
+  const isAdjusted = Boolean(
+    set.weightLimitPrescription ||
+    set.adjustedFromFailedSet ||
+    set.adjustedFromOriginal ||
+    set.failed
+  );
+  if (!isAdjusted && Number(set.prescribedPct) > 0) return Number(set.prescribedPct);
+  if (Number.isFinite(trainingMax) && trainingMax > 0 && !isAttemptSetLabel(set.labelKey) && set.weight != null) {
+    return Number(set.weight) / trainingMax;
+  }
+  return Number(set.pct ?? set.originalPct ?? set.precisePct) || 0;
+}
+
 export function formatSetPercentDisplay(pct) {
   const value = Number(pct);
 
   if (!Number.isFinite(value) || value <= 0) return null;
 
-  // App-wide display convention: percentages round to the nearest 2.5%
-  // while the exact ratio remains available internally.
-  const percent = value * 100;
-  const roundedStep = Math.round(percent / 2.5) * 2.5;
-
-  return formatDecimalDisplay(roundedStep, {
+  // Round only the final label, never the programmed intensity or bar load.
+  return formatDecimalDisplay(value * 100, {
     minimumFractionDigits: 0,
     maximumFractionDigits: 1,
   });

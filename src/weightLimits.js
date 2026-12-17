@@ -93,7 +93,7 @@ export function applyWorkoutWeightLimits(workout, limits, bodyWeight, rounding, 
     const trainingMax = Number(workout.smartLoadMaxes?.[lift]) || 0;
     const cappedWeight = Math.floor(maximum / step) * step;
     let blockChanged = false;
-    const applyLimit = (set, index, minimumReps = 0) => {
+    const applyLimit = (set, index, minimumReps = 0, topLimit = null) => {
       const active = activeLifts?.[blockIndex]?.sets?.[index];
       if (active && finalized(active)) return set;
       if (finalized(set) || set.weightLimitDisabled) return set;
@@ -103,24 +103,32 @@ export function applyWorkoutWeightLimits(workout, limits, bodyWeight, rounding, 
         weight: set.originalWeight ?? set.weight, reps: set.plannedReps ?? set.reps, pct: set.originalPct ?? set.pct,
         ...(set.precisePct != null && { precisePct: set.precisePct }),
       };
+      // Separate capped work sets by one loadable step, unless only the bar fits.
+      // Keep the equipment limit itself unchanged for manual edits and restoration.
+      const separate = topLimit?.weightLimitPrescription && !topLimit.weightLimitUnavailable &&
+        !setHasUserState(set) && !set.manualWeight;
+      const ceiling = separate
+        ? Math.min(cappedWeight, Math.max(20, Math.floor(topLimit.weight / step) * step - step))
+        : cappedWeight;
+      const allowed = separate ? ceiling : maximum;
       const matchTop = minimumReps > Number(source.reps) && !setHasUserState(set);
-      if (!matchTop && Number(set.weight) <= maximum && !set.weightLimitUnavailable &&
+      if (!matchTop && Number(set.weight) <= allowed && !set.weightLimitUnavailable &&
           (!set.weightLimitPrescription || setHasUserState(set))) {
         if (set.equipmentMaxWeight === metadata) return set;
         blockChanged = true;
         return { ...set, equipmentMaxWeight: metadata };
       }
       // Store the original prescription, not a repeatedly rounded conversion.
-      if (!unavailable && !matchTop && Number(source.weight) <= maximum && set.weightLimitPrescription) {
+      if (!unavailable && !matchTop && Number(source.weight) <= allowed && set.weightLimitPrescription) {
         const { weightLimitPrescription, weightLimitUnavailable, ...rest } = set;
         blockChanged = true;
         return { ...rest, ...source, originalWeight: source.weight, originalPct: source.pct, equipmentMaxWeight: metadata };
       }
       const equivalent = matchTop ? Number(source.weight) * (30 + Number(source.reps)) / (30 + minimumReps) : Number(source.weight);
-      const target = unavailable ? 0 : Math.min(cappedWeight, matchTop ? Math.max(20, Math.round(equivalent / step) * step) : equivalent);
+      const target = unavailable ? 0 : Math.min(ceiling, matchTop ? Math.max(20, Math.round(equivalent / step) * step) : equivalent);
       // Same Epley load/repetition relationship used for prescription changes.
       // This approximates effort, not heavy-load specificity. No repetition cap.
-      const reps = matchTop && !unavailable && equivalent <= cappedWeight ? minimumReps
+      const reps = matchTop && !unavailable && equivalent <= ceiling ? minimumReps
         : target > 0 ? Math.max(minimumReps, Number(source.reps), Math.round(
         30 * (Number(source.weight) * (1 + Number(source.reps) / 30) / target - 1)
       )) : Number(source.reps);
@@ -141,7 +149,9 @@ export function applyWorkoutWeightLimits(workout, limits, bodyWeight, rounding, 
     const minimumBackoffReps = top?.weightLimitPrescription && !top.weightLimitUnavailable &&
       topTargetReps > top.weightLimitPrescription.reps ? topTargetReps : 0;
     let sets = originalSets.map((set, index) => index === topIndex ? top :
-      applyLimit(set, index, index > topIndex && set.labelKey === 'backoff' ? minimumBackoffReps : 0));
+      index > topIndex && set.labelKey === 'backoff'
+        ? applyLimit(set, index, minimumBackoffReps, top)
+        : applyLimit(set, index));
     const firstWork = sets.find(set => isTopSetLabel(set.labelKey)) || sets[0];
     const previousWarmups = block.warmups || [];
     let warmups = previousWarmups;

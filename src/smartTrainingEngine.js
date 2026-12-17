@@ -572,6 +572,9 @@ function getSmartIdealRouteAdjustmentState({
   }
   // Feedback applies only to the day immediately after its workout. Older
   // outcomes stay in history without earning credits for later route rows.
+  const recent = completed.length < 6 && currentCycle > 1
+    ? [...getUniqueCompletedSmartWorkoutSnapshots(history, currentCycle - 1).slice(-6), ...completed]
+    : completed;
   const latest = completed.at(-1)?.snapshot;
   const hasRouteHistory = completed.some(({ snapshot }) => Boolean(snapshot.smartIdealRoute));
   const canAdjust = hasRouteHistory && latest?.type === 'training';
@@ -581,6 +584,8 @@ function getSmartIdealRouteAdjustmentState({
 
   return {
     completedTrainingDays,
+    recentTrainingSlots: recent.slice(-6).map(({ snapshot }) =>
+      snapshot.type === 'training' || snapshot.type === 'meet'),
     pendingAccelerationCredits: easy ? 1 : 0,
     pendingDelayCredits: hard ? 1 : 0,
     hasTrailingCompletedRest: latest?.type === 'rest',
@@ -2755,6 +2760,7 @@ export function buildSmartMeetAttemptSets(lift = '', readiness = {}, fallbackSet
     // half-kilogram attempts instead of rounding them a second time.
     const isManual = readiness?.meetPlanReadiness?.[lift]?.manualAttemptKeys?.includes(labelKey);
     let weight = roundBarbellWeight(plannedWeight, 'nearest', isManual ? 0.5 : incrementKg);
+    if (!isManual && weight <= 0) weight = incrementKg;
     if (weight > 0 && weight <= previousWeight) {
       weight = roundBarbellWeight(previousWeight + incrementKg, 'up', isManual ? 0.5 : incrementKg);
     }
@@ -4878,12 +4884,14 @@ function generateSmartWorkouts({
   });
   const adjustedIdealRoutePlan = idealRouteEnabled
     ? buildAdjustedSmartIdealRoutePlan({
+      weeklyTrainingDays: workoutSetup?.weeklyTrainingDays,
+      recentTrainingSlots: idealRouteAdjustments.recentTrainingSlots,
       meetDayEnabled: workoutSetup?.meetDayEnabled !== false || hasCompletedSmartMeetInCycle(history, currentCycle),
       trainingApproach: workoutSetup?.trainingApproach,
       athleteLevel,
       trainingFocus,
       startWorkoutNumber: idealRouteWorkoutNumber,
-      preserveCurrentTraining: inProgressWorkout?.type === 'training' &&
+      preserveCurrentTraining: ['training', 'meet'].includes(inProgressWorkout?.type) &&
         !inProgressWorkout.completed &&
         Number(inProgressWorkout.number) === decisionWorkoutNumber &&
         Number(inProgressWorkout.smartIdealRoute?.workoutNumber) === idealRouteWorkoutNumber &&
@@ -4957,8 +4965,7 @@ function generateSmartWorkouts({
     : adjustedIdealRoutePlan?.workouts?.[0] || null;
   // Once Smart is on the ideal route, readiness remains diagnostic. It may
   // explain the plan, but it may not replace a route row or postpone W27.
-  // Calendar changes are owned exclusively by the explicit TOO EASY,
-  // TOO HARD/failed-set and post-meet recovery rules in the route builder.
+  // Calendar slots include availability, feedback and post-meet recovery.
   const candidateIdealRouteWorkout = idealRouteEnabled
     ? nextIdealRouteWorkout
     : null;
@@ -5974,7 +5981,12 @@ function generateWorkoutsForTrainingModelBase(trainingModel, options = {}) {
   return nextWorkouts;
 }
 
-const SMART_MEET_PROJECTION_MAX_FUTURE_WORKOUTS = 48;
+function smartProjectionLimit(options) {
+  // Allow up to six additional rest days per regular slot at one session per week.
+  const days = (options.workoutSetup ?? options.data?.workoutSetup)?.weeklyTrainingDays;
+  return Number.isInteger(days) && days > 0 && days <= 5
+    ? 48 + 28 * (Math.ceil(7 / days) - 1) : 48;
+}
 
 function markProjectedSmartWorkoutSuccessful(workout = {}) {
   const lifts = (workout.lifts || []).map(liftBlock => ({
@@ -6052,7 +6064,7 @@ function projectedSmartHistoryEntries(workout, currentCycle) {
 function createSmartPlanningSimulation(options) {
   let history = [...(options.history || [])];
   const currentCycle = Number(options.currentCycle) || 1;
-  return function projectCycle(cycle, startIndex, maximumDays = SMART_MEET_PROJECTION_MAX_FUTURE_WORKOUTS, partial = false) {
+  return function projectCycle(cycle, startIndex, maximumDays = smartProjectionLimit(options), partial = false) {
     const projected = [];
     for (let index = startIndex; index < startIndex + maximumDays; index += 1) {
       if (isSmartCycleCompleteAfterHistory(history, cycle)) return projected;
@@ -6107,7 +6119,7 @@ export function projectSmartMeetBySuccessfulSimulation(options = {}) {
 
   for (
     let currentIndex = startIndex;
-    currentIndex < startIndex + SMART_MEET_PROJECTION_MAX_FUTURE_WORKOUTS;
+    currentIndex < startIndex + smartProjectionLimit(options);
     currentIndex += 1
   ) {
     const workouts = generateWorkoutsForTrainingModelBase(TRAINING_MODELS.SMART, {
@@ -6268,7 +6280,7 @@ function roundGeneratedTrainingLoads(workout, policy) {
     let topWeight = null;
     let sets = (block.sets || []).map(set => {
       if (set.manualWeight || set.done || set.failed || set.skipped || set.adjustedFromOriginal) return set;
-      let weight = roundTrainingWeight(set.weight, 'nearest', policy.training);
+      let weight = Math.max(policy.training, roundTrainingWeight(set.weight, 'nearest', policy.training));
       if (set.labelKey === 'backoff' && topWeight > policy.training && weight >= topWeight) weight = topWeight - policy.training;
       if (isTopSetLabel(set.labelKey)) topWeight = weight;
       if (weight === Number(set.weight)) return set;

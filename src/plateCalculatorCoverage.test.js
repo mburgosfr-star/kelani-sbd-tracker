@@ -275,3 +275,9 @@ test('the calculator distinguishes the equipment target from the additional load
   fireEvent.click(screen.getByRole('button', { name: /Schijf.*100 kg/ }));
   expect(show.mock.calls[0][1]).toBe('Met limiet: 12 × 125 kg. Belasting verlaagd van 125 kg naar 100 kg.');
 });
+
+test('a low starting load cannot be achieved with the empty bar', () => {
+  render(<PlateCalculator weightKg={2.5} onClose={noop} theme={{}} t={translations.nl} />);
+  expect(screen.getByText(translations.nl.plateCalculatorBelowBar)).toBeVisible();
+  expect(screen.queryByText(translations.nl.plateCalculatorBarOnly)).toBeNull();
+});

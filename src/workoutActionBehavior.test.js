@@ -852,3 +852,37 @@ test.each(['en', 'nl', 'ca'])('completion is the middle action when a workout is
   expect(within(row).getAllByRole('button').map(button => button.textContent))
     .toEqual([t.restartWorkout, t.completeWorkout, t.workoutSetup]);
 });
+
+test.each([true, false])('Smart accessories can alternate after main work (multiple lifts: %s)', multi => {
+  const onToggleAccessorySet = jest.fn();
+  const onMarkAccessorySetFailed = jest.fn();
+  const view = (done, second = [false, false], isReadOnly = false, trainingModel = 'smart') => {
+    const block = { lift: 'Squat', warmups: [], sets: [{ labelKey: 'topSet', weight: 100, reps: 5, done }] };
+    const workout = {
+      number: 1, type: 'training', ...(multi ? { lifts: [block] } : block),
+      accessories: ['Row', 'Curl'].map((name, i) => ({
+        name, key: name, sets: 2, reps: 8, weights: [20, 20], done: i ? second : [false, false],
+      })),
+    };
+    return <CurrentWorkout {...{ trainingModel, workout, isReadOnly, onToggleAccessorySet, onMarkAccessorySetFailed }}
+      currentCycle={1} totalWorkouts={1} t={translations.en} />;
+  };
+  const { rerender } = render(view(false));
+  const circle = (name, n) => screen.getByRole('button', { name: new RegExp('^' + name + ' ' + n + ':') });
+  expect(circle('Curl', 1)).toBeDisabled();
+  rerender(view(true));
+  expect(circle('Curl', 2)).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: 'Curl' }));
+  expect(onToggleAccessorySet).not.toHaveBeenCalled();
+  expect(screen.getByRole('button', { name: 'Curl' })).toHaveAttribute('aria-pressed', 'true');
+  fireEvent.click(circle('Curl', 1));
+  expect(onToggleAccessorySet).toHaveBeenCalledWith(1, 0);
+  rerender(view(true, [true, false]));
+  expect(circle('Curl', 2)).toBeEnabled();
+  fireEvent.click(circle('Row', 1));
+  expect(onToggleAccessorySet).toHaveBeenLastCalledWith(0, 0);
+  rerender(view(true, [false, false], true));
+  expect(circle('Curl', 1)).toBeDisabled();
+  rerender(view(true, [false, false], false, 'classic'));
+  expect(circle('Curl', 1)).toBeDisabled();
+});

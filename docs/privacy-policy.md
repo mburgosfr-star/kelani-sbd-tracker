@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Last updated: 2026-12-13
+Last updated: 2026-12-17
 
 Kelani is an offline-first powerlifting tracker for Squat, Bench Press and Deadlift training.
 
@@ -9,6 +9,8 @@ The app is built to work without accounts, ads, tracking or automatic analytics.
 ## Data collection
 
 Kelani does not automatically collect personal data or send your full training records to the developer or a Kelani server. If you enable calendar integration, brief workout events can reach your chosen calendar provider as described below.
+
+The optional first name or nickname you enter during setup is used for greetings on this device. Kelani stores it separately from your training profile and excludes it from profile sync and JSON backups. You can skip this step.
 
 The app stores your training data locally on your device. This may include:
 

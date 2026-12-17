@@ -149,12 +149,15 @@ test('the ordinary App transfers an existing profile into empty onboarding after
   localStorage.clear();
   localStorage.setItem('language', 'en');
   render(<App syncService={service} />);
-  fireEvent.click(await screen.findByRole('button', { name: 'Kelani Account' }, { timeout: 3500 }));
-  const targetDialog = screen.getByRole('dialog', { name: 'Kelani Account' });
+  fireEvent.click(await screen.findByRole('button', { name: 'Sign in' }, { timeout: 3500 }));
+  const targetDialog = screen.getByRole('dialog', { name: 'Sign in' });
   expect(readProfile(localStorage)).toBeNull();
-  expect(within(targetDialog).getByRole('checkbox', { name: 'Enable sync' })).not.toBeChecked();
-
-  fireEvent.click(await signIn(targetDialog));
+  expect(readProfileSyncPreference(localStorage).enabled).toBe(false);
+  fireEvent.change(within(targetDialog).getByLabelText('Email address'), { target: { value: fixtureEmail } });
+  fireEvent.click(within(targetDialog).getByRole('button', { name: 'Send sign-in code' }));
+  fireEvent.change(await within(targetDialog).findByLabelText('One-time code'), { target: { value: '123456' } });
+  fireEvent.click(within(targetDialog).getByRole('button', { name: 'Sign in' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Sync your profile' }));
   await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Kelani Account' })).not.toBeInTheDocument());
   await screen.findByRole('button', { name: 'Settings' });
   const restored = readProfile(localStorage);
@@ -374,7 +377,9 @@ test('a rate-limited code request tells the user to wait and allows a later atte
   localStorage.setItem('language', 'en');
   const service = startedService();
   service.requestCode.mockRejectedValueOnce(Object.assign(new Error(), { status: 429 }));
+  replaceProfile(localStorage, fixture);
   render(<App syncService={service} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Settings' }, { timeout: 3500 }));
   fireEvent.click(await screen.findByRole('button', { name: 'Kelani Account' }, { timeout: 3500 }));
   const dialog = screen.getByRole('dialog', { name: 'Kelani Account' });
   fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Enable sync' }));
@@ -588,6 +593,7 @@ test('the normal App reviews a conflicting offline weighing and loads the chosen
   expect(within(review).getByRole('radio', { name: /Profile on this device.*81 kg/ })).not.toBeChecked();
   fireEvent.click(within(review).getByRole('radio', { name: /Account profile.*79[.,]5 kg/ }));
   fireEvent.click(confirm);
+  expect(screen.queryByRole('dialog', { name: 'Kelani Account' })).not.toBeInTheDocument();
   await waitFor(() => {
     const saved = readProfile(localStorage);
     expect(saved.bodyWeights[0].bodyWeight).toBe(79.5);
@@ -720,7 +726,9 @@ test('a previously unseen workout from a third device still requires review', as
   expect(review.mock.lastCall[0].workoutConflicts).toMatchObject([{ account: [first], device: [unseen] }]);
 });
 
-test.each([false, true])('the App confirms a workout conflict before replacing it (automatic: %s)', async automatic => {
+test.each([
+  [false, 'account'], [true, 'account'], [true, 'device'], [true, 'offline'],
+])('the App confirms a workout conflict before replacing it (automatic: %s, choice: %s)', async (automatic, choice) => {
   localStorage.setItem('language', 'en');
   replaceProfile(localStorage, fixture);
   const service = { ...sharedSyncService(), progressPriority: automatic };
@@ -770,9 +778,38 @@ test.each([false, true])('the App confirms a workout conflict before replacing i
   expect(within(review).getByText('1 × 110 kg')).toBeInTheDocument();
   expect(within(review).getByText('1 × 150 kg')).toBeInTheDocument();
   expect(within(review).getByText(/1 × 190 kg.*Set not completed/)).toBeInTheDocument();
-  fireEvent.click(within(review).getByRole('radio', { name: 'Account profile' }));
+  const keepDevice = choice !== 'account';
+  fireEvent.click(within(review).getByRole('radio', {
+    name: keepDevice ? translations.en.profileSyncDeviceProfile : translations.en.profileSyncAccountProfile,
+  }));
   expect(readProfile(localStorage).history).toContainEqual(discarded);
+  let releaseRead;
+  const delayedRead = new Promise(resolve => { releaseRead = resolve; });
+  const snapshot = await service.readInitialProfile();
+  service.readInitialProfile.mockImplementationOnce(async () => {
+    await delayedRead;
+    if (choice === 'offline') throw new Error('Offline');
+    return snapshot;
+  });
   fireEvent.click(confirm);
+  expect(screen.queryByRole('dialog', { name: 'Kelani Account' })).not.toBeInTheDocument();
+  releaseRead();
+  if (choice === 'offline') {
+    expect(await screen.findByText(translations.en.profileSyncApplyError)).toBeVisible();
+    expect(readProfile(localStorage).history).toContainEqual(discarded);
+    expect((await service.readInitialProfile()).profile.history).toContainEqual(winner);
+    return;
+  }
+  if (keepDevice) {
+    await waitFor(async () => {
+      const account = await service.readInitialProfile();
+      expect(account.profile.history.filter(row => row.workoutNumber === 2)).toEqual([discarded]);
+    });
+    await header.findByRole('button', { name: translations.en.profileSyncHealthy }, { timeout: 3500 });
+    expect(screen.queryByRole('dialog', { name: 'Kelani Account' })).not.toBeInTheDocument();
+    expect(readProfile(localStorage).history).toContainEqual(discarded);
+    return;
+  }
   await waitFor(() => {
     const saved = readProfile(localStorage);
     expect(saved.history.filter(row => row.workoutNumber === 2)).toEqual([winner]);
@@ -1051,7 +1088,7 @@ test('automatic sync preserves and reports different logged workouts even when t
     .toContainEqual(test);
 });
 
-test('the header follows the sync switch in Settings', async () => {
+test('the header stays clear until sync has a linked account', async () => {
   localStorage.setItem('language', 'en');
   replaceProfile(localStorage, fixture);
   render(<App syncService={{ ...sharedSyncService(), progressPriority: true }} />);
@@ -1065,11 +1102,14 @@ test('the header follows the sync switch in Settings', async () => {
   const account = await screen.findByRole('dialog', { name: translations.en.profileSyncTitle });
   const toggle = within(account).getByRole('checkbox', { name: translations.en.profileSyncEnable });
   fireEvent.click(toggle);
-  await waitFor(() => expect(syncButton()).toHaveAttribute('data-neutral'));
+  await waitFor(() => expect(toggle).toBeChecked());
+  await waitFor(() => expect(toggle).toBeEnabled());
+  expect(syncButton()).not.toBeInTheDocument();
   expect(readProfileSyncPreference(localStorage).enabled).toBe(true);
 
   fireEvent.click(toggle);
-  await waitFor(() => expect(syncButton()).not.toBeInTheDocument());
+  await waitFor(() => expect(toggle).not.toBeChecked());
+  expect(syncButton()).not.toBeInTheDocument();
   expect(readProfileSyncPreference(localStorage).enabled).toBe(false);
 });
 

@@ -35,7 +35,8 @@ test('legacy default remains enabled; disabling in Settings survives backup and 
 test.each([false, true])('onboarding saves the meet and taper choice (%s)', async enabled => {
   localStorage.clear(); localStorage.setItem('language', 'en');
   render(<App />);
-  await screen.findByText('Start with Smart Training', {}, { timeout: 5000 });
+  fireEvent.click(await screen.findByText('Get started', {}, { timeout: 5000 }));
+  fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
   fireEvent.change(screen.getByLabelText('Body weight'), { target: { value: '80' } });
   for (const [lift, weight] of [['Squat', '100'], ['Bench', '75'], ['Deadlift', '125']]) {
     fireEvent.change(screen.getByRole('spinbutton', { name: `${lift} Weight` }), { target: { value: weight } });
@@ -46,7 +47,7 @@ test.each([false, true])('onboarding saves the meet and taper choice (%s)', asyn
   expect(checkbox).not.toBeChecked();
   if (enabled) fireEvent.click(checkbox);
   fireEvent.click(screen.getByRole('button', { name: 'Next' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Start training' }));
   await waitFor(() => expect(readProfile(localStorage)?.workoutSetup.meetDayEnabled).toBe(enabled));
   expect(readProfile(localStorage).inProgress.workouts.some(workout => workout.type === 'meet')).toBe(enabled);
   expect(readProfile(localStorage).workoutSetup.trainingApproach).toBe('powerbuilding');

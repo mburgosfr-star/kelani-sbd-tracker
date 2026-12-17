@@ -95,3 +95,69 @@ test('four-week planning crosses the cycle boundary without a meet, and Calendar
   expect(events).toHaveLength(1);
   expect(events[0].title).toBe(`C1W${closing.workout.number} Kelani`);
 });
+
+test('weekly availability survives restore and repeated regeneration at an inserted rest', () => {
+  const workoutSetup = normalizeWorkoutSetup(JSON.parse(JSON.stringify(createWorkoutSetup({ weeklyTrainingDays: 3 }))));
+  expect(workoutSetup.weeklyTrainingDays).toBe(3);
+  const generate = history => generateWorkoutsForTrainingModel('smart', {
+    ...withoutMeet, workoutSetup, history, currentIndex: history.length,
+  });
+  const plan = generate([]);
+  const regular = generateWorkoutsForTrainingModel('smart', withoutMeet);
+  const sequence = days => days.filter(day => day.type === 'training').map(day =>
+    day.lifts.map(block => [block.lift, block.sets.map(set => [set.reps, set.weight])]));
+  expect(sequence(plan)).toEqual(sequence(regular));
+  expect(plan[1].smartIdealRoute).toMatchObject({ adjustmentReason: 'weekly-frequency', transitionPending: true });
+  const history = [];
+  for (const [index, day] of plan.entries()) {
+    if ([1, 2, 7, 28, plan.length - 1].includes(index)) {
+      const current = generate(history)[index];
+      expect([current.type, current.smartIdealRoute.workoutNumber]).toEqual([day.type, day.smartIdealRoute.workoutNumber]);
+    }
+    history.push({ cycle: 1, workoutNumber: day.number, workoutSnapshot: { ...day, completed: true, workoutEffort: 'good' } });
+  }
+  expect(isSmartCycleCompleteAfterHistory(history, 1)).toBe(true);
+});
+
+test('one session a week can be forecast past 48 days and across the cycle boundary', () => {
+  const config = { ...withoutMeet, workoutSetup: createWorkoutSetup({ weeklyTrainingDays: 1 }) };
+  const timeline = projectSmartPlanningHorizon(config);
+  const sessions = timeline.filter(({ workout }) => workout.type === 'training');
+  expect(sessions).toHaveLength(16);
+  expect(timeline.at(-1).workout.smartIdealRoute.endsCycle).toBe(true);
+  const last = sessions.at(-1).workout;
+  const next = generateWorkoutsForTrainingModel('smart', { ...config, currentCycle: 2,
+    history: timeline.slice(last.number - 1).map(({ workout }) => ({
+      cycle: 1, workoutNumber: workout.number, workoutSnapshot: { ...workout, completed: true },
+    })),
+  });
+  expect(next.findIndex(day => day.type === 'training') + timeline.length - last.number + 1).toBe(7);
+});
+
+test('a reduced schedule keeps one meet and all recovery days in the forecast', () => {
+  const timeline = projectSmartPlanningHorizon({ ...options, athleteLevel: 'advanced',
+    workoutSetup: createWorkoutSetup({ meetDayEnabled: true, weeklyTrainingDays: 2 }) });
+  const meets = timeline.filter(({ workout }) => workout.type === 'meet');
+  expect(meets).toHaveLength(1);
+  expect(meets[0].workout.number).toBeGreaterThan(48);
+  expect(timeline.at(-1).workout.type).toBe('rest');
+  expect(timeline.every((_, index) =>
+    timeline.slice(index, index + 7).filter(({ workout }) => workout.type !== 'rest').length <= 2)).toBe(true);
+});
+
+test.each([0, 1])('small starting max %s leaves all training and meet prescriptions positive', max => {
+  for (const step of [0.5, 2.5]) {
+    const plan = generateWorkoutsForTrainingModel('smart', { ...options, squat: max, bench: max, deadlift: max,
+      athleteLevel: 'beginner', oneRMs: { Squat: max, Bench: max, Deadlift: max },
+      weightRounding: { training: step, meet: step } });
+    expect(plan.some(day => day.type === 'meet')).toBe(true);
+    for (const day of plan) {
+      for (const block of day.lifts || []) {
+        block.sets.forEach((set, index) => {
+          expect(set.weight).toBeGreaterThanOrEqual(step);
+          if (day.type === 'meet' && index) expect(set.weight).toBeGreaterThan(block.sets[index - 1].weight);
+        });
+      }
+    }
+  }
+});

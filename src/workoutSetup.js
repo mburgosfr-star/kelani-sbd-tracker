@@ -102,7 +102,11 @@ function entriesFor(catalog, keys) {
   }).filter(Boolean);
 }
 
-export function createWorkoutSetup({ preparationMode = 'basicFirst', accessoryMode = 'off', trainingApproach = 'powerlifting', meetDayEnabled = false } = {}) {
+function frequencyPreference(days) {
+  return Number.isInteger(days) && days >= 1 && days <= 5 ? { weeklyTrainingDays: days } : {};
+}
+
+export function createWorkoutSetup({ weeklyTrainingDays, preparationMode = 'basicFirst', accessoryMode = 'off', trainingApproach = 'powerlifting', meetDayEnabled = false } = {}) {
   const prep = preparationMode === 'off' ? {} : {
     Squat: entriesFor(PREPARATION_CATALOG, ['prepHipOpeners', 'prepBodyweightSquats']),
     Bench: entriesFor(PREPARATION_CATALOG, ['prepBandPullApart', 'prepBandExternalRotation']),
@@ -113,7 +117,7 @@ export function createWorkoutSetup({ preparationMode = 'basicFirst', accessoryMo
     Bench: entriesFor(ACCESSORY_CATALOG, accessoryMode === 'standard' ? ['hipThrust', 'row'] : ['lateralRaise', 'row']),
     Deadlift: entriesFor(ACCESSORY_CATALOG, accessoryMode === 'lowerBodyFriendly' ? ['legCurl', 'seatedCalfRaise'] : ['legExtension', 'plank']),
   };
-  return { version: 1, trainingApproach: trainingApproach === 'powerbuilding' ? 'powerbuilding' : 'powerlifting', meetDayEnabled: meetDayEnabled !== false, preparation: { enabled: preparationMode !== 'off', byLift: prep }, accessories: { enabled: accessoryMode !== 'off', byLift: accessories } };
+  return { version: 1, ...frequencyPreference(weeklyTrainingDays), trainingApproach: trainingApproach === 'powerbuilding' ? 'powerbuilding' : 'powerlifting', meetDayEnabled: meetDayEnabled !== false, preparation: { enabled: preparationMode !== 'off', byLift: prep }, accessories: { enabled: accessoryMode !== 'off', byLift: accessories } };
 }
 
 function normalizeEntry(entry, template) {
@@ -144,6 +148,7 @@ export function normalizeWorkoutSetup(value, legacy = {}) {
   });
   return {
     version: 1,
+    ...frequencyPreference(value.weeklyTrainingDays),
     trainingApproach: value.trainingApproach === 'powerbuilding' ? 'powerbuilding' : 'powerlifting',
     meetDayEnabled: value.meetDayEnabled !== false,
     ...(value.cooldown && { cooldown: normalizeSection(value.cooldown, COOLDOWN_CATALOG, { byLift: {} }) }),

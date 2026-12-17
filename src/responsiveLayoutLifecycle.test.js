@@ -88,10 +88,11 @@ test('dialog refits for less and then more viewport space without navigation', a
   await waitFor(() => expect(scaleOf(panel)).toBe(1.1));
 });
 
-test('Android goes straight to the app without replaying the web splash', async () => {
+test('Android shows one shared launch mark and then reveals onboarding', async () => {
   vi.spyOn(Capacitor, 'getPlatform').mockReturnValue('android');
   vi.spyOn(updateChannel, 'resolveUpdateChannel').mockResolvedValue('direct');
   const view = render(<App />);
+  expect(view.container.querySelectorAll('.kelani-launch-mark')).toHaveLength(1);
+  await screen.findByText('Get started', {}, { timeout: 5000 });
   expect(view.container.querySelector('.kelani-launch-mark')).toBeNull();
-  expect(await screen.findByTestId('onboarding-content')).toBeInTheDocument();
 });

@@ -54,7 +54,7 @@ test('flows weight labels and rep circles through one compact lift grid', () => 
   expect(items).toHaveLength(6);
   const labels = Array.from(items).map(item => item.firstElementChild.textContent);
   expect(labels).toEqual([
-    '20 kg10%', '70 kg40%', '120 kg65%',
+    '20 kg11%', '70 kg38.6%', '120 kg66.2%',
     '145 kg80%', '125 kg70%', '125 kg70%',
   ]);
   expect(view.getAllByTestId('workout-circle-reps').map(node => node.textContent))
