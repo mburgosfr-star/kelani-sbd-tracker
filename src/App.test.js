@@ -2269,7 +2269,10 @@ test('new setup offers Smart directly without a Classic model choice', async () 
   expect(screen.queryByText('Body data')).not.toBeInTheDocument();
 });
 
-test('four-step onboarding persists the practical route and previews calculated training days', async () => {
+test.each([
+  ['Practical SBD Route', 'practical', ['Squat', 'Bench']],
+  ['Squat Priority', 'squatPriority', ['Deadlift', 'Squat']],
+])('four-step onboarding persists %s and previews calculated training days', async (title, focus, lifts) => {
   localStorage.clear();
   render(<App />);
 
@@ -2287,22 +2290,23 @@ test('four-step onboarding persists the practical route and previews calculated 
   expect(screen.getByText('Calculated starting level')).toBeInTheDocument();
   expect(screen.getByText('Beginner')).toBeInTheDocument();
   expect(screen.getByText('3 / 7')).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: /Practical SBD Route/ }));
+  fireEvent.click(screen.getByRole('button', { name: new RegExp(title) }));
   fireEvent.click(screen.getByRole('button', { name: 'Next' }));
 
   expect(screen.getByRole('heading', { level: 1, name: translations.en.planSummaryTitle })).toBeVisible();
+  expect(screen.getByText(title)).toBeVisible();
   expect(screen.getByText('Step 4 of 4')).toBeInTheDocument();
   expect(screen.getByText(translations.en.planProgress)).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Back' }));
-  expect(screen.getByRole('button', { name: /Practical SBD Route/ })).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByRole('button', { name: new RegExp(title) })).toHaveAttribute('aria-pressed', 'true');
   fireEvent.click(screen.getByRole('button', { name: 'Next' }));
   fireEvent.click(screen.getByRole('button', { name: 'Start training' }));
 
   await waitFor(() => {
     const saved = readProfile(localStorage);
-    expect(saved.trainingFocus).toBe('practical');
+    expect(saved.trainingFocus).toBe(focus);
     expect(saved.inProgress.workouts[2].lifts.map(block => block.lift))
-      .toEqual(['Squat', 'Bench']);
+      .toEqual(lifts);
   });
 });
 
@@ -2357,9 +2361,9 @@ test('Classic can switch only before the current workout has user progress', () 
   expect(canSwitchClassicToSmart('smart', {})).toBe(false);
 });
 
-test('finishing the compact setup creates a Smart user with body weight and starting maxes', async () => {
+test.each([100, 40])('finishing the compact setup keeps five reps at %i kg separate from the estimate', async weight => {
   localStorage.clear();
-  render(<App />);
+  const view = render(<App />);
 
   fireEvent.click(await screen.findByText('Get started', {}, { timeout: 5000 }));
   fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
@@ -2367,7 +2371,7 @@ test('finishing the compact setup creates a Smart user with body weight and star
     target: { value: '80' },
   });
   fireEvent.change(screen.getByRole('spinbutton', { name: 'Squat Weight' }), {
-    target: { value: '100' },
+    target: { value: String(weight) },
   });
   fireEvent.change(screen.getByRole('spinbutton', { name: 'Squat Reps' }), {
     target: { value: '5' },
@@ -2387,10 +2391,10 @@ test('finishing the compact setup creates a Smart user with body weight and star
     expect(saved.trainingModel).toBe('smart');
     expect(saved.weightUnit).toBe('kg');
     expect(saved.userProfile).toBeUndefined();
-    expect(saved.prs.Squat).toBeCloseTo(116.6666666667);
+    expect(saved.prs.Squat).toBeCloseTo(weight * (1 + 5 / 30));
     expect(saved.cycleE1RMs).toBeUndefined();
     expect(saved.oneRMs).toEqual({
-      Squat: 100 * (1 + 5 / 30),
+      Squat: weight,
       Bench: 75,
       Deadlift: 125,
     });
@@ -2402,7 +2406,21 @@ test('finishing the compact setup creates a Smart user with body weight and star
     });
     expect(saved.bodyWeights[0].bodyWeight).toBe(80);
   });
-});
+  const saved = readProfile(localStorage);
+  expect(saved.history).toContainEqual(expect.objectContaining({
+    lift: 'Squat', seedMax: true, topWeight: weight, topReps: 5, e1rm: saved.prs.Squat,
+  }));
+  expect(saved.history).toContainEqual(expect.objectContaining({
+    lift: 'Bench', topWeight: 75, topReps: 1, e1rm: 75,
+  }));
+  view.unmount();
+  render(<App />);
+  await screen.findByTestId('app-header', {}, { timeout: 3500 });
+  const restored = readProfile(localStorage);
+  expect(restored.history).toEqual(saved.history);
+  expect(restored.oneRMs).toEqual(saved.oneRMs);
+  expect(restored.prs).toEqual(saved.prs);
+}, 12000);
 
 test('every Smart set has a phase label without breaking the five-column grid', async () => {
   localStorage.clear();
@@ -2559,6 +2577,23 @@ test('an existing Classic user keeps Classic and can make the one-way switch to 
   });
 });
 
+test('beginner explicitly opts into squat priority from a legacy profile', async () => {
+  localStorage.clear();
+  localStorage.setItem('kel-powerlifting-user-data-v1', JSON.stringify({
+    version: 1, trainingModel: 'smart', trainingFocus: 'beginnerSquat', currentCycle: 1,
+    prs: { Squat: 45, Bench: 35, Deadlift: 62.5 }, history: [],
+  }));
+  render(<App />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Settings' }, { timeout: 3000 }));
+  fireEvent.click(screen.getByRole('button', { name: 'Training route', description: 'Balanced SBD Route' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Squat Priority' }));
+  await waitFor(() => {
+    const saved = readProfile(localStorage);
+    expect(saved.trainingFocus).toBe('squatPriority');
+    expect(saved.inProgress.workouts[4].lifts.map(block => block.lift)).toEqual(['Bench', 'Squat']);
+  });
+});
+
 test('Beginner can select the practical route and revisit its settings', async () => {
   localStorage.clear();
   localStorage.setItem('kel-powerlifting-user-data-v1', JSON.stringify({
@@ -2577,7 +2612,7 @@ test('Beginner can select the practical route and revisit its settings', async (
   expect(screen.getByTestId('app-header')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Training route', description: 'Balanced SBD Route' }));
   expect(screen.getByText('The standard route trains Squat, Bench and Deadlift in balance toward Meet Day.')).toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: /Squat Priority/ })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Squat Priority' })).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Practical SBD Route' }));
 
   await waitFor(() => {

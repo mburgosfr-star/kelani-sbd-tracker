@@ -315,6 +315,11 @@ test.each(preparationContexts)('each lift has its own preparation before its war
   };
   const handlers = renderCurrentWorkout(workout, { t });
 
+  if (type === 'training') {
+    for (const lift of lifts.slice(1)) {
+      fireEvent.click(screen.getByTestId('workout-lift-' + lift).querySelector('button[aria-expanded]'));
+    }
+  }
   expect(screen.queryByText(t.prepTitle)).toBeNull();
   expect(screen.getAllByRole('region', { name: t.prepTitle })).toHaveLength(3);
   const owners = ['Squat', 'Bench', 'Deadlift', 'Squat'];
@@ -671,6 +676,7 @@ test('adjusted sets use orange labels and circles with black reps when completed
     warmups: [], prepItems: [],
     accessories: [{ name: 'Row', sets: 2, reps: 10, weights: [20, 25], originalWeights: [20, 30], done: [true, false], completedReps: [9, null] }],
   });
+  fireEvent.click(screen.getByRole('button', { name: 'Row' }));
   const valueForCount = count => screen.getAllByTestId('workout-circle-reps')
     .find(element => element.firstChild.textContent === count);
   const buttonForCount = count => valueForCount(count).closest('button');
@@ -736,6 +742,7 @@ test('four squat preparations stay together and two bench preparations share the
     prepItems: [...prep('Squat', ['catCamel', 'birdDog', 'prepGluteBridges', 'prepBodyweightSquats']),
       ...prep('Bench', ['prepBandPullApart', 'prepBandExternalRotation'])],
   }, { t: translations.nl });
+  fireEvent.click(screen.getByTestId('workout-lift-Squat').querySelector('button[aria-expanded]'));
   const [squat, bench] = screen.getAllByRole('region', { name: translations.nl.prepTitle });
   expect(squat.querySelectorAll('[data-workout-circle-item]')).toHaveLength(4);
   expect(squat.closest('.mixed-preparation')).toBeNull();
@@ -771,6 +778,7 @@ test('skip targets the current preparation or cooldown and preserves effort and 
   view.rerenderWorkout(finished);
   expect(resolveWorkoutEffortForCompletion(finished, 'good')).toBe('good');
   expect(screen.queryByRole('button', { name: t.actionSkip })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: t.cooldownTitle }));
   fireEvent.click(screen.getByRole('button', { name: t.walk }));
   expect(view.onToggleCooldownItem).toHaveBeenLastCalledWith(0);
   expect(toggleChecklistItem(skipped)).toMatchObject({ done: false, skipped: false });
@@ -785,7 +793,7 @@ test('restart shares the completion row and requires explicit confirmation', () 
   const view = render(renderActions(false));
   const row = screen.getByTestId('workout-actions');
   expect(row).toHaveClass('kelani-button-grid');
-  const open = () => fireEvent.click(within(row).getByText(t.restartWorkout));
+  const open = () => fireEvent.click(within(row).getByRole('button', { name: t.restartWorkout }));
   open();
   expect(screen.getByRole('alertdialog')).toHaveTextContent(t.restartWarning);
   fireEvent.click(screen.getByText(t.cancel));
@@ -794,10 +802,10 @@ test('restart shares the completion row and requires explicit confirmation', () 
   expect(screen.queryByRole('alertdialog')).toBeNull();
   expect(restart).not.toHaveBeenCalled();
   open();
-  fireEvent.click(screen.getByText(t.confirmRestart));
+  fireEvent.click(within(screen.getByRole('alertdialog')).getByText(t.confirmRestart));
   expect(restart).toHaveBeenCalledTimes(1);
   view.rerender(renderActions(true));
-  expect(screen.queryByText(t.restartWorkout)).toBeNull();
+  expect(screen.queryByRole('button', { name: t.restartWorkout })).toBeNull();
 });
 
 test('editing the third warm-up keeps both fields open and saves weight and reps together', () => {
@@ -846,11 +854,12 @@ test.each(['en', 'nl', 'ca'])('completion is the middle action when a workout is
   const view = render(actions(false));
   const row = screen.getByTestId('workout-actions');
   expect(row).toHaveAttribute('data-inline-completion', 'false');
-  expect(within(row).getAllByRole('button')).toHaveLength(4);
+  expect(within(row).getAllByRole('button').map(button => button.textContent))
+    .toEqual([t.completeWorkout, t.footerRestart, t.footerLoad, t.footerOptions]);
   view.rerender(actions(true));
   expect(row).toHaveAttribute('data-inline-completion', 'true');
   expect(within(row).getAllByRole('button').map(button => button.textContent))
-    .toEqual([t.restartWorkout, t.completeWorkout, t.workoutSetup]);
+    .toEqual([t.footerRestart, t.completeWorkout, t.footerOptions]);
 });
 
 test.each([true, false])('Smart accessories can alternate after main work (multiple lifts: %s)', multi => {
@@ -869,6 +878,9 @@ test.each([true, false])('Smart accessories can alternate after main work (multi
   };
   const { rerender } = render(view(false));
   const circle = (name, n) => screen.getByRole('button', { name: new RegExp('^' + name + ' ' + n + ':') });
+  const curl = () => screen.getByRole('button', { name: 'Curl' });
+  expect(curl()).toHaveAttribute('aria-expanded', 'false');
+  fireEvent.click(curl());
   expect(circle('Curl', 1)).toBeDisabled();
   rerender(view(true));
   expect(circle('Curl', 2)).toBeDisabled();
@@ -879,10 +891,71 @@ test.each([true, false])('Smart accessories can alternate after main work (multi
   expect(onToggleAccessorySet).toHaveBeenCalledWith(1, 0);
   rerender(view(true, [true, false]));
   expect(circle('Curl', 2)).toBeEnabled();
+  fireEvent.click(screen.getByRole('button', { name: 'Row' }));
   fireEvent.click(circle('Row', 1));
   expect(onToggleAccessorySet).toHaveBeenLastCalledWith(0, 0);
   rerender(view(true, [false, false], true));
   expect(circle('Curl', 1)).toBeDisabled();
   rerender(view(true, [false, false], false, 'classic'));
   expect(circle('Curl', 1)).toBeDisabled();
+});
+
+test('Smart cards follow the active lift and allow inspecting future sets without logging them', () => {
+  const workout = done => ({
+    number: 1, type: 'training',
+    lifts: ['Squat', 'Bench'].map((lift, i) => ({
+      lift, warmups: [], sets: [{ reps: 5, weight: 60, done: !i && done }],
+    })),
+  });
+  const view = renderCurrentWorkout(workout(false));
+  const card = lift => screen.getByTestId('workout-lift-' + lift).querySelector('button[aria-expanded]');
+  expect(card('Squat')).toHaveAttribute('aria-expanded', 'true');
+  expect(card('Bench')).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.getByTestId('workout-lift-Bench')).toHaveTextContent('1×5×60 kg');
+  fireEvent.click(card('Bench'));
+  expect(card('Bench')).toHaveAttribute('aria-expanded', 'true');
+  expect(view.onToggleMeetSet).not.toHaveBeenCalled();
+  fireEvent.click(card('Bench'));
+  view.rerenderWorkout(workout(true));
+  expect(card('Squat')).toHaveAttribute('aria-expanded', 'false');
+  expect(card('Squat')).toHaveTextContent('1/1');
+  expect(card('Bench')).toHaveAttribute('aria-expanded', 'true');
+});
+
+test('a rest timer stays visible during the handoff between Smart cards', () => {
+  const workout = { type: 'training', number: 1, lifts: ['Squat', 'Bench'].map((lift, index) => ({
+    lift, warmups: [], sets: [{ labelKey: 'topSet', reps: 5, weight: 60, done: index === 0 }],
+  })) };
+  const timer = { id: 1, seconds: 60, endTime: Date.now() + 60000,
+    placement: { workoutNumber: 1, type: 'meetSet', liftIndex: 0, index: 0 } };
+  const view = current => <CurrentWorkout trainingModel="smart" workout={workout} t={translations.en}
+    currentCycle={1} totalWorkouts={1} timer={current} setTimer={vi.fn()} />;
+  const { rerender } = render(view(timer));
+  const card = lift => screen.getByTestId('workout-lift-' + lift).querySelector('button[aria-expanded]');
+  expect(card('Bench')).toHaveAttribute('aria-expanded', 'true');
+  expect(screen.getByText(/^(1:00|0:59)$/)).toBeVisible();
+  rerender(view(null));
+  expect(card('Squat')).toHaveAttribute('aria-expanded', 'false');
+  expect(card('Bench')).toHaveAttribute('aria-expanded', 'true');
+});
+
+test.each([true, false])('Smart card counts every circle once, including skips (multi: %s)', multi => {
+  const workout = count => {
+    const squat = { lift: 'Squat',
+      warmups: [{ weight: 20, reps: 5, done: count >= 5 }],
+      sets: [1, 3].map((reps, i) => ({ weight: 40, reps, done: count >= 6 + i })),
+    };
+    const prepItems = ['catCamel', 'birdDog', 'prepGluteBridges', 'prepBodyweightSquats']
+      .map((labelKey, i) => ({ labelKey, lift: 'Squat', prescription: '2×5', done: i < count, skipped: i === 1 && count > 1 }));
+    if (multi) prepItems.push({ lift: 'Bench', labelKey: 'prepBandPullApart', prescription: '2×10', done: false });
+    return { number: 1, type: 'training', prepItems, ...(multi ? { lifts: [squat, {
+      lift: 'Bench', warmups: [{ weight: 20, reps: 5 }], sets: [{ weight: 30, reps: 5 }],
+    }] } : squat) };
+  };
+  const view = renderCurrentWorkout(workout(0));
+  for (const count of [0, 1, 2, 4, 5, 6, 7, 6]) {
+    view.rerenderWorkout(workout(count));
+    expect(screen.getByRole('button', { name: 'Squat', expanded: count < 7 })).toHaveTextContent(count + '/7');
+    if (multi) expect(screen.getByTestId('workout-lift-Bench')).toHaveTextContent('0/3');
+  }
 });

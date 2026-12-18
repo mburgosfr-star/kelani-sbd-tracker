@@ -8,7 +8,7 @@ Kelani helps you plan Squat, Bench Press and Deadlift workouts and track strengt
 
 **Android 7.0 or later.** You can buy Kelani on [Google Play](https://play.google.com/store/apps/details?id=com.kelani.sbdtracker). For a free installation, download the APK from [official GitHub Releases](https://github.com/mburgosfr-star/kelani-sbd-tracker/releases/latest), or install through [IzzyOnDroid](https://apt.izzysoft.de/packages/com.kelani.sbdtracker) using a compatible F-Droid client such as Neo Store. Open the APK and follow Android’s installation prompts. The official package is `com.kelani.sbdtracker`; [verify the download and publisher](../VERIFY.md).
 
-On a new device, choose **Get started** to train offline. Enter a first name or nickname, or choose **Skip**. Enter your starting strength, choose a training route and review the plan. **Start training** opens the dashboard.
+On a new device, choose **Get started** to train offline. Enter a first name or nickname, or choose **Skip**. On the starting strength screen, tap **Unsure About Your Starting Weight?** to see how Kelani estimates your one-rep max (e1RM) from a set. For a new lift, you can enter a light set, for example with an empty bar. Kelani keeps the weight and reps you entered and uses the estimated maximum for planning. If you have no set to enter, use zero for weight and leave reps at one. Enter your starting strength, choose a training route and review the plan. **Start training** opens the dashboard.
 
 To restore an existing profile, choose **Import backup** on the welcome screen or, where available, **Sign in** with your Kelani Account. An existing local profile opens directly without repeating setup.
 
@@ -51,7 +51,9 @@ With meet day enabled, the default calendar depends on the athlete level:
 
 At the default frequency with meet day off and standard feedback, the fourth training period covers W22–W28 at every level. The final scheduled day completes the cycle.
 
-At the default frequency, both routes schedule each lift twice per normal seven-day week for Beginner, three times for Intermediate, four for Advanced, five for Elite and six for Superhuman. At Elite, deadlift can appear on three consecutive days. A fourth consecutive deadlift day and back-to-back heavy deadlift days are blocked in adaptive planning. On the balanced Elite route, day three is a light squat-only session. Existing Squat Priority selections use Balanced SBD. Feedback can adjust the calendar as described below.
+At the default frequency, Balanced SBD and Practical SBD schedule each lift twice per normal seven-day week for Beginner, three times for Intermediate, four for Advanced, five for Elite and six for Superhuman. At Elite, deadlift can appear on three consecutive days. A fourth consecutive deadlift day and back-to-back heavy deadlift days are blocked in adaptive planning. On the balanced Elite route, day three is a light squat-only session. Old Squat Priority profiles continue on Balanced SBD until you explicitly select a new route. Feedback can adjust the calendar as described below.
+
+On all three Beginner routes, if rising percentages round to the same weight for three comparable five-rep top sets, Kelani can prescribe six reps on the third. The first two must be completed as planned in the same cycle, with positive or normal feedback and no intervening setbacks. Heavy singles and taper sessions stay unchanged.
 
 Existing cycles keep their completed workouts and their numbering. Work already started keeps its saved prescription and set progress. The remaining plan adopts the new rhythm, so a cycle already underway can finish later than a new cycle. No history or PRs are reset.
 
@@ -73,7 +75,9 @@ Classic retains its existing real-1RM programming and 90%, 97.5%, 102.5% meet de
 
 ### Powerlifting and Powerbuilding
 
-Choose a **Training approach** during onboarding or in **Settings → Training route**. Powerlifting is the default, including for existing installations. Both approaches work with Balanced SBD and Practical SBD. The route determines session placement; the approach determines regular training prescriptions. Powerbuilding preserves each lift's frequency and assigns session types from the heaviest exposure to the lightest, using calendar order within the same intensity role.
+Beginners can select **Squat Priority** during setup or in **Settings → Training route**. A normal block consists of heavy squat and light bench, heavy deadlift and light squat, then heavy bench and medium squat. With fewer than three training days a week, the same sequence takes longer. Rest days stay in place even after easy sessions. The taper has its own schedule. Completed and started workouts stay intact. Above Beginner, this choice returns to Balanced SBD.
+
+Choose a **Training approach** during onboarding or in **Settings → Training route**. Powerlifting is the default, including for existing installations. Both approaches work with all three routes. The route determines session placement; the approach determines regular training prescriptions. Powerbuilding preserves each lift's frequency and assigns session types from the heaviest exposure to the lightest, using calendar order within the same intensity role.
 
 Regular training targets are percentages of e1RM, in phase 1 / 2 / 3 order.
 
@@ -126,6 +130,10 @@ On Android, history is stored below `Kelani SBD Tracker/Automatic Backups/Histor
 ## Warm-ups and Work Sets
 
 Warm-ups prepare for the first work set or opening meet attempt. Automatically planned warm-ups use multiples of 10 kg and only 1, 3 or 5 repetitions. The final warm-up aims for about 85% of that weight and never exceeds 90%. From 40 kg onward, the final warm-up leaves at least 10 kg to the work set. Kelani skips an extra warm-up before sets of four or more repetitions if the 70 kg warm-up already leaves a final jump of at most 25 kg. Before a single, three warm-ups use 5/3/1 repetitions and four use 5/5/3/1, consistently across lifts and loads. Longer ladders distribute sets across the 5/3/1 groups, with extra sets assigned to the earlier groups. Before doubles or triples, two warm-ups use 5/3, three use 5/5/3 and four use 5/5/3/3. Longer ladders distribute sets evenly across the 5/3 groups, assigning any extra set to the group of five. Before sets of four or more reps, warm-ups retain their repetition floor. Recorded warm-ups and completed workouts keep their saved weights and repetitions.
+
+Use the pencil on a Smart workout card to write a note or read the last note for that exercise. Notes save automatically. Open a completed workout in Program to read its notes.
+
+During a Smart workout, tap a card heading to show or hide its sets. The counter includes every circle on the card, including preparation, warm-ups and work sets. Skipped circles count toward progress and stay red. The next exercise opens automatically. A card with a running rest timer stays open until the timer clears. After the main lifts, tap an accessory heading to select it. Opening a card does not log a set.
 
 In Smart Powerlifting, a top set is followed by one triple, two sets of four or three sets of five, according to the prescribed backoff reps. Warm-ups and work appear on separate centered rows of up to five circles. Sessions consisting only of work sets retain their existing 3–7-set rule. Started workouts and completed history keep their saved prescriptions.
 
@@ -197,6 +205,8 @@ Feedback and issue reporting remain available in About & Updates. You choose wha
 ## Sharing and Contact
 
 Tap the logo or the version with the information icon to open **About & Updates** over your current screen. The logo and version form one button. This does not reset your training data.
+
+On the Smart Training dashboard, open **Training Focus** above the next workout to see the purpose of each lift or the reason for a recovery day. Opening the explanation leaves your workout unchanged. Use **Start workout**, **Resume workout** or **Open rest day** above the navigation bar to open the current session. Tapping the plan still works. On a regular Smart Training dashboard, use the arrows beside the date to preview upcoming days. Training Focus follows the selected day. Tap a future plan to inspect it in read-only mode, or tap its date or **Back to current workout** to return. Your active workout stays unchanged.
 
 The header logo and version open **About & Updates** over the current screen. Closing it returns to the same screen. Screen content adapts to the available width and height: spare room allows larger text, tighter spaces use more compact spacing, and long content remains scrollable. Dashboard, Program, Statistics and Settings use the bottom navigation instead of visible screen titles. Workout keeps its training name, and result screens and dialogs keep their titles. Touch targets keep their consistent sizes. Program identifies every workout as **CxWx**. Program centers the current workout when enough earlier workouts are visible in the list. Near the beginning, the list opens at the first workout. Scroll up to see completed workouts, including earlier cycles, or down to see the full available plan. Future plans can be inspected without starting them or changing saved progress. The Program screen marks today’s and tomorrow’s scheduled workouts with “TODAY” and “TOMORROW” badges, without repeating their dates or adding a separate “NEXT” label. Other scheduled dates and recorded completion timestamps remain visible.
 

@@ -92,6 +92,7 @@ export function closingWeekChanged(previous, next) {
 }
 
 export function workoutHasUserProgress(workout) {
+  if (Object.values(workout?.exerciseNotes || {}).some(note => typeof note === 'string' && note.trim())) return true;
   const liftBlocks = (workout?.lifts && workout.lifts.length > 0)
     ? workout.lifts
     : [workout];

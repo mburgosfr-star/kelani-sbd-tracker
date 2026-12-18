@@ -858,3 +858,20 @@ test.each(SMART_IDEAL_LEVELS)('reduced availability only inserts rest slots for 
     }
   }
 });
+
+test('explicit squat priority protects the beginner sequence and recovery gaps', () => {
+  const options = { athleteLevel: 'beginner', trainingFocus: 'squatPriority' };
+  const expected = ['Squat H → Bench L', 'Rust', 'Deadlift H → Squat L', 'Rust', 'Bench H → Squat M', 'Rust', 'Rust'];
+  for (const trainingApproach of ['powerlifting', 'powerbuilding']) {
+    const plan = buildAdjustedSmartIdealRoutePlan({ ...options, trainingApproach, meetDayEnabled: false });
+    expect(plan.workouts.map(signature)).toEqual(Array(4).fill(expected).flat());
+  }
+  expect(buildAdjustedSmartIdealRoutePlan({ ...options, startWorkoutNumber: 2, accelerationCredits: 1 }).workouts[0].type).toBe('rest');
+  expect(buildAdjustedSmartIdealRoutePlan({ ...options, delayCredits: 1 }).workouts[0].type).toBe('rest');
+  for (const weeklyTrainingDays of [1, 2]) {
+    const { workouts } = buildAdjustedSmartIdealRoutePlan({ ...options, weeklyTrainingDays, meetDayEnabled: false });
+    expect(workouts.filter(w => w.type === 'training').map(signature)).toEqual(Array(4).fill(expected.filter(s => s !== 'Rust')).flat());
+    workouts.forEach((_, i) => expect(workouts.slice(i, i + 7).filter(w => w.type === 'training').length).toBeLessThanOrEqual(weeklyTrainingDays));
+  }
+  expect(summarizeSmartIdealFrequency('intermediate', options.trainingFocus)).toEqual(summarizeSmartIdealFrequency('intermediate'));
+});

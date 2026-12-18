@@ -15,7 +15,7 @@ The optional first name or nickname you enter during setup is used for greetings
 The app stores your training data locally on your device. This may include:
 
 - Workout data
-- Training history
+- Training history, including optional exercise notes
 - Bodyweight and body composition entries
 - Meet Planner attempts
 - Meet prep checklist state
@@ -65,6 +65,8 @@ Kelani contains no ads, analytics SDK, telemetry or tracking. Feedback and conta
 ## Update checks
 
 On Android, Kelani reads its own installation source locally to choose the update route. This requires no additional permission and does not send the installation source to the developer or an external service. The source is not included in training backups.
+
+After you close your fifth training summary, a Google Play installation may request an optional review through Google Play. Kelani stores a local flag to limit requests to one per installation. This flag is excluded from backup and sync. Kelani does not send workout details to Google for this request or learn whether you submitted a review.
 
 Play-delivered installations open Google Play when you choose to check for updates and do not make GitHub update requests. Opening Play uses Google’s service and its privacy terms. If the installation source cannot be determined, Kelani also avoids GitHub update requests and offers a link to Google Play.
 

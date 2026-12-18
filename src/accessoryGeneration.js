@@ -588,6 +588,7 @@ export function applyAccessoryPlanToWorkouts(
 
     return {
       ...generated,
+      ...(workout.exerciseNotes && { exerciseNotes: workout.exerciseNotes }),
       prepItems: mergeWorkoutPrepItems(workout, generated),
       warmups: primaryLiftBlock.warmups || generated.warmups || [],
       sets: primaryLiftBlock.sets || generated.sets || [],
