@@ -38,6 +38,9 @@ function parseArguments(argv, { localVersion } = {}) {
     if (argument === '--version' && value) {
       options.version = value;
       index += 1;
+    } else if (argument === '--channel' && ['github', 'izzy', 'all'].includes(value)) {
+      options.channel = value;
+      index += 1;
     } else if (argument === '--github-repo' && value) {
       options.githubRepository = value;
       repositoryWasExplicit = true;
@@ -156,19 +159,16 @@ function assertIzzyPage(html, version, repository) {
   return new URL(apkPath, izzyBaseUrl).toString();
 }
 
-function assertSameMetadata(githubMetadata, mirrorMetadata, version, mirror = 'IzzyOnDroid') {
-  for (const [label, metadata] of [
-    ['GitHub', githubMetadata],
-    [mirror, mirrorMetadata],
-  ]) {
-    if (
-      metadata.name !== packageName ||
-      metadata.versionName !== version ||
-      !/^\d+$/.test(metadata.versionCode)
-    ) {
-      fail(`${label} APK metadata does not match ${packageName} v${version}.`);
-    }
+function assertApkMetadata(metadata, version, label) {
+  if (metadata.name !== packageName || metadata.versionName !== version ||
+      !/^\d+$/.test(metadata.versionCode)) {
+    fail(`${label} APK metadata does not match ${packageName} v${version}.`);
   }
+}
+
+function assertSameMetadata(githubMetadata, mirrorMetadata, version, mirror = 'IzzyOnDroid') {
+  assertApkMetadata(githubMetadata, version, 'GitHub');
+  assertApkMetadata(mirrorMetadata, version, mirror);
 
   if (githubMetadata.versionCode !== mirrorMetadata.versionCode) {
     fail(
@@ -398,6 +398,7 @@ async function checkItchDistribution({ workDir, version, release, githubReposito
 async function checkDistribution({
   version,
   githubRepository,
+  channel = 'all',
   nowMs = Date.now(),
 }) {
   const tag = `v${version}`;
@@ -407,17 +408,42 @@ async function checkDistribution({
   const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'kelani-distribution-'));
 
   try {
-    const [release, izzyHtml] = await Promise.all([
-      fetchResponse(releaseApi, { accept: 'application/vnd.github+json', consume: r => r.json() }),
-      fetchResponse(izzyPageUrl, { accept: 'text/html', consume: r => r.text() }),
-    ]);
+    const release = await fetchResponse(releaseApi, {
+      accept: 'application/vnd.github+json', consume: r => r.json(),
+    });
 
     if (release.tag_name !== tag || release.draft || release.prerelease) {
       fail(`GitHub release ${tag} is missing or is not a final public release.`);
     }
 
     const assets = expectedGithubAssets(release, version);
-    const itch = await checkItchDistribution({ workDir, version, release, githubRepository });
+    const githubApkPath = path.join(workDir, 'github.apk');
+    const githubChecksumPath = path.join(workDir, 'github.apk.sha256');
+    await Promise.all([
+      download(assets.apk.browser_download_url, githubApkPath),
+      download(assets.checksum.browser_download_url, githubChecksumPath),
+    ]);
+    const githubHash = sha256File(githubApkPath);
+    const checksumText = fs.readFileSync(githubChecksumPath, 'utf8').trim();
+    if (checksumText.match(/^([0-9a-f]{64})\s+/i)?.[1]?.toLowerCase() !== githubHash) {
+      fail('GitHub checksum asset does not match the GitHub APK.');
+    }
+    const sdkDir = findAndroidSdk();
+    const githubMetadata = getApkMetadata(githubApkPath, sdkDir);
+    assertApkMetadata(githubMetadata, version, 'GitHub');
+    assertSignedV2(githubApkPath, sdkDir);
+    const verified = {
+      version, versionCode: githubMetadata.versionCode, packageName,
+      apkSha256: githubHash, certificateSha256: releaseCertificateSha256,
+    };
+    console.log(`✅ GitHub v${version} (${verified.versionCode}) verified, SHA-256: ${githubHash}`);
+    if (channel === 'github') return verified;
+
+    if (channel === 'all') fs.mkdirSync(path.join(workDir, 'itch'));
+    const itch = channel === 'all'
+      ? await checkItchDistribution({ workDir: path.join(workDir, 'itch'), version, release, githubRepository })
+      : undefined;
+    const izzyHtml = await fetchResponse(izzyPageUrl, { accept: 'text/html', consume: r => r.text() });
     assertIzzyIdentity(izzyHtml, trustedSourceRepository);
 
     if (!izzyListsVersion(izzyHtml, version)) {
@@ -453,55 +479,19 @@ async function checkDistribution({
       version,
       trustedSourceRepository
     );
-    const githubApkPath = path.join(workDir, 'github.apk');
-    const githubChecksumPath = path.join(workDir, 'github.apk.sha256');
     const izzyApkPath = path.join(workDir, 'izzy.apk');
-
-    const downloads = [download(izzyApkUrl, izzyApkPath)];
-    if (itch.version !== version) {
-      downloads.push(
-        download(assets.apk.browser_download_url, githubApkPath),
-        download(assets.checksum.browser_download_url, githubChecksumPath),
-      );
-    }
-    await Promise.all(downloads);
-
-    const githubHash = sha256File(githubApkPath);
+    await download(izzyApkUrl, izzyApkPath);
     const izzyHash = sha256File(izzyApkPath);
-    const checksumText = fs.readFileSync(githubChecksumPath, 'utf8').trim();
-    const checksumHash = checksumText.match(/^([0-9a-f]{64})\s+/i)?.[1]?.toLowerCase();
-
-    if (checksumHash !== githubHash) {
-      fail('GitHub checksum asset does not match the GitHub APK.');
-    }
 
     if (githubHash !== izzyHash) {
       fail(`APK hash differs: GitHub ${githubHash}, IzzyOnDroid ${izzyHash}.`);
     }
 
-    const sdkDir = findAndroidSdk();
-    const githubMetadata = getApkMetadata(githubApkPath, sdkDir);
     const izzyMetadata = getApkMetadata(izzyApkPath, sdkDir);
     assertSameMetadata(githubMetadata, izzyMetadata, version);
-    assertSignedV2(githubApkPath, sdkDir);
     assertSignedV2(izzyApkPath, sdkDir);
-
-    console.log('\n✅ Distribution integrity check passed');
-    console.log(`✅ GitHub: https://github.com/${githubRepository}/releases/tag/${tag}`);
-    console.log(`✅ IzzyOnDroid: ${izzyPageUrl}`);
-    console.log(`✅ Package: ${packageName}`);
-    console.log(`✅ Version: ${version} (${githubMetadata.versionCode})`);
-    console.log(`✅ APK SHA-256: ${githubHash}`);
-    console.log(`✅ Certificate SHA-256: ${releaseCertificateSha256}`);
-
-    return {
-      version,
-      versionCode: githubMetadata.versionCode,
-      packageName,
-      apkSha256: githubHash,
-      certificateSha256: releaseCertificateSha256,
-      itch,
-    };
+    console.log(`✅ IzzyOnDroid matches GitHub: ${izzyPageUrl}`);
+    return { ...verified, itch };
   } finally {
     fs.rmSync(workDir, { recursive: true, force: true });
   }

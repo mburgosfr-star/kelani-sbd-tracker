@@ -241,3 +241,22 @@ test('never replays an ambiguous itch.io POST on a network failure', async () =>
   await expect(fetchItchDownload(send, '/download_url', { wait: vi.fn() })).rejects.toThrow('fetch failed');
   expect(send).toHaveBeenCalledTimes(1);
 });
+
+test.each(['github', 'izzy', 'all'])('selects the requested distribution scope %s', channel => {
+  expect(parseArguments(['--channel', channel, '--version', '2.0.96'])).toEqual({
+    channel, version: '2.0.96', githubRepository: repository,
+  });
+});
+
+test('rejects unknown and incomplete distribution scopes', () => {
+  expect(() => parseArguments(['--channel', 'other'])).toThrow(/Unknown/);
+  expect(() => parseArguments(['--channel'])).toThrow(/incomplete/);
+});
+
+test('only the weekly job adds IzzyOnDroid, never itch.io', () => {
+  const workflow = require('node:fs').readFileSync('.github/workflows/distribution-integrity.yml', 'utf8');
+  expect(workflow.match(/- cron: .*/g)).toEqual(["- cron: '23 6 * * *'", "- cron: '41 8 * * 1'"]);
+  expect(workflow).toContain("CHANNEL: ${{ github.event.schedule == '41 8 * * 1' && 'izzy' || 'github' }}");
+  expect(workflow).toContain('npm run distribution:check -- --channel "$CHANNEL"');
+  expect(workflow).not.toContain('itch.io');
+});
