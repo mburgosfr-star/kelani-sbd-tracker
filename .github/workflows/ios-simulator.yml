@@ -1,0 +1,63 @@
+name: iOS simulator smoke test
+on:
+  push:
+    branches: [codex/ios-simulator]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  simulator:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: 22
+      - name: Generate the simulator project
+        run: |
+          xcodebuild -version
+          npm ci --no-audit --no-fund
+          npm run build
+          ./node_modules/.bin/cap add ios --packagemanager SPM
+      - name: Build and launch on an available iPhone
+        shell: bash
+        run: |
+          set -euo pipefail
+          device=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          devices = json.load(sys.stdin)["devices"]
+          print(next(d["udid"] for runtime, group in devices.items() if ".iOS-" in runtime
+                     for d in group if d["name"].startswith("iPhone")))')
+
+          xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App \
+            -configuration Debug -destination "platform=iOS Simulator,id=$device" \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" CODE_SIGNING_ALLOWED=NO build
+          xcrun simctl bootstatus "$device" -b
+          xcrun simctl install "$device" "$RUNNER_TEMP/DerivedData/Build/Products/Debug-iphonesimulator/App.app"
+          xcrun simctl launch "$device" com.kelani.sbdtracker -AppleLanguages '(en)' -AppleLocale en_US
+
+          cat > "$RUNNER_TEMP/welcome.swift" <<'SWIFT'
+          import Foundation
+          import Vision
+
+          let request = VNRecognizeTextRequest()
+          request.recognitionLevel = .accurate
+          let url = URL(fileURLWithPath: CommandLine.arguments[1])
+          try VNImageRequestHandler(url: url, options: [:]).perform([request])
+          let lines = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string.lowercased() }
+          print(lines)
+          exit(lines.contains { $0.contains("get started") } ? 0 : 1)
+          SWIFT
+          swiftc "$RUNNER_TEMP/welcome.swift" -o "$RUNNER_TEMP/welcome"
+          for attempt in {1..10}; do
+            xcrun simctl io "$device" screenshot "$RUNNER_TEMP/screen.png"
+            if "$RUNNER_TEMP/welcome" "$RUNNER_TEMP/screen.png"; then exit 0; fi
+            sleep 3
+          done
+          echo "::error::The welcome screen was not detected"
+          exit 1
