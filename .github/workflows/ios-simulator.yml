@@ -34,7 +34,7 @@ jobs:
           print(next(d["udid"] for runtime, group in devices.items() if ".iOS-" in runtime
                      for d in group if d["name"].startswith("iPhone")))')
 
-          xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App \
+          xcodebuild -quiet -disablePackageRepositoryCache -scmProvider system -clonedSourcePackagesDirPath "$RUNNER_TEMP/SwiftPackages" -project ios/App/App.xcodeproj -scheme App \
             -configuration Debug -destination "platform=iOS Simulator,id=$device" \
             -derivedDataPath "$RUNNER_TEMP/DerivedData" CODE_SIGNING_ALLOWED=NO build
           xcrun simctl bootstatus "$device" -b
