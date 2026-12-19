@@ -20,6 +20,15 @@ export function isInvalidProfileSyncSession(error) {
   return invalidRefreshCodes.has(error?.code);
 }
 
+// A late refresh must not put a credential back after sign-out.
+const generations = new WeakMap();
+export async function clearProfileSyncSession(store) {
+  if (!store) return;
+  generations.set(store, (generations.get(store) || 0) + 1);
+  pendingRestores.delete(store);
+  await store.clearCredential();
+}
+
 export async function saveProfileSyncSession(store, session, issuer) {
   if (!store || !session.refreshToken) throw new Error('Secure sign-in storage unavailable');
   await store.saveCredential({
@@ -32,7 +41,9 @@ export async function saveProfileSyncSession(store, session, issuer) {
 export async function refreshProfileSyncSession({ store, service, session, force = false }) {
   if (!force && !(session.expiresAt <= Date.now() + 30000)) return session;
   if (!session.refreshToken || typeof service.refreshSession !== 'function') return session;
+  const generation = generations.get(store);
   const refreshed = await service.refreshSession(session.refreshToken);
+  if (generation !== generations.get(store)) throw new Error('Session cleared during refresh');
   if (refreshed.account !== session.account) throw new Error('Unexpected refreshed account');
   const next = { ...refreshed, email: session.email, remembered: session.remembered };
   if (next.remembered) await saveProfileSyncSession(store, next, service.sessionIssuer);
@@ -40,7 +51,9 @@ export async function refreshProfileSyncSession({ store, service, session, force
 }
 
 async function restoreCredential({ store, service, account }) {
+  const generation = generations.get(store);
   const { credential } = await store.loadCredential();
+  if (generation !== generations.get(store)) return null;
   if (!credential) return null;
   let saved;
   try {
@@ -50,7 +63,7 @@ async function restoreCredential({ store, service, account }) {
   }
   if (!saved || saved.account !== account || saved.issuer !== service.sessionIssuer ||
       typeof saved.refreshToken !== 'string' || !saved.refreshToken || typeof saved.email !== 'string') {
-    await store.clearCredential();
+    await clearProfileSyncSession(store);
     return null;
   }
   return refreshProfileSyncSession({

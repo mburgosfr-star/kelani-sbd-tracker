@@ -19,7 +19,7 @@ import { getBackupHistoryIO, writeVerifiedNativeBackup } from './backupHistorySt
 import BackupHistoryModal from './BackupHistoryModal';
 import ProfileSyncSection from './ProfileSyncSection';
 import { browserCredentialStore } from './browserSyncCredential';
-import { PROFILE_SYNC_PREFERENCE_KEY, readProfileSyncPreference, restoreProfileSyncSession, refreshProfileSyncSession } from './profileSyncSession';
+import { PROFILE_SYNC_PREFERENCE_KEY, clearProfileSyncSession, readProfileSyncPreference, restoreProfileSyncSession, refreshProfileSyncSession } from './profileSyncSession';
 import { getProfileSyncErrorKey, PROFILE_SYNC_RECOVERY_KEY, synchronizeInitialProfile } from './initialProfileSync';
 import { responsiveFontSize } from './responsiveTypography';
 import { getDesktopBridge, isDesktopRuntime, DESKTOP_AUTOMATIC_BACKUP_PATH } from './desktopRuntime';
@@ -11841,7 +11841,7 @@ export default function App({ syncService = null } = {}) {
   const syncConfirmation = useRef(null);
   const [syncReviewRequest, setSyncReviewRequest] = useState(null);
   const [syncSettingsHost, setSyncSettingsHost] = useState(null);
-  const credentialStore = Capacitor.getPlatform() === 'android' && Capacitor.isPluginAvailable('ProfileSyncCredential')
+  const credentialStore = ['android', 'ios'].includes(Capacitor.getPlatform()) && Capacitor.isPluginAvailable('ProfileSyncCredential')
     ? ProfileSyncCredential : globalThis.kelaniDesktop
       ? globalThis.kelaniDesktop.profileSyncCredential
       : Capacitor.getPlatform() === 'web' ? browserCredentialStore : null;
@@ -13718,7 +13718,7 @@ async function handleResetApp() {
   if (syncService && credentialStore) {
     resetting.current = true;
     try {
-      await credentialStore.clearCredential();
+      await clearProfileSyncSession(credentialStore);
     } catch {
       setResetCredentialError(true);
       return;

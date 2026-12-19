@@ -22,8 +22,28 @@ function circles() {
     .filter(button => button.querySelector('[data-testid="workout-circle-reps"]'));
 }
 
-export async function exercise() {
+// Only injected into the disposable simulator build. Never touch an existing entry.
+const nativeCredential = (method, options = {}) =>
+  window.Capacitor.nativePromise('ProfileSyncCredential', method, options);
+
+async function checkKeychain(restarted, invoke) {
+  const sample = 'simulator-only-keychain-test';
+  const existing = (await invoke('loadCredential')).credential;
+  if (!restarted) {
+    if (existing) throw new Error('Expected empty simulator Keychain');
+    await invoke('saveCredential', { credential: sample });
+    return;
+  }
+  if (existing !== sample) throw new Error('Keychain restart');
+  await invoke('saveCredential', { credential: sample + '-updated' });
+  if ((await invoke('loadCredential')).credential !== sample + '-updated') throw new Error('Keychain update');
+  await invoke('clearCredential');
+  if ((await invoke('loadCredential')).credential) throw new Error('Keychain removal');
+}
+
+export async function exercise(invoke = nativeCredential) {
   const expected = localStorage.getItem(marker);
+  await checkKeychain(Boolean(expected), invoke);
   if (expected) {
     await waitFor('Workout or dashboard', () => circles().length || document.querySelector('.dashboard-resume'));
     if (!circles().length) await press('Resume workout');

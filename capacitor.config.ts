@@ -4,6 +4,7 @@ const config: CapacitorConfig = {
   appId: 'com.kelani.sbdtracker',
   appName: 'Kelani SBD Tracker',
   webDir: 'build',
+  ios: { loggingBehavior: 'none' },
   plugins: {
     SystemBars: {
       style: 'DARK',

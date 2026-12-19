@@ -9,7 +9,7 @@ import { getSmartLiftSetsFromSnapshot } from './workoutHistoryStats';
 import { formatWeightFromKg } from './workoutUnits';
 
 import {
-  PROFILE_SYNC_PREFERENCE_KEY, readProfileSyncPreference, isInvalidProfileSyncSession, refreshProfileSyncSession,
+  PROFILE_SYNC_PREFERENCE_KEY, clearProfileSyncSession, readProfileSyncPreference, isInvalidProfileSyncSession, refreshProfileSyncSession,
   restoreProfileSyncSession, saveProfileSyncSession,
 } from './profileSyncSession';
 
@@ -336,7 +336,7 @@ export default function ProfileSyncSection({
         setSession(null);
         setRecoveries([]);
         try {
-          await credentialStore?.clearCredential();
+          await clearProfileSyncSession(credentialStore);
         } catch {
           setError(t.profileSyncRememberError);
           return;
@@ -392,7 +392,7 @@ export default function ProfileSyncSection({
 
   async function forgetSession() {
     try {
-      await credentialStore?.clearCredential();
+      await clearProfileSyncSession(credentialStore);
     } catch {
       setError(t.profileSyncRememberError);
       return;
@@ -412,7 +412,7 @@ export default function ProfileSyncSection({
     const enabled = event.target.checked;
     perform(async () => {
       if (!enabled) {
-        if (credentialStore) await credentialStore.clearCredential();
+        if (credentialStore) await clearProfileSyncSession(credentialStore);
         setSession(null);
         setRecoveries([]);
         setRemember(false);
@@ -472,12 +472,12 @@ export default function ProfileSyncSection({
         try {
           await saveProfileSyncSession(credentialStore, signedIn, service.sessionIssuer);
         } catch {
-          await credentialStore.clearCredential();
+          await clearProfileSyncSession(credentialStore);
           signedIn.remembered = false;
           setError(t.profileSyncRememberError);
         }
       } else if (credentialStore && (!credentialStore.browser || secureStorage)) {
-        await credentialStore.clearCredential();
+        await clearProfileSyncSession(credentialStore);
       }
       if (welcome) persist({ ...preference, enabled: true, account: verified.account });
       setSession(signedIn);

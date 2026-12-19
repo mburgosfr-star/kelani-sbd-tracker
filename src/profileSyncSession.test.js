@@ -1,5 +1,5 @@
 import {
-  isInvalidProfileSyncSession, refreshProfileSyncSession, restoreProfileSyncSession, saveProfileSyncSession,
+  clearProfileSyncSession, isInvalidProfileSyncSession, refreshProfileSyncSession, restoreProfileSyncSession, saveProfileSyncSession,
 } from './profileSyncSession';
 
 const previous = {
@@ -86,4 +86,18 @@ test('opening the account during reconnect shares one refresh token rotation', a
   expect(automatic).toEqual(manual);
   expect(service.refreshSession).toHaveBeenCalledTimes(1);
   expect(JSON.parse((await store.loadCredential()).credential).refreshToken).toBe(refreshed.refreshToken);
+});
+
+test('signing out while a refresh is pending prevents a late credential write', async () => {
+  const store = credentialStore();
+  let finish;
+  const service = { refreshSession: () => new Promise(resolve => { finish = resolve; }) };
+  const pending = refreshProfileSyncSession({
+    store, service, session: { ...previous, remembered: true }, force: true,
+  });
+  await clearProfileSyncSession(store);
+  finish(refreshed);
+  await expect(pending).rejects.toThrow('Session cleared');
+  expect(store.saveCredential).not.toHaveBeenCalled();
+  expect((await store.loadCredential()).credential).toBeUndefined();
 });

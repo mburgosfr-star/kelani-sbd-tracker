@@ -1388,3 +1388,55 @@ test('iOS temporary sign-in syncs without keeping credentials and preserves trai
     platform.mockRestore();
   }
 }, 20000);
+
+test('device sign-in requires consent, restores a rotated session and clears it when sync is disabled', async () => {
+  const account = 'fixture-account';
+  let saved;
+  const store = {
+    available: async () => ({ available: true }),
+    loadCredential: async () => ({ credential: saved }),
+    saveCredential: async ({ credential }) => { saved = credential; },
+    clearCredential: async () => { saved = undefined; },
+  };
+  const service = {
+    sessionIssuer: 'https://fictional.example.test',
+    requestCode: async () => {},
+    verifyCode: async () => ({ account, token: 'access-only', refreshToken: 'first-refresh' }),
+    refreshSession: vi.fn(async () => ({ account, token: 'next-access', refreshToken: 'next-refresh' })),
+    signOutDevice: vi.fn(),
+  };
+  localStorage.setItem('kelani-profile-sync-v1', JSON.stringify({ enabled: true, account }));
+  replaceProfile(localStorage, fixture);
+  const original = readProfile(localStorage);
+  const Modal = ({ children }) => children;
+  function DeviceAccount() {
+    const [session, setSession] = React.useState(null);
+    const [preference, setPreference] = React.useState(() => readProfileSyncPreference(localStorage));
+    return <ProfileSyncSection session={session} setSession={setSession} t={translations.en}
+      preference={preference} setPreference={setPreference} service={service}
+      storage={localStorage} credentialStore={store}
+      trigger={open => <button onClick={open}>Account</button>}
+      Modal={Modal} buttonStyle={() => ({})} />;
+  }
+  const first = render(<DeviceAccount />);
+  fireEvent.click(screen.getByText('Account'));
+  const remember = await screen.findByLabelText('Stay signed in on this device');
+  await waitFor(() => expect(remember).toBeEnabled());
+  expect(remember).not.toBeChecked();
+  expect(saved).toBeUndefined();
+  fireEvent.click(remember);
+  await signIn(screen.getByRole('dialog'));
+  expect(JSON.parse(saved)).toEqual({ account, email: fixtureEmail, issuer: service.sessionIssuer, refreshToken: 'first-refresh' });
+  first.unmount();
+  render(<DeviceAccount />);
+  fireEvent.click(screen.getByText('Account'));
+  await screen.findByText('Sign out on this device');
+  expect(service.refreshSession).toHaveBeenCalledWith('first-refresh');
+  expect(JSON.parse(saved).refreshToken).toBe('next-refresh');
+  fireEvent.click(screen.getByLabelText('Enable sync'));
+  await waitFor(() => expect(service.signOutDevice).toHaveBeenCalledWith('next-access'));
+  expect(saved).toBeUndefined();
+  expect(readProfileSyncPreference(localStorage).enabled).toBe(false);
+  expect(readProfile(localStorage)).toEqual(original);
+  expect(JSON.stringify(localStorage)).not.toMatch(/first-refresh|next-refresh|access-only|next-access/);
+});
