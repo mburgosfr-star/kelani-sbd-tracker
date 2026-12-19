@@ -1,3 +1,5 @@
+import { createWorkoutSetup } from './workoutSetup';
+import { Capacitor } from '@capacitor/core';
 import { webcrypto } from 'node:crypto';
 import React from 'react';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -146,6 +148,10 @@ test('the ordinary App transfers an existing profile into empty onboarding after
     prs: before.prs, restTimeSeconds: before.restTimeSeconds,
   });
   restarted.unmount();
+  await verifyEmptyDeviceRestore(service);
+}, 12000);
+
+async function verifyEmptyDeviceRestore(service) {
   localStorage.clear();
   localStorage.setItem('language', 'en');
   render(<App syncService={service} />);
@@ -168,7 +174,7 @@ test('the ordinary App transfers an existing profile into empty onboarding after
   expect(restored.restTimeSeconds).not.toBe(fixture.restTimeSeconds);
   expect(service.readInitialProfile.mock.calls.at(-1)[0].token).not.toBe(service.seedInitialProfile.mock.calls[0][0].token);
   expect(Object.values(localStorage).join(' ')).not.toMatch(/fixture-token/);
-}, 12000);
+}
 
 test('a profile which appeared locally during the download is kept', async () => {
   localStorage.clear();
@@ -1334,3 +1340,51 @@ test('a local recovery timeout is distinguished from a server timeout', () => {
   expect(getProfileSyncErrorKey(new DOMException('archive', 'RecoveryTimeoutError'))).toBe('profileSyncRecoveryTimeout');
   expect(getProfileSyncErrorKey(new DOMException('fetch', 'TimeoutError'))).toBe('profileSyncTimeout');
 });
+
+test('iOS temporary sign-in syncs without keeping credentials and preserves training on restart and sign-out', async () => {
+  const platform = vi.spyOn(Capacitor, 'getPlatform').mockReturnValue('ios');
+  const service = startedService();
+  const verify = service.verifyCode.getMockImplementation();
+  service.verifyCode.mockImplementation(async (...args) => ({
+    ...await verify(...args), refreshToken: 'fictional-refresh', expiresAt: Date.now() + 3600000,
+  }));
+  service.signOutDevice = vi.fn(async () => {});
+  service.refreshSession = vi.fn();
+  const openAccount = async () => {
+    fireEvent.click(await screen.findByRole('button', { name: 'Settings' }, { timeout: 5000 }));
+    fireEvent.click(screen.getByRole('button', { name: 'Kelani Account' }));
+    return screen.getByRole('dialog', { name: 'Kelani Account' });
+  };
+  try {
+    localStorage.setItem('language', 'en');
+    replaceProfile(localStorage, { ...fixture, workoutSetup: createWorkoutSetup() });
+    const first = render(<App syncService={service} />);
+    const dialog = await openAccount();
+    const before = readProfile(localStorage);
+    const enabled = within(dialog).getByLabelText('Enable sync');
+    expect(enabled).not.toBeChecked();
+    fireEvent.click(enabled);
+    await within(dialog).findByLabelText('Email address');
+    expect(within(dialog).queryByText(/Stay signed in/i)).toBeNull();
+    fireEvent.click(await signIn(dialog));
+    await within(dialog).findByText(translations.en.profileSyncUploaded);
+    expect(service.seedInitialProfile.mock.calls[0][1].profile.history).toEqual(fixture.history);
+    expect(JSON.stringify(localStorage)).not.toMatch(/fixture-token-|fictional-refresh/);
+    first.unmount();
+    const restarted = render(<App syncService={service} />);
+    const reopened = await openAccount();
+    await within(reopened).findByLabelText('Email address');
+    expect(service.refreshSession).not.toHaveBeenCalled();
+    expect(readProfile(localStorage).history).toEqual(before.history);
+    await signIn(reopened);
+    fireEvent.click(within(reopened).getByRole('button', { name: 'Sign out on this device' }));
+    await waitFor(() => expect(service.signOutDevice).toHaveBeenCalledWith('fixture-token-2'));
+    await within(reopened).findByLabelText('Email address');
+    expect(readProfile(localStorage)).toEqual(before);
+    expect(JSON.stringify(localStorage)).not.toMatch(/fixture-token-|fictional-refresh/);
+    restarted.unmount();
+    await verifyEmptyDeviceRestore(service);
+  } finally {
+    platform.mockRestore();
+  }
+}, 20000);
