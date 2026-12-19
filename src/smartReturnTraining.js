@@ -1,3 +1,4 @@
+import { openExtraWarmups, positionExtraWarmups } from './extraWarmups';
 import { normalizeWeightRounding } from './weightRounding';
 import { roundTrainingWeight } from './workoutUnits';
 import { WORKOUT_GRID_COLUMNS, WORKOUT_VOLUME_MIN_SETS, completeWorkoutVolumeGrid } from './workoutGridPolicy';
@@ -214,7 +215,7 @@ export function hasOpenLoad(block) {
 export function adjustRemainingLoads(workout, choices, ongoing = false) {
   if (workout?.type !== 'training' || workout.completed || !workout.lifts?.some(hasOpenLoad)) return workout;
   const started = workout.lifts.some(block =>
-    block.warmups?.some(recorded) || block.sets.some(recorded) || block.prepItems?.some(item => item.done)
+    block.warmups?.some(set => recorded(set) || set.extraWarmup) || block.sets.some(recorded) || block.prepItems?.some(item => item.done)
   ) || workout.prepItems?.some(item => item.done);
   const baseline = restoreSmartReturnTraining(workout);
   const reductions = normalizeLiftReductions({ ...workout.liftReductions, ...choices });
@@ -237,8 +238,8 @@ export function adjustRemainingLoads(workout, choices, ongoing = false) {
     // Never reintroduce a warm-up once the work sets have started.
     const warmups = block.sets.some(recorded) || (previous.length && logged.length === previous.length)
       ? previous
-      : [...logged, ...(target.warmups || []).filter(set => !recorded(set) &&
-          set.weight > (logged.at(-1)?.weight || 0))];
+      : positionExtraWarmups([...logged, ...(target.warmups || []).filter(set => !set.extraWarmup && !recorded(set) &&
+          set.weight > (logged.at(-1)?.weight || 0)), ...openExtraWarmups(previous, sets)]);
     return { ...block, sets, warmups };
   });
   if (!lifts.some(block => reductions[block.lift] ||
@@ -287,8 +288,9 @@ export function rebaseReducedLoads(workout, baseline) {
     });
     const logged = (block.warmups || []).filter(recorded);
     const warmups = block.sets.some(recorded) || (logged.length && logged.length === block.warmups.length)
-      ? block.warmups : [...logged, ...(target.warmups || []).filter(set => !recorded(set) &&
-          (set.weightLimitUnavailable || set.weight > (logged.at(-1)?.weight || 0)))];
+      ? block.warmups : positionExtraWarmups([...logged, ...(target.warmups || []).filter(set => !set.extraWarmup && !recorded(set) &&
+          (set.weightLimitUnavailable || set.weight > (logged.at(-1)?.weight || 0))),
+          ...openExtraWarmups(block.warmups || [], sets)]);
     return { ...block, sets, warmups };
   });
   return { ...workout, smartReturnBaseline: baseline, lifts, sets: lifts[0].sets, warmups: lifts[0].warmups };

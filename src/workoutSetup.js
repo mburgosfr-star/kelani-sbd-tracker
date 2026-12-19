@@ -1,3 +1,5 @@
+import { optionalAccessories, optionalPreparation } from './exerciseLibrary';
+
 // User-owned workout structure.  Loads and percentages remain Kelani's job;
 // this file only describes which optional movements the lifter wants to do.
 
@@ -82,8 +84,8 @@ function allUniqueExercises(catalog) {
   });
 }
 
-const ALL_PREPARATION_EXERCISES = allUniqueExercises(PREPARATION_CATALOG_BY_LIFT);
-const ALL_ACCESSORY_EXERCISES = allUniqueExercises(ACCESSORY_CATALOG_BY_LIFT);
+const ALL_PREPARATION_EXERCISES = [...allUniqueExercises(PREPARATION_CATALOG_BY_LIFT), ...optionalPreparation];
+const ALL_ACCESSORY_EXERCISES = [...allUniqueExercises(ACCESSORY_CATALOG_BY_LIFT), ...optionalAccessories];
 
 // Every exercise is deliberately available for every big lift. The lift
 // grouping describes when it is shown in a workout, not who is allowed to use
@@ -129,6 +131,44 @@ function normalizeEntry(entry, template) {
   return { key: template.key, sets, reps, durationSeconds };
 }
 
+export const liftCombinations = [
+  ['Squat', 'Bench'], ['Squat', 'Deadlift'], ['Bench', 'Deadlift'], BIG_LIFTS,
+];
+
+export function combinationKey(lifts) {
+  return BIG_LIFTS.filter(lift => lifts.includes(lift)).join('+');
+}
+
+function normalizeCombinations(value, sections) {
+  const result = {};
+  for (const lifts of liftCombinations) {
+    const id = combinationKey(lifts);
+    const saved = value?.[id];
+    if (!saved) continue;
+    const plan = {};
+    for (const section of ['preparation', 'accessories']) {
+      const byLift = sections[section].byLift;
+      const choices = Object.entries(saved[section] || {}).filter(([key, lift]) =>
+        lifts.includes(lift) && byLift[lift].some(item => item.key === key) &&
+        lifts.some(other => other !== lift && byLift[other].some(item => item.key === key)));
+      if (choices.length) plan[section] = Object.fromEntries(choices);
+    }
+    if (Array.isArray(saved.order)) {
+      const keys = new Set(lifts.flatMap(lift => sections.accessories.byLift[lift].map(item => item.key)));
+      const order = [...new Set(saved.order.filter(key => keys.has(key)))];
+      if (order.length) plan.order = order;
+    }
+    if (Object.keys(plan).length) result[id] = plan;
+  }
+  return result;
+}
+
+export function doseSource(setup, section, lifts, key) {
+  const preferred = setup?.combinations?.[combinationKey(lifts)]?.[section]?.[key];
+  const has = lift => setup?.[section]?.byLift?.[lift]?.some(item => item.key === key);
+  return lifts.includes(preferred) && has(preferred) ? preferred : lifts.find(has);
+}
+
 export function normalizeWorkoutSetup(value, legacy = {}) {
   const fallback = createWorkoutSetup({ ...legacy, meetDayEnabled: legacy.meetDayEnabled !== false });
   if (!value || typeof value !== 'object') return fallback;
@@ -146,7 +186,7 @@ export function normalizeWorkoutSetup(value, legacy = {}) {
       }).filter(Boolean)];
     })),
   });
-  return {
+  const setup = {
     version: 1,
     ...frequencyPreference(value.weeklyTrainingDays),
     trainingApproach: value.trainingApproach === 'powerbuilding' ? 'powerbuilding' : 'powerlifting',
@@ -155,18 +195,30 @@ export function normalizeWorkoutSetup(value, legacy = {}) {
     preparation: normalizeSection(value.preparation, PREPARATION_CATALOG, fallback.preparation),
     accessories: normalizeSection(value.accessories, ACCESSORY_CATALOG, fallback.accessories),
   };
+  if (value.combinations) {
+    const combinations = normalizeCombinations(value.combinations, setup);
+    if (Object.keys(combinations).length) setup.combinations = combinations;
+  }
+  return setup;
 }
 
 function resolveItems(setup, section, catalog, lifts) {
   const normalized = normalizeWorkoutSetup(setup);
   if (!normalized[section]?.enabled) return [];
+  const plan = normalized.combinations?.[combinationKey(lifts || [])];
   const seen = new Set();
-  return (lifts || []).flatMap(lift => (normalized[section].byLift[lift] || []).map(entry => {
+  const items = (lifts || []).flatMap(lift => (normalized[section].byLift[lift] || []).map(entry => {
     if (seen.has(entry.key)) return null;
+    const source = plan?.[section]?.[entry.key];
+    const target = source ? normalized[section].byLift[source].find(item => item.key === entry.key) : entry;
     seen.add(entry.key);
     const template = (catalog[lift] || []).find(item => item.key === entry.key);
-    return template ? { ...template, ...entry } : null;
+    return template ? { ...template, ...target } : null;
   }).filter(Boolean));
+  const order = section === 'accessories' && plan?.order;
+  if (!order) return items;
+  const rank = new Map(order.map((key, index) => [key, index]));
+  return items.sort((a, b) => (rank.get(a.key) ?? Infinity) - (rank.get(b.key) ?? Infinity));
 }
 
 export function getWorkoutPreparation(setup, lifts) {
@@ -182,6 +234,7 @@ export function applyWorkoutPreset(setup, preset) {
   const defaults = createWorkoutSetup(setup);
   if (preset === 'standard') return { ...defaults, cooldown: { enabled: false, byLift: { All: [] } } };
   const plan = normalizeWorkoutSetup(setup);
+  delete plan.combinations;
   plan.preparation.enabled = true;
   plan.accessories.enabled = true;
   plan.preparation.byLift.Squat = entriesFor(PREPARATION_CATALOG,
@@ -196,6 +249,7 @@ export function applyWorkoutPreset(setup, preset) {
 
 export function identifyWorkoutPreset(setup) {
   const plan = normalizeWorkoutSetup(setup);
+  if (plan.combinations) return 'custom';
   const signature = value => JSON.stringify([value.preparation, value.accessories,
     value.cooldown ?? { enabled: false, byLift: { All: [] } }]);
   return ['core', 'standard'].find(key =>

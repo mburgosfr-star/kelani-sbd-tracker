@@ -1274,7 +1274,9 @@ test('set taps during a preference upload preserve the local workout and do not 
   saved = saveProfile(storage, data, saved);
   expect(await device.sync(options)).toBe('uploaded');
   expect(options.validateProfile).not.toHaveBeenCalled();
-  data = { ...data, workoutSetup: { meetDayEnabled: true } };
+  data = { ...data, workoutSetup: { meetDayEnabled: true, combinations: {
+    'Squat+Deadlift': { order: ['deadBug', 'sidePlank'], preparation: { catCamel: 'Squat' } },
+  } } };
   saved = saveProfile(storage, data, saved);
   expect(await device.sync(options)).toBe('uploaded');
   expect((await service.readInitialProfile()).profile.workoutSetup).toEqual(data.workoutSetup);

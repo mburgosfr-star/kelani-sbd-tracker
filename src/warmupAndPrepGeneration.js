@@ -509,7 +509,7 @@ export function getWorkoutSetGroupEntries(sets = [], currentSet = {}) {
 
   return sets
     .map((groupSet, groupIndex) => ({ set: groupSet, index: groupIndex }))
-    .filter(({ set }) => ['backoff', 'workSets'].includes(set.labelKey));
+    .filter(({ set }) => !set.extraWorkSet && ['backoff', 'workSets'].includes(set.labelKey));
 }
 
 export function getWorkoutSetGroupLabel(currentSet = {}, sets = [], t) {

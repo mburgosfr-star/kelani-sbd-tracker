@@ -79,6 +79,17 @@ test.each(['nl', 'en', 'ca'])('dashboard action follows current session state in
   fireEvent.click(screen.getByRole('button', { name: t.dashboardStartWorkout }));
   rerender(action({ type: 'training', lifts: [{ prepItems: [{ done: true }] }] }));
   fireEvent.click(screen.getByRole('button', { name: t.dashboardResumeWorkout }));
+  const partial = { type: 'training', prepItems: [{ done: true }],
+    lifts: [{ warmups: [{ done: true }], sets: [{ skipped: true }] }, { sets: [{}] }],
+    accessories: [{ done: [false, true] }], cooldownItems: [{ done: false }] };
+  rerender(action(partial));
+  const resume = screen.getByRole('button', { name: t.dashboardResumeWorkout });
+  expect(resume.textContent).toContain('4/7');
+  expect(resume.getAttribute('aria-description')).toBe(t.dashboardCircleProgress(4, 7));
+  rerender(<DashboardWorkoutAction workout={partial} t={t} preview />);
+  expect(screen.queryByText('4/7')).toBeNull();
+  rerender(action({ type: 'training', sets: [{ done: true }] }));
+  expect(screen.getByText('1/1')).toBeTruthy();
   rerender(action({ type: 'rest' }));
   fireEvent.click(screen.getByRole('button', { name: t.dashboardOpenRest }));
   expect(opened).toBe(3);

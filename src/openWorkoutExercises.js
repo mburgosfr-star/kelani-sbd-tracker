@@ -69,6 +69,13 @@ export function updateOpenExercises(workout, generated, active = true) {
     remaining.delete(old.key);
   }
   accessories.push(...remaining.values());
+  // Keep logged cards in place. Reorder the remaining cards by the saved
+  // exercise keys, including partially logged cards with their original sets.
+  const order = new Map(generated.accessories.map((item, index) => [item.key, index]));
+  const movable = item => order.has(item.key) && item.done.some((done, i) =>
+    !done && !item.skipped?.[i] && !item.failed?.[i]);
+  const pending = accessories.filter(movable).sort((a, b) => order.get(a.key) - order.get(b.key));
+  let cursor = 0;
   const cooldown = (generated.cooldownItems || []).map(item => {
     const old = workout.cooldownItems?.find(entry => entry.labelKey === item.labelKey);
     if (!active || !old || old.done) return item;
@@ -77,7 +84,7 @@ export function updateOpenExercises(workout, generated, active = true) {
   });
   const exercises = {
     prepItems: checklist(workout.prepItems, generated.prepItems),
-    accessories,
+    accessories: accessories.map(item => movable(item) ? pending[cursor++] : item),
     cooldownItems: checklist(workout.cooldownItems, cooldown),
   };
   return { ...workout, ...exercises, ...(workout.smartReturnBaseline && {

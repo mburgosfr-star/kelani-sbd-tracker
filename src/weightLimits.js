@@ -1,3 +1,4 @@
+import { openExtraWarmups, positionExtraWarmups } from './extraWarmups';
 import { rebaseReducedLoads } from './smartReturnTraining';
 import { normalizeWeightRounding } from './weightRounding';
 import { generateWarmups } from './warmupAndPrepGeneration';
@@ -156,7 +157,7 @@ export function applyWorkoutWeightLimits(workout, limits, bodyWeight, rounding, 
     const previousWarmups = block.warmups || [];
     let warmups = previousWarmups;
     if (maximum < 20) {
-      warmups = previousWarmups.map(set => finalized(set) || set.weightLimitUnavailable ? set : {
+      warmups = previousWarmups.filter(set => !set.extraWarmup || finalized(set)).map(set => finalized(set) || set.weightLimitUnavailable ? set : {
         ...set, weight: 0, originalWeight: 0, weightLimitWarmupWeight: set.weight, weightLimitUnavailable: true,
       });
     } else if ((firstWork?.weightLimitPrescription || firstWork?.weightLimitDisabled || originalSets.some(set => set.weightLimitPrescription) || previousWarmups.some(set => set.weightLimitUnavailable)) &&
@@ -168,15 +169,16 @@ export function applyWorkoutWeightLimits(workout, limits, bodyWeight, rounding, 
       const lastRecordedWeight = Number(last?.originalWeight ?? last?.weight) || 0;
       const open = generateWarmups(sets).filter(set => set.weight > lastRecordedWeight);
       warmups = [...recorded, ...open.map(set => previousWarmups.find(previous =>
-        !finalized(previous) && !previous.weightLimitUnavailable &&
+        !previous.extraWarmup && !finalized(previous) && !previous.weightLimitUnavailable &&
         (previous.originalWeight ?? previous.weight) === set.weight && previous.weight <= maximum && (previous.plannedReps ?? previous.reps) === set.reps
       ) || set)];
 
-      if (!activeLifts && !block.smartPrescription?.fixedBackoffCount && block.smartPrescription?.completeGrid && !sets.some(setHasUserState) &&
+      if (!activeLifts && !recorded.some(set => set.extraWarmup) && !block.smartPrescription?.fixedBackoffCount && block.smartPrescription?.completeGrid && !sets.some(setHasUserState) &&
           (sets.length + warmups.length) % WORKOUT_GRID_COLUMNS !== 0) {
         sets = completeWorkoutVolumeGrid({ sets, warmups });
         blockChanged = true;
       }
+      warmups = positionExtraWarmups([...warmups, ...openExtraWarmups(previousWarmups, sets, maximum)]);
     }
     if (warmups.length !== previousWarmups.length || warmups.some((set, index) => set !== previousWarmups[index])) {
       blockChanged = true;

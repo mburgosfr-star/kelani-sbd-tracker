@@ -23,15 +23,11 @@ test.each(['en', 'nl', 'ca'])('save core stability and generate a Smart workout 
   save.mockClear();
   expect(screen.queryByText(t.birdDog)).toBeNull();
   fireEvent.click(screen.getByText(t.editExercises));
-  fireEvent.click(screen.getByLabelText(t.nextExercises));
-  fireEvent.click(screen.getByLabelText(t.previousExercises));
   fireEvent.change(screen.getByLabelText(t.exerciseGroup), { target: { value: '6' } });
-  fireEvent.click(screen.getByLabelText(t.nextExercises));
   const info = screen.getByLabelText(t.cooldownMassage + ' · ' + t.exerciseInfo);
   fireEvent.click(info);
   expect(screen.getByText(t.cooldownMassageGuide)).toBeTruthy();
   fireEvent.click(screen.getByText(t.close));
-  fireEvent.click(screen.getByLabelText(t.previousExercises));
   const duration = screen.getByLabelText(t.seconds + ' ' + t.walk);
   fireEvent.change(duration, { target: { value: '180' } });
 
@@ -121,7 +117,6 @@ test('live workout setup saves open preparation for this session and future sess
   await waitFor(() => expect(first()[0].done).toBe(true));
   fireEvent.click(screen.getByRole('button', { name: t.workoutSetup }));
   fireEvent.click(screen.getByText(t.editExercises));
-  fireEvent.click(screen.getByLabelText(t.nextExercises));
   fireEvent.change(screen.getByLabelText(t.sets + ' ' + t.birdDog), { target: { value: '1' } });
   fireEvent.change(screen.getByLabelText(t.reps + ' ' + t.birdDog), { target: { value: '10' } });
   fireEvent.click(screen.getByText(t.back));
@@ -341,4 +336,133 @@ test('logged warm-up increases and reductions prompt even with a lowered work se
   expect(resolveWorkoutEffortForCompletion(day)).toBe('hard');
   expect(resolveWorkoutEffortForCompletion({ type: 'training', warmups: [{ ...warmup,
     skipped: false, weight: 100 }] })).toBe('easy');
+});
+
+test.each(['nl', 'ca', 'en'])('search, select and save exercises in %s', language => {
+  const t = translations[language];
+  const save = vi.fn();
+  const setup = createWorkoutSetup({ accessoryMode: 'standard', preparationMode: 'basicFirst' });
+  render(<WorkoutSetupSection workoutSetup={setup} t={t} onSave={save} />);
+  fireEvent.click(screen.getByText(t.workoutSetup));
+  fireEvent.click(screen.getByText(t.editExercises));
+  const search = value => fireEvent.change(screen.getByRole('searchbox'), { target: { value } });
+  const list = screen.getByRole('dialog', { name: t.editExercises });
+  const labels = () => Array.from(list.querySelectorAll('input[type=checkbox]'), input => input.getAttribute('aria-label'));
+  expect(labels()).toHaveLength(26);
+  expect(labels()).toEqual([...labels()].sort(new Intl.Collator(language, { sensitivity: 'base', numeric: true }).compare));
+  search('s');
+  expect(labels().length).toBeGreaterThan(0);
+  expect(labels().every(name => name.toLowerCase().includes('s'))).toBe(true);
+  search('band pull-aparts');
+  expect(screen.getByLabelText(t.prepBandPullApart)).toBeVisible();
+  fireEvent.change(screen.getByLabelText(t.exerciseGroup), { target: { value: '3' } });
+  expect(screen.getByRole('searchbox')).toHaveValue('');
+  expect(labels()).toHaveLength(150);
+  search('CABLE CURLS');
+  expect(screen.getByText('Cable Curls')).toBeVisible();
+  fireEvent.click(screen.getByLabelText(t.exerciseCableCurl));
+  search('');
+  const filter = screen.getByRole('button', { name: new RegExp(t.selectedExercises) });
+  fireEvent.click(filter);
+  expect(labels()).toHaveLength(setup.accessories.byLift.Squat.length + 1);
+  fireEvent.click(filter);
+  search('xyz987');
+  expect(screen.getByText(t.noMatchingExercises)).toBeVisible();
+  search(t.exerciseCableCurl.normalize('NFD').replace(/\p{M}/gu, ''));
+  expect(screen.getByLabelText(t.exerciseCableCurl)).toBeChecked();
+  search('hip thrusts');
+  expect(screen.getByLabelText(t.accessoryHipThrust)).toBeVisible();
+  fireEvent.click(screen.getByText(t.back));
+  fireEvent.click(screen.getByText(t.save));
+  expect(save.mock.calls[0][0].accessories.byLift.Squat.filter(item => item.key === 'exerciseCableCurl')).toHaveLength(1);
+});
+
+test('selected exercise order can be changed by drag or buttons without changing catalog order', () => {
+  const t = translations.nl;
+  const setup = applyWorkoutPreset(createWorkoutSetup(), 'core');
+  const save = vi.fn();
+  render(<WorkoutSetupSection inWorkout workoutSetup={setup} t={t} onSave={save} />);
+  fireEvent.click(screen.getByLabelText(t.workoutSetup));
+  fireEvent.click(screen.getByText(t.editExercises));
+  const filter = () => fireEvent.click(screen.getByRole('button', { name: /Geselecteerd/ }));
+  const rows = () => [...document.querySelectorAll('.library-list .exercise-option')];
+  const catalog = rows().map(row => row.textContent);
+  filter();
+  expect(rows()[0]).toHaveTextContent(t.catCamel);
+  fireEvent.click(screen.getByLabelText(t.moveExerciseDown + ' · ' + t.catCamel));
+  expect(rows()[0]).toHaveTextContent(t.birdDog);
+  filter();
+  expect(rows().map(row => row.textContent)).toEqual(catalog);
+  fireEvent.change(screen.getByLabelText(t.exerciseGroup), { target: { value: '3' } });
+  filter();
+  const grip = rows()[0].querySelector('.order-grip');
+  grip.setPointerCapture = vi.fn();
+  rows().forEach((row, i) => { row.getBoundingClientRect = () => ({ bottom: (i+1)*100 }); });
+  const drag = (type, y) => fireEvent(grip, new MouseEvent(type, { bubbles: true, clientY: y, button: 0 }));
+  drag('pointerdown', 50);
+  drag('pointerup', 150);
+  expect(rows()[0]).toHaveTextContent(t.modifiedCurl);
+  fireEvent.change(screen.getByLabelText(t.exerciseGroup), { target: { value: '6' } });
+  filter();
+  fireEvent.click(screen.getByLabelText(t.moveExerciseUp + ' · ' + t.bellyBreathing));
+  fireEvent.click(screen.getByText(t.back));
+  fireEvent.click(screen.getByText(t.save));
+  const plan = save.mock.calls[0][0];
+  expect(plan.preparation.byLift.Squat[0].key).toBe('birdDog');
+  expect(plan.accessories.byLift.Squat.map(x => x.key)).toEqual(['modifiedCurl', 'sidePlank']);
+  expect(plan.cooldown.byLift.All.map(x => x.key)).toEqual(['bellyBreathing', 'walk']);
+});
+
+test('reordering open exercises carries logged sets and keeps completed cards and history', () => {
+  const setup = applyWorkoutPreset(createWorkoutSetup(), 'core');
+  const options = { currentIndex: 1, workoutSetup: setup, history: [], squat: 90, bench: 70, deadlift: 120 };
+  const days = [1,2,3].map(number => ({ type: 'training', number, lifts: ['Squat','Deadlift'].map(lift => ({ lift, sets: [], warmups: [] })) }));
+  const before = refreshSmartExercises(days, options, new Set());
+  const [plank, curl] = before[1].accessories;
+  plank.done[0] = true;
+  curl.done.fill(true);
+  before[1].prepItems[0].done = true;
+  setup.accessories.byLift.Squat.reverse();
+  setup.accessories.byLift.Squat.unshift({ key: 'deadBug', sets: 2, reps: 6 });
+  setup.preparation.byLift.Squat.reverse();
+  setup.cooldown.byLift.All.reverse();
+  const [past, current, future] = refreshSmartExercises(before, options, new Set());
+  expect(past).toBe(before[0]);
+  expect(current.accessories.map(item => item.key)).toEqual(['deadBug', 'modifiedCurl', 'sidePlank']);
+  expect(current.accessories[1]).toBe(curl);
+  expect(current.accessories[2].done).toEqual([true, false]);
+  expect(current.prepItems[0].done).toBe(true);
+  expect(current.prepItems[1].labelKey).toBe('prepBodyweightSquats');
+  expect(future.prepItems[0].labelKey).toBe('prepBodyweightSquats');
+  expect(future.accessories.map(item => item.key)).toEqual(['deadBug', 'modifiedCurl', 'sidePlank']);
+  expect(current.cooldownItems[0].labelKey).toBe('bellyBreathing');
+});
+
+test('shared targets and accessory order are scoped to one combination in either order', () => {
+  const setup = applyWorkoutPreset(createWorkoutSetup(), 'core');
+  setup.preparation.byLift.Deadlift[0].reps = 12;
+  setup.accessories.byLift.Deadlift[0].durationSeconds = 40;
+  const t = translations.nl;
+  const save = vi.fn();
+  render(<WorkoutSetupSection inWorkout lifts={['Deadlift', 'Squat']} workoutSetup={setup} t={t} onSave={save} />);
+  fireEvent.click(screen.getByLabelText(t.workoutSetup));
+  fireEvent.click(screen.getByText(t.combinedExercises));
+  expect(screen.getByLabelText(t.liftCombination)).toHaveValue('Squat+Deadlift');
+  fireEvent.change(screen.getByLabelText(t.preparation + ' · ' + t.catCamel), { target: { value: 'Deadlift' } });
+  fireEvent.change(screen.getByLabelText(t.accessories + ' · ' + t.sidePlank), { target: { value: 'Squat' } });
+  fireEvent.click(screen.getByLabelText(t.moveExerciseUp + ' · ' + t.deadBug));
+  fireEvent.click(screen.getByText(t.back));
+  fireEvent.click(screen.getByText(t.save));
+  const saved = JSON.parse(JSON.stringify(save.mock.calls[0][0]));
+  const day = lifts => ({ number: 1, type: 'training', lifts: lifts.map(lift => ({ lift, sets: [], warmups: [] })) });
+  const refresh = lifts => refreshSmartExercises([day(lifts)], { workoutSetup: saved, history: [], currentIndex: 0 }, new Set())[0];
+  for (const pair of [['Squat','Deadlift'],['Deadlift','Squat']]) {
+    const current = refresh(pair);
+    expect(current.prepItems.filter(item => item.labelKey === 'catCamel').map(item => item.prescription)).toEqual(['1×12']);
+    expect(current.accessories.map(item => item.key)).toEqual(['deadBug','sidePlank','modifiedCurl']);
+    expect(current.accessories[1].durationSeconds).toBe(20);
+  }
+  expect(refresh(['Squat']).prepItems[0].prescription).toBe('1×8');
+  expect(refresh(['Deadlift']).accessories[0].durationSeconds).toBe(40);
+  expect(refresh(['Deadlift','Bench']).accessories[0].durationSeconds).toBe(40);
 });

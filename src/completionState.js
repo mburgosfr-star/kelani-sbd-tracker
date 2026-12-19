@@ -16,7 +16,7 @@ export function getWorkoutAdjustmentDirections(workout = {}) {
     return nested.length ? nested : workout[key] || [];
   };
   for (const set of [...items('sets'), ...items('warmups')]) {
-    if (!set?.done || set.failed || set.skipped || set.weightLimitUnavailable) continue;
+    if (set?.extraWarmup || !set?.done || set.failed || set.skipped || set.weightLimitUnavailable) continue;
     // Use the effective plan after equipment limits, never the uncapped prescription.
     compare(set.weight, set.effortBaselineWeight ?? set.originalWeight);
     compare(set.reps, set.plannedReps);

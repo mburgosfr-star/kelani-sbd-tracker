@@ -1,3 +1,5 @@
+import { updateExtraSets } from './workoutSetActions';
+import { positionExtraWarmups } from './extraWarmups';
 import { roundingPoliciesEqual } from './weightRounding';
 import { getCompletedWorkoutNumbers, getEntryCycle } from './workoutHistoryStats';
 import { buildReducedWorkout, buildSmartReturnTraining, SMART_RETURN_TRAINING } from './smartReturnTraining';
@@ -6,6 +8,7 @@ export function setHasUserState(set) {
   if (!set) return false;
 
   return Boolean(
+    set.extraWarmup || set.extraWorkSet ||
     set.done ||
     set.failed ||
     set.skipped ||
@@ -98,6 +101,7 @@ export function workoutHasUserProgress(workout) {
     : [workout];
 
   return liftBlocks.some(block =>
+    block?.extraSets?.length ||
     (block?.sets || []).some(setHasUserState) ||
     (block?.prepItems || []).some(item => item?.done) ||
     (block?.warmups || []).some(setHasUserState)
@@ -175,6 +179,28 @@ export function mergeGeneratedWorkoutStructure(workouts, generatedWorkouts, hist
     )?.workoutSnapshot;
     if (completedSnapshot) return completedSnapshot;
     if (workout.completed) return workout;
+    // Convert draft log entries to pending circles, never to successful lifts.
+    if (workout.type === 'training' && workout.lifts?.some(block => block.extraSets?.length)) {
+      const blocks = workout.lifts;
+      workout = { ...workout, lifts: blocks.map(({ extraSets, ...block }) => block) };
+      blocks.forEach((block, li) => {
+        for (const entry of block.extraSets || []) {
+          if (entry && !entry.failed && !entry.skipped) workout = updateExtraSets(workout, li, entry);
+        }
+      });
+    }
+    // Earlier drafts appended manual warm-ups, even when a heavier set was still open.
+    if (workout.type === 'training' && workout.lifts?.some(block =>
+      block.warmups?.some(set => set.extraWarmup && set.addedOrder == null))) {
+      const lifts = workout.lifts.map(block => {
+        if (!block.warmups?.some(set => set.extraWarmup && set.addedOrder == null) ||
+            block.sets?.some(set => set.done || set.failed || set.skipped)) return block;
+        const warmups = block.warmups.map((set, i) => set.extraWarmup && set.addedOrder == null
+          ? { ...set, addedOrder: i - block.warmups.length } : set);
+        return { ...block, warmups: positionExtraWarmups(warmups) };
+      });
+      workout = { ...workout, lifts, warmups: lifts[0].warmups };
+    }
     const generated = generatedWorkouts[index];
     if (!generated) return workout;
     if (workoutHasUserProgress(workout) &&
