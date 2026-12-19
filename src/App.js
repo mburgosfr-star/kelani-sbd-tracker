@@ -242,6 +242,7 @@ import { translations } from './translations';
 import { App as CapacitorApp } from '@capacitor/app';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
+import { exportIosBackup } from './iosBackup';
 import { createIosRestTimer } from './iosRestTimer';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import StatsScreen from './StatsScreen';
@@ -4629,6 +4630,8 @@ export function DataSection({ t, importOnly = false, triggerOnly = false, welcom
       if (isDesktopRuntime()) {
         const result = await getDesktopBridge().exportBackup({ filename, json, title: t.exportData });
         if (!result.saved) return;
+      } else if (Capacitor.getPlatform?.() === 'ios') {
+        if (!await exportIosBackup(filename, json, t.exportData)) return;
       } else if (Capacitor.isNativePlatform()) {
         stagedName = `kelani-export-${crypto.randomUUID()}.json`;
         await Filesystem.writeFile({
@@ -4668,7 +4671,7 @@ export function DataSection({ t, importOnly = false, triggerOnly = false, welcom
         filename,
         summary: backup.summary,
       }));
-      setNotice(t.exportDataSuccess);
+      setNotice(Capacitor.getPlatform?.() === 'ios' ? t.iosBackupExported : t.exportDataSuccess);
     } catch {
       setNotice(t.exportDataError);
     } finally {
@@ -4876,7 +4879,7 @@ export function DataSection({ t, importOnly = false, triggerOnly = false, welcom
                   fontSize: RESPONSIVE_SETTINGS_UI.descriptionFontSize,
                   lineHeight: 1.35,
                 }}>
-                  {t.manualBackupDescription}
+                  {Capacitor.getPlatform?.() === 'ios' ? t.iosBackupHelp : t.manualBackupDescription}
                 </div>
               </div>
 
@@ -4926,7 +4929,7 @@ export function DataSection({ t, importOnly = false, triggerOnly = false, welcom
 
             <div className="kelani-button-grid backup-actions">
               <button type="button" onClick={exportData} style={modalActionButtonStyle('primary')}>
-                {Capacitor.isNativePlatform() && !isDesktopRuntime() ? t.save : (t.exportDataShort || t.exportData)}
+                {Capacitor.isNativePlatform() && Capacitor.getPlatform?.() !== 'ios' && !isDesktopRuntime() ? t.save : (t.exportDataShort || t.exportData)}
               </button>
               <button type="button" onClick={() => importInputRef.current?.click()} style={modalActionButtonStyle()}>
                 {t.importDataShort || t.importData}
@@ -16212,7 +16215,10 @@ function profileSyncEntry(onboarding = false, welcome = false) {
       if (!validateImportedBackup(backup) || !validateBackupPayload(backup, data)) {
         throw new Error('Profile recovery backup verification failed');
       }
-      downloadJson(buildManualBackupFilename(now), JSON.stringify(backup, null, 2));
+      const filename = buildManualBackupFilename(now);
+      const json = JSON.stringify(backup, null, 2);
+      if (Capacitor.getPlatform?.() === 'ios') return exportIosBackup(filename, json, t.exportData);
+      downloadJson(filename, json);
     }}
     trigger={open => welcome
       ? <button type="button" onClick={open}>{t.profileSyncSignIn}</button>

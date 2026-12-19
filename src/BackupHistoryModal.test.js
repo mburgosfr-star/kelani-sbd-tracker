@@ -1,3 +1,4 @@
+import { Share } from '@capacitor/share';
 import React from 'react';
 import { Capacitor } from '@capacitor/core';
 import { Filesystem } from '@capacitor/filesystem';
@@ -205,4 +206,65 @@ test('an Android rest-day backup replaces the old latest copy despite a stranded
   expect(files.get(strandedPath)).toBe(stranded);
   expect(JSON.parse(localStorage.getItem('kelani-sbd-tracker-auto-backup-status')))
     .toMatchObject({ ok: true, verified: true, summary: { historyEntries: 1 } });
+});
+
+vi.mock('@capacitor/share', () => ({ Share: { share: vi.fn() } }));
+
+test.each(['export', 'cancel', 'error', 'damaged'])('iPhone backup: %s', async mode => {
+  const platform = vi.spyOn(Capacitor, 'getPlatform').mockReturnValue('ios');
+  try {
+    Capacitor.isNativePlatform.mockReturnValue(true);
+    const t = translations.en;
+    const status = 'kelani-sbd-tracker-manual-backup-status';
+    const original = JSON.stringify(data(3));
+    localStorage.setItem(storageKey, original);
+    localStorage.setItem(status, '{}');
+    let json;
+    const uri = 'file:///cache/example.json';
+    Filesystem.writeFile.mockImplementation(async options => {
+      json = options.data;
+      return { uri };
+    });
+    Filesystem.readFile.mockImplementation(async () => ({ data: mode === 'damaged' ? '{}' : json }));
+    Filesystem.deleteFile.mockReset();
+    saveDocument.mockClear();
+    Share.share.mockReset().mockImplementation(async () => {
+      expect(Filesystem.deleteFile).not.toHaveBeenCalled();
+      if (mode === 'cancel') throw new Error('Share canceled');
+      if (mode === 'error') throw new Error('Unavailable');
+      return {};
+    });
+    const { container } = render(<DataSection t={t} profileForExport={data(2)} />);
+    fireEvent.click(screen.getByRole('button', { name: t.dataManagement }));
+    fireEvent.click(screen.getByRole('button', { name: t.exportDataShort }));
+    await waitFor(() => expect(Filesystem.deleteFile).toHaveBeenCalledOnce());
+    expect(saveDocument).not.toHaveBeenCalled();
+    expect(localStorage.getItem(storageKey)).toBe(original);
+    if (mode === 'damaged') expect(Share.share).not.toHaveBeenCalled();
+    else expect(Share.share).toHaveBeenCalledWith({ files: [uri], title: t.exportData });
+    if (mode !== 'export') {
+      expect(localStorage.getItem(status)).toBe('{}');
+      expect(screen.queryByText(t.iosBackupExported)).toBeNull();
+      if (mode === 'cancel') expect(screen.queryByText(t.exportDataError)).toBeNull();
+      else expect(screen.getByText(t.exportDataError)).toBeInTheDocument();
+      return;
+    }
+    expect(await screen.findByText(t.iosBackupExported)).toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem(status)).verified).toBe(true);
+    const input = container.querySelector('input[type=file]');
+    const choose = text => fireEvent.change(input, { target: { files: [{ text: async () => text }] } });
+    choose('{}');
+    await screen.findByText(t.importDataInvalid);
+    expect(localStorage.getItem(storageKey)).toBe(original);
+    choose(json);
+    await screen.findByText(t.importDataConfirm);
+    fireEvent.click(screen.getByRole('button', { name: t.cancel }));
+    expect(localStorage.getItem(storageKey)).toBe(original);
+    choose(json);
+    await screen.findByText(t.importDataConfirm);
+    fireEvent.click(screen.getByRole('button', { name: t.importData }));
+    await waitFor(() => expect(JSON.parse(localStorage.getItem(storageKey))).toEqual(data(2)));
+  } finally {
+    platform.mockRestore();
+  }
 });

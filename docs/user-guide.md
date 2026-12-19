@@ -117,6 +117,12 @@ In **Settings → New cycle → Start**, you can leave the current cycle and beg
 
 To reset the app completely instead, open **Settings → Data & backups → Manage → Delete all data**. This requires a separate confirmation and removes local training data. Export a backup first if you want to keep it.
 
+## iPhone Backup Export and Import
+
+In **Settings → Data & backups → Manage**, tap **Export** and choose **Save to Files**. Pick a private location outside the app. A completed share does not confirm that a file was saved there. Check Files before removing Kelani. Cancelling leaves the last export date unchanged.
+
+To restore, tap **Import**, select the JSON file, review the profile and confirm only if you want to replace the current data. Export your current profile first if you want to keep it.
+
 ## Automatic Backup History
 
 In **Settings → Data & backups → Manage → Backup History**, choose **Latest backup only**, **7 days**, **30 days** (default), or **90 days**. The latest automatic backup is still updated after completed workouts and relevant body-data changes. Android and desktop also keep at most one daily recovery point, updated with the last successful backup that day. Retention uses the device's local calendar days, not the number of workouts. At most 90 daily files are kept, plus the latest backup and one safety copy. Reserved previous copies of the latest backup or safety copy may also remain locally to recover an interrupted file replacement. These are separate from the daily recovery points.

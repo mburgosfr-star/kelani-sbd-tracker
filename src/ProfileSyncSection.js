@@ -744,7 +744,7 @@ export default function ProfileSyncSection({
           <RecoveryCopies records={recoveries} language={language} t={t} busy={busy}
             buttonStyle={buttonStyle} closeButton={closeButton} onDownload={selection => perform(async () => {
               const profile = await loadProfileSyncRecovery(storage, session.account, selection);
-              exportRecovery(profile, selection.savedAt);
+              await exportRecovery(profile, selection.savedAt);
             }, t.exportDataError)} />}
         {!mergeReview && (focusedReview || !preference.enabled) && closeButton}
       </section>
