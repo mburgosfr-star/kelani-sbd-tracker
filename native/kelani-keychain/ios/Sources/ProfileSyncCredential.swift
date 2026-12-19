@@ -38,7 +38,7 @@ public final class KelaniProfileSyncCredential: CAPPlugin, CAPBridgedPlugin {
             }
             guard status == errSecSuccess, let bytes = value as? Data,
                   let credential = String(data: bytes, encoding: .utf8) else {
-                call.reject("Keychain read failed", "credential_unavailable")
+                call.reject("Keychain read failed (\(status))", "credential_unavailable")
                 return
             }
             call.resolve(["credential": credential])
@@ -61,7 +61,7 @@ public final class KelaniProfileSyncCredential: CAPPlugin, CAPBridgedPlugin {
                 status = SecItemAdd(entry as CFDictionary, nil)
             }
             guard status == errSecSuccess else {
-                call.reject("Keychain write failed", "credential_unavailable")
+                call.reject("Keychain write failed (\(status))", "credential_unavailable")
                 return
             }
             call.resolve()
@@ -72,7 +72,7 @@ public final class KelaniProfileSyncCredential: CAPPlugin, CAPBridgedPlugin {
         queue.async {
             let status = SecItemDelete(self.item as CFDictionary)
             guard status == errSecSuccess || status == errSecItemNotFound else {
-                call.reject("Keychain deletion failed", "credential_unavailable")
+                call.reject("Keychain deletion failed (\(status))", "credential_unavailable")
                 return
             }
             call.resolve()

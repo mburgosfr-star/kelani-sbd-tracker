@@ -48,7 +48,7 @@ jobs:
 
           xcodebuild -quiet -disablePackageRepositoryCache -scmProvider system -clonedSourcePackagesDirPath "$RUNNER_TEMP/SwiftPackages" -project ios/App/App.xcodeproj -scheme App \
             -configuration Debug -destination "platform=iOS Simulator,id=$device" \
-            -derivedDataPath "$RUNNER_TEMP/DerivedData" CODE_SIGNING_ALLOWED=NO build
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" build
           xcrun simctl bootstatus "$device" -b
           xcrun simctl install "$device" "$RUNNER_TEMP/DerivedData/Build/Products/Debug-iphonesimulator/App.app"
           xcrun simctl launch "$device" com.kelani.sbdtracker -AppleLanguages '(en)' -AppleLocale en_US
