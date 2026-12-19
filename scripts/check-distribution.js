@@ -38,6 +38,9 @@ function parseArguments(argv, { localVersion } = {}) {
     if (argument === '--version' && value) {
       options.version = value;
       index += 1;
+    } else if (argument === '--channel' && ['github', 'izzy', 'all'].includes(value)) {
+      options.channel = value;
+      index += 1;
     } else if (argument === '--github-repo' && value) {
       options.githubRepository = value;
       repositoryWasExplicit = true;
@@ -62,7 +65,7 @@ function parseArguments(argv, { localVersion } = {}) {
   return options;
 }
 
-async function fetchResponse(url, options = {}) {
+function fetchResponse(url, options = {}) {
   const headers = {
     'User-Agent': 'kelani-distribution-integrity-check',
     Accept: options.accept || '*/*',
@@ -76,22 +79,14 @@ async function fetchResponse(url, options = {}) {
     headers['X-GitHub-Api-Version'] = '2022-11-28';
   }
 
-  const response = await fetch(url, {
-    redirect: 'follow',
-    headers,
-  });
-
-  if (!response.ok) {
-    fail(`HTTP ${response.status} while fetching ${url}`);
-  }
-
-  return response;
+  return fetchWithRetry(() => fetch(url, {
+    redirect: 'follow', headers, signal: AbortSignal.timeout(60000),
+  }), parsedUrl.hostname, { consume: options.consume });
 }
 
 async function download(url, destination) {
-  const response = await fetchResponse(url);
-  const content = Buffer.from(await response.arrayBuffer());
-  fs.writeFileSync(destination, content);
+  const content = await fetchResponse(url, { consume: response => response.arrayBuffer() });
+  fs.writeFileSync(destination, Buffer.from(content));
 }
 
 function expectedGithubAssets(release, version) {
@@ -164,19 +159,16 @@ function assertIzzyPage(html, version, repository) {
   return new URL(apkPath, izzyBaseUrl).toString();
 }
 
-function assertSameMetadata(githubMetadata, mirrorMetadata, version, mirror = 'IzzyOnDroid') {
-  for (const [label, metadata] of [
-    ['GitHub', githubMetadata],
-    [mirror, mirrorMetadata],
-  ]) {
-    if (
-      metadata.name !== packageName ||
-      metadata.versionName !== version ||
-      !/^\d+$/.test(metadata.versionCode)
-    ) {
-      fail(`${label} APK metadata does not match ${packageName} v${version}.`);
-    }
+function assertApkMetadata(metadata, version, label) {
+  if (metadata.name !== packageName || metadata.versionName !== version ||
+      !/^\d+$/.test(metadata.versionCode)) {
+    fail(`${label} APK metadata does not match ${packageName} v${version}.`);
   }
+}
+
+function assertSameMetadata(githubMetadata, mirrorMetadata, version, mirror = 'IzzyOnDroid') {
+  assertApkMetadata(githubMetadata, version, 'GitHub');
+  assertApkMetadata(mirrorMetadata, version, mirror);
 
   if (githubMetadata.versionCode !== mirrorMetadata.versionCode) {
     fail(
@@ -201,16 +193,39 @@ function parseItchDownloads(html) {
   return { version, apkId: apk[0][1], checksumId: checksum[0][1] };
 }
 
-async function fetchItchDownload(send, endpoint, { wait = delay, now = Date.now } = {}) {
+const transientCodes = new Set([
+  'ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'EAI_AGAIN', 'EHOSTUNREACH',
+  'ENETUNREACH', 'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_HEADERS_TIMEOUT',
+  'UND_ERR_BODY_TIMEOUT', 'UND_ERR_SOCKET',
+]);
+
+async function fetchWithRetry(send, host, {
+  wait = delay, now = Date.now, readOnly = true, allowRedirect = false,
+  consume = response => response,
+} = {}) {
   const fallbackDelaysMs = [15000, 45000];
   const maxDelayMs = 120000;
   for (let attempt = 0; ; attempt += 1) {
-    const response = await send();
-    if (response.ok) return response;
-    const failure = `itch.io download flow at ${endpoint} returned HTTP ${response.status}.`;
-    if (response.status !== 429 || attempt >= fallbackDelaysMs.length) fail(failure);
-
-    const retryAfter = response.headers.get('retry-after')?.trim();
+    let response;
+    let failure;
+    try {
+      response = await send();
+      if (response.ok || (allowRedirect && [301, 302, 303, 307, 308].includes(response.status))) {
+        return await consume(response);
+      }
+    } catch (error) {
+      const code = error.cause?.code || error.code;
+      const timeout = error.name === 'TimeoutError';
+      if (!readOnly || (!timeout && !transientCodes.has(code))) throw error;
+      failure = `${host}: ${timeout ? 'timeout' : code} on attempt ${attempt + 1}.`;
+    }
+    if (!failure) {
+      failure = `${host} returned HTTP ${response.status}.`;
+      if (response.status !== 429 &&
+          !(readOnly && [408, 500, 502, 503, 504].includes(response.status))) fail(failure);
+    }
+    if (attempt >= fallbackDelaysMs.length) fail(failure);
+    const retryAfter = response?.headers.get('retry-after')?.trim();
     let waitMs = fallbackDelaysMs[attempt];
     if (retryAfter) {
       const requestedDelayMs = /^\d+$/.test(retryAfter)
@@ -219,10 +234,15 @@ async function fetchItchDownload(send, endpoint, { wait = delay, now = Date.now 
       if (requestedDelayMs > maxDelayMs) fail(`${failure} Retry-After exceeds 120 seconds.`);
       if (Number.isFinite(requestedDelayMs)) waitMs = Math.max(waitMs, requestedDelayMs);
     }
-    await response.body?.cancel();
+    if (!response?.bodyUsed) await response?.body?.cancel();
     console.warn(`${failure} Retrying after ${waitMs / 1000} seconds.`);
     await wait(waitMs);
   }
+}
+
+function fetchItchDownload(send, endpoint, options = {}) {
+  // A session POST may already have reached itch.io. Only replay explicit rate limits.
+  return fetchWithRetry(send, `itch.io download flow at ${endpoint}`, { readOnly: false, ...options });
 }
 
 async function getItchDownloads() {
@@ -239,7 +259,7 @@ async function getItchDownloads() {
     const response = await fetchItchDownload(() => fetch(url, {
       headers, redirect: 'error', signal: AbortSignal.timeout(30000),
       ...(page && { method: 'POST', body: new URLSearchParams({ csrf_token: csrf }) }),
-    }), url.pathname);
+    }), url.pathname, { readOnly: !page });
     for (const value of response.headers.getSetCookie()) {
       const cookie = value.split(';', 1)[0];
       cookies.set(cookie.split('=', 1)[0], cookie);
@@ -293,11 +313,11 @@ function assertItchExternalRelease(response) {
 
 async function checkItchExternalRelease(latestUrl, workDir) {
   const api = `https://api.github.com/repos/${trustedSourceRepository}/releases/latest`;
-  const [releaseResponse, redirect] = await Promise.all([
-    fetchResponse(api),
-    fetch(latestUrl, { redirect: 'manual', signal: AbortSignal.timeout(30000) }),
+  const [official, redirect] = await Promise.all([
+    fetchResponse(api, { consume: r => r.json() }),
+    fetchWithRetry(() => fetch(latestUrl, { redirect: 'manual', signal: AbortSignal.timeout(30000) }),
+      'github.com', { allowRedirect: true }),
   ]);
-  const official = await releaseResponse.json();
   const version = official.tag_name?.match(/^v(\d+\.\d+\.\d+)$/)?.[1];
   const target = redirect.headers.get('location');
   if (!version || official.draft || official.prerelease || ![301, 302, 303, 307, 308].includes(redirect.status) ||
@@ -345,9 +365,11 @@ async function checkItchDistribution({ workDir, version, release, githubReposito
   const itchChecksum = path.join(workDir, 'itch.apk.sha256');
 
   async function downloadItch(url, destination) {
-    const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(60000) });
-    if (!response.ok) fail(`itch.io file download returned HTTP ${response.status}.`);
-    fs.writeFileSync(destination, Buffer.from(await response.arrayBuffer()));
+    const bytes = await fetchWithRetry(
+      () => fetch(url, { redirect: 'error', signal: AbortSignal.timeout(60000) }),
+      new URL(url).hostname, { consume: response => response.arrayBuffer() }
+    );
+    fs.writeFileSync(destination, Buffer.from(bytes));
   }
 
   await Promise.all([
@@ -376,6 +398,7 @@ async function checkItchDistribution({ workDir, version, release, githubReposito
 async function checkDistribution({
   version,
   githubRepository,
+  channel = 'all',
   nowMs = Date.now(),
 }) {
   const tag = `v${version}`;
@@ -385,19 +408,42 @@ async function checkDistribution({
   const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'kelani-distribution-'));
 
   try {
-    const [releaseResponse, izzyResponse] = await Promise.all([
-      fetchResponse(releaseApi, { accept: 'application/vnd.github+json' }),
-      fetchResponse(izzyPageUrl, { accept: 'text/html' }),
-    ]);
-    const release = await releaseResponse.json();
-    const izzyHtml = await izzyResponse.text();
+    const release = await fetchResponse(releaseApi, {
+      accept: 'application/vnd.github+json', consume: r => r.json(),
+    });
 
     if (release.tag_name !== tag || release.draft || release.prerelease) {
       fail(`GitHub release ${tag} is missing or is not a final public release.`);
     }
 
     const assets = expectedGithubAssets(release, version);
-    const itch = await checkItchDistribution({ workDir, version, release, githubRepository });
+    const githubApkPath = path.join(workDir, 'github.apk');
+    const githubChecksumPath = path.join(workDir, 'github.apk.sha256');
+    await Promise.all([
+      download(assets.apk.browser_download_url, githubApkPath),
+      download(assets.checksum.browser_download_url, githubChecksumPath),
+    ]);
+    const githubHash = sha256File(githubApkPath);
+    const checksumText = fs.readFileSync(githubChecksumPath, 'utf8').trim();
+    if (checksumText.match(/^([0-9a-f]{64})\s+/i)?.[1]?.toLowerCase() !== githubHash) {
+      fail('GitHub checksum asset does not match the GitHub APK.');
+    }
+    const sdkDir = findAndroidSdk();
+    const githubMetadata = getApkMetadata(githubApkPath, sdkDir);
+    assertApkMetadata(githubMetadata, version, 'GitHub');
+    assertSignedV2(githubApkPath, sdkDir);
+    const verified = {
+      version, versionCode: githubMetadata.versionCode, packageName,
+      apkSha256: githubHash, certificateSha256: releaseCertificateSha256,
+    };
+    console.log(`✅ GitHub v${version} (${verified.versionCode}) verified, SHA-256: ${githubHash}`);
+    if (channel === 'github') return verified;
+
+    if (channel === 'all') fs.mkdirSync(path.join(workDir, 'itch'));
+    const itch = channel === 'all'
+      ? await checkItchDistribution({ workDir: path.join(workDir, 'itch'), version, release, githubRepository })
+      : undefined;
+    const izzyHtml = await fetchResponse(izzyPageUrl, { accept: 'text/html', consume: r => r.text() });
     assertIzzyIdentity(izzyHtml, trustedSourceRepository);
 
     if (!izzyListsVersion(izzyHtml, version)) {
@@ -433,55 +479,19 @@ async function checkDistribution({
       version,
       trustedSourceRepository
     );
-    const githubApkPath = path.join(workDir, 'github.apk');
-    const githubChecksumPath = path.join(workDir, 'github.apk.sha256');
     const izzyApkPath = path.join(workDir, 'izzy.apk');
-
-    const downloads = [download(izzyApkUrl, izzyApkPath)];
-    if (itch.version !== version) {
-      downloads.push(
-        download(assets.apk.browser_download_url, githubApkPath),
-        download(assets.checksum.browser_download_url, githubChecksumPath),
-      );
-    }
-    await Promise.all(downloads);
-
-    const githubHash = sha256File(githubApkPath);
+    await download(izzyApkUrl, izzyApkPath);
     const izzyHash = sha256File(izzyApkPath);
-    const checksumText = fs.readFileSync(githubChecksumPath, 'utf8').trim();
-    const checksumHash = checksumText.match(/^([0-9a-f]{64})\s+/i)?.[1]?.toLowerCase();
-
-    if (checksumHash !== githubHash) {
-      fail('GitHub checksum asset does not match the GitHub APK.');
-    }
 
     if (githubHash !== izzyHash) {
       fail(`APK hash differs: GitHub ${githubHash}, IzzyOnDroid ${izzyHash}.`);
     }
 
-    const sdkDir = findAndroidSdk();
-    const githubMetadata = getApkMetadata(githubApkPath, sdkDir);
     const izzyMetadata = getApkMetadata(izzyApkPath, sdkDir);
     assertSameMetadata(githubMetadata, izzyMetadata, version);
-    assertSignedV2(githubApkPath, sdkDir);
     assertSignedV2(izzyApkPath, sdkDir);
-
-    console.log('\n✅ Distribution integrity check passed');
-    console.log(`✅ GitHub: https://github.com/${githubRepository}/releases/tag/${tag}`);
-    console.log(`✅ IzzyOnDroid: ${izzyPageUrl}`);
-    console.log(`✅ Package: ${packageName}`);
-    console.log(`✅ Version: ${version} (${githubMetadata.versionCode})`);
-    console.log(`✅ APK SHA-256: ${githubHash}`);
-    console.log(`✅ Certificate SHA-256: ${releaseCertificateSha256}`);
-
-    return {
-      version,
-      versionCode: githubMetadata.versionCode,
-      packageName,
-      apkSha256: githubHash,
-      certificateSha256: releaseCertificateSha256,
-      itch,
-    };
+    console.log(`✅ IzzyOnDroid matches GitHub: ${izzyPageUrl}`);
+    return { ...verified, itch };
   } finally {
     fs.rmSync(workDir, { recursive: true, force: true });
   }
@@ -511,4 +521,5 @@ module.exports = {
   assertItchExternalRelease,
   checkDistribution,
   fetchItchDownload,
+  fetchWithRetry,
 };

@@ -37,3 +37,7 @@ export async function resolveUpdateChannel() {
 export async function fetchChannelReleaseVersion(channel, fetchVersion = fetchLatestReleaseVersion) {
   return canCheckGitHubUpdates(channel) ? fetchVersion() : null;
 }
+
+export async function requestPlayReview() {
+  await DistributionChannel.requestReview();
+}

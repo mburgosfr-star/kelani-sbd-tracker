@@ -10,7 +10,7 @@ permissions:
 jobs:
   simulator:
     runs-on: macos-26-intel
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -23,6 +23,18 @@ jobs:
           xcodebuild -version
           npm ci --no-audit --no-fund
           npm run build
+          cp .github/ios-smoke.mjs build/smoke.js
+          cat >> build/smoke.js <<'JS'
+          function report(message) {
+            const panel = document.createElement('div');
+            panel.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:white;color:black;display:grid;place-items:center;font:bold 29px sans-serif';
+            panel.textContent = message;
+            document.body.append(panel);
+          }
+          exercise().then(report, error => report('Failed ' + error.message));
+          JS
+          sed -i '' 's|</body>|<script type="module" src="./smoke.js"></script></body>|' build/index.html
+          grep -q smoke.js build/index.html
           ./node_modules/.bin/cap add ios --packagemanager SPM
       - name: Build and launch on an available iPhone
         shell: bash
@@ -51,13 +63,19 @@ jobs:
           try VNImageRequestHandler(url: url, options: [:]).perform([request])
           let lines = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string.lowercased() }
           print(lines)
-          exit(lines.contains { $0.contains("get started") } ? 0 : 1)
+          exit(lines.contains { $0.contains(CommandLine.arguments[2]) } ? 0 : 1)
           SWIFT
           swiftc "$RUNNER_TEMP/welcome.swift" -o "$RUNNER_TEMP/welcome"
-          for attempt in {1..10}; do
-            xcrun simctl io "$device" screenshot "$RUNNER_TEMP/screen.png"
-            if "$RUNNER_TEMP/welcome" "$RUNNER_TEMP/screen.png"; then exit 0; fi
-            sleep 3
-          done
-          echo "::error::The welcome screen was not detected"
-          exit 1
+          check_screen() {
+            for attempt in {1..20}; do
+              xcrun simctl io "$device" screenshot "$RUNNER_TEMP/screen.png"
+              if "$RUNNER_TEMP/welcome" "$RUNNER_TEMP/screen.png" "$1"; then return 0; fi
+              sleep 2
+            done
+            echo "::error::Missing simulator result: $1"
+            exit 1
+          }
+          check_screen "workout started"
+          xcrun simctl terminate "$device" com.kelani.sbdtracker
+          xcrun simctl launch "$device" com.kelani.sbdtracker -AppleLanguages '(en)' -AppleLocale en_US
+          check_screen "progress restored"

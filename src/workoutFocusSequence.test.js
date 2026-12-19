@@ -1,4 +1,4 @@
-import { getActiveMultiLiftStep } from './workoutFocusSequence';
+import { getActiveMultiLiftStep, preparationOwners } from './workoutFocusSequence';
 
 const workoutSetup = {
   preparation: {
@@ -67,4 +67,37 @@ test('optional preparation does not reclaim focus after a warm-up is skipped', (
   expect(getActiveMultiLiftStep(training, workoutSetup)).toEqual({ type: 'set', liftIndex: 0, index: 0 });
   training.lifts[0].sets[0].done = true;
   expect(getActiveMultiLiftStep(training, workoutSetup)).toEqual({ type: 'prep', liftIndex: 1, index: 1 });
+});
+
+test('a preferred lift keeps its own preparation and set indices until finished', () => {
+  const day = { ...workout(), type: 'training' };
+  const focus = () => getActiveMultiLiftStep(day, workoutSetup, undefined, undefined, 'Bench');
+  expect(focus()).toEqual({ type: 'prep', liftIndex: 1, index: 1 });
+  day.prepItems[1].done = true;
+  expect(focus()).toEqual({ type: 'warmup', liftIndex: 1, index: 0 });
+  day.lifts[1].warmups[0].done = true;
+  expect(focus()).toEqual({ type: 'set', liftIndex: 1, index: 0 });
+  day.lifts[1].sets[0].done = true;
+  expect(focus()).toEqual({ type: 'prep', liftIndex: 0, index: 0 });
+  expect(day.lifts.map(block => block.lift)).toEqual(['Squat', 'Bench']);
+  day.type = 'meet';
+  day.lifts[1].sets[0].done = false;
+  expect(focus().liftIndex).toBe(0);
+});
+
+test('only open shared preparation follows a chosen training lift', () => {
+  const shared = { key: 'catCamel', sets: 1, reps: 8 };
+  const setup = { preparation: { enabled: true, byLift: {
+    Squat: [shared, { key: 'birdDog' }], Deadlift: [shared], Bench: [],
+  } } };
+  const day = { type: 'training', lifts: ['Squat','Deadlift'].map(lift => ({
+    lift, warmups: [{ done: false }], sets: [{ done: false }],
+  })), prepItems: [{ labelKey: 'catCamel' }, { labelKey: 'birdDog' }] };
+  const owners = preferred => preparationOwners(day, setup, 'basicFirst', preferred);
+  expect(owners('Deadlift')).toEqual(['Deadlift','Squat']);
+  expect(getActiveMultiLiftStep(day, setup, 'basicFirst', owners('Deadlift'), 'Deadlift'))
+    .toEqual({ type: 'prep', liftIndex: 1, index: 0 });
+  expect(owners('Squat')).toEqual(['Squat','Squat']);
+  day.prepItems[0] = { ...day.prepItems[0], done: true, lift: 'Deadlift' };
+  expect(owners('Squat')).toEqual(['Deadlift','Squat']);
 });

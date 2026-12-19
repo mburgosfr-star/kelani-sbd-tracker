@@ -487,7 +487,7 @@ export function applyAccessoryPlanToWorkouts(
           mergeWarmup(currentLiftBlock.warmups?.[index], warmup)
         )
         : generatedLiftBlock.warmups || [],
-      sets: preserveMainLiftProgress
+      sets: currentLiftBlock.sets?.some(set => set.extraWorkSet) ? currentLiftBlock.sets : preserveMainLiftProgress
         ? (generatedLiftBlock.sets || []).map((set, index) =>
           mergeSet(currentLiftBlock.sets?.[index], set)
         )
@@ -588,6 +588,7 @@ export function applyAccessoryPlanToWorkouts(
 
     return {
       ...generated,
+      ...(workout.exerciseNotes && { exerciseNotes: workout.exerciseNotes }),
       prepItems: mergeWorkoutPrepItems(workout, generated),
       warmups: primaryLiftBlock.warmups || generated.warmups || [],
       sets: primaryLiftBlock.sets || generated.sets || [],

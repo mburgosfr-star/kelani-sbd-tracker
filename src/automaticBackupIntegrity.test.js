@@ -565,3 +565,14 @@ test('unestablished starting lifts survive backup while missing and negative max
     }
   }
 });
+
+test('combined training preferences survive export and import', () => {
+  const workoutSetup = { combinations: {
+    'Squat+Deadlift': { preparation: { catCamel: 'Deadlift' }, order: ['deadBug', 'sidePlank'] },
+  } };
+  const exported = JSON.parse(JSON.stringify(buildBackupPayload(makeStoredData({ workoutSetup }))));
+  expect(validateImportedBackup(exported)).toBe(true);
+  const values = new Map();
+  storeImportedBackup({ setItem: (key, value) => values.set(key, value), removeItem: key => values.delete(key) }, exported.data);
+  expect(JSON.parse(values.get('kel-powerlifting-user-data-v1')).workoutSetup).toEqual(workoutSetup);
+});

@@ -86,3 +86,25 @@ test.each(['nl', 'en', 'ca'])('every selectable exercise has instructions in %s'
     expect(translations[language][key + 'Guide'], key).toMatch(/\S/);
   }
 });
+
+test('optional exercises survive a round trip and are generated once across lifts', () => {
+  const plan = createWorkoutSetup({ accessoryMode: 'standard' });
+  const catalog = ACCESSORY_CATALOG.Squat;
+  for (const lift of ['Bench', 'Squat']) plan.accessories.byLift[lift] = catalog.map(({ key }) => ({ key }));
+  const saved = normalizeWorkoutSetup(JSON.parse(JSON.stringify(plan)));
+  const result = generateAccessoriesForWorkout({ type: 'training', lifts: [{ lift: 'Squat' }, { lift: 'Bench' }] },
+    { workoutSetup: saved, oneRMs: { Squat: 100, Bench: 70, Deadlift: 125 } });
+  expect(result.map(item => item.key)).toEqual(catalog.map(item => item.key));
+  for (const item of result) {
+    expect(item.weights.length).toBeGreaterThan(0);
+    expect(item.weights.every(weight => item.bodyweight ? weight === 0 : weight > 0)).toBe(true);
+  }
+  for (const group of [catalog, PREPARATION_CATALOG.Squat, COOLDOWN_CATALOG.All]) {
+    expect(new Set(group.map(item => item.key)).size).toBe(group.length);
+    for (const t of Object.values(translations)) {
+      const labels = group.map(item => t[item.labelKey]?.toLowerCase());
+      expect(labels.every(Boolean)).toBe(true);
+      expect(labels.filter((name, i) => labels.indexOf(name) !== i)).toEqual([]);
+    }
+  }
+});

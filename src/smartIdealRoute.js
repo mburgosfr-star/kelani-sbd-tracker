@@ -18,12 +18,15 @@ export const SMART_IDEAL_INTENSITY_ROLES = Object.freeze({
 export const SMART_TRAINING_FOCUSES = Object.freeze({
   STANDARD: 'standard',
   PRACTICAL: 'practical',
-  BEGINNER_SQUAT: 'beginnerSquat',
+  // Old backups remain valid but must keep their balanced schedule until explicit opt-in.
+  LEGACY_BEGINNER_SQUAT: 'beginnerSquat',
+  BEGINNER_SQUAT: 'squatPriority',
 });
 
 export function normalizeSmartTrainingFocus(value) {
   return [
     SMART_TRAINING_FOCUSES.PRACTICAL,
+    SMART_TRAINING_FOCUSES.BEGINNER_SQUAT,
   ].includes(value)
     ? value
     : SMART_TRAINING_FOCUSES.STANDARD;
@@ -274,11 +277,12 @@ export const SMART_IDEAL_TAPER_ROUTE = Object.freeze({
   }),
 });
 
-// Opt-in beginner route: exchange one medium Bench exposure for a light
-// Squat exposure. The total number of lifts and training days is unchanged.
+// Three squat sessions with a recovery day between them, one heavy deadlift.
 const BEGINNER_SQUAT_FOCUS_NORMAL_ROUTE = Object.freeze({
   ...SMART_IDEAL_NORMAL_ROUTE.beginner,
+  1: route(lift('Squat', H), lift('Bench', L)),
   3: route(lift('Deadlift', H), lift('Squat', L)),
+  5: route(lift('Bench', H), lift('Squat', M)),
 });
 
 const BEGINNER_SQUAT_FOCUS_TAPER_ROUTE = Object.freeze({
@@ -727,7 +731,10 @@ export function buildAcceleratedSmartIdealRoutePlan({
 
   const next = workouts[0];
   const nextAfterRest = workouts[1];
-  const canRemoveRest = requestedCredits > 0 && next?.type === 'rest' && nextAfterRest &&
+  // Every normal session includes squats. Keep the recovery gaps even after easy sessions.
+  const protectSquatSpacing = athleteLevel === 'beginner' &&
+    trainingFocus === SMART_TRAINING_FOCUSES.BEGINNER_SQUAT;
+  const canRemoveRest = !protectSquatSpacing && requestedCredits > 0 && next?.type === 'rest' && nextAfterRest &&
     !wouldJoinMoreThanSixTrainingDays(workouts, 0, completedTrainingDays);
   const appliedCredits = canRemoveRest ? 1 : 0;
   if (canRemoveRest) {

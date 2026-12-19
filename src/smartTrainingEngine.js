@@ -3947,6 +3947,52 @@ function applySmartIdealRouteMetadata(
   };
 }
 
+// Compare the same five-rep slot across the three normal phases. Heavy
+// singles between these sessions are separate work, not repeat attempts.
+function canAddBeginnerRep(top, routeLift, routeWorkout, history, currentCycle) {
+  if (
+    routeWorkout.stage !== 'normal' || routeWorkout.phase !== 'single' ||
+    routeWorkout.adjustmentReason || top.reps !== 5 || top.weight <= 0 ||
+    routeLift.intensityRole === 'heavy'
+  ) return false;
+
+  let nextPct = top.precisePct;
+  const phases = ['triple', 'double'];
+  const completed = getUniqueCompletedSmartWorkoutSnapshots(history, currentCycle);
+  for (let i = completed.length - 1; i >= 0; i--) {
+    const { snapshot } = completed[i];
+    if (snapshot.type === 'rest') continue;
+    if (
+      snapshot.type !== 'training' || !snapshot.completed ||
+      snapshot.smartIdealRoute?.stage !== 'normal' ||
+      snapshot.smartIdealRoute.athleteLevel !== 'beginner' ||
+      !['good', 'normal', 'easy'].includes(snapshot.workoutEffort) ||
+      hasAutomaticTooHardWorkoutOutcome(snapshot) ||
+      !Array.isArray(snapshot.lifts) ||
+      snapshot.lifts.some(item => item.sets?.some(set =>
+        !set.done || set.reps < (set.plannedReps ?? set.reps) ||
+        set.weight < (set.originalWeight ?? set.weight)
+      ))
+    ) return false;
+
+    const block = snapshot.lifts?.find(item =>
+      item.lift === routeLift.lift && item.intensityRole === routeLift.intensityRole
+    );
+    if (!block) continue;
+    const previous = block.sets?.[0];
+    if (
+      snapshot.smartIdealRoute.phase !== phases.pop() ||
+      previous?.labelKey !== top.labelKey || previous.reps !== 5 ||
+      (previous.plannedReps ?? 5) !== 5 ||
+      previous.weight !== top.weight || previous.originalWeight !== top.weight ||
+      !(previous.precisePct > 0 && previous.precisePct < nextPct)
+    ) return false;
+    if (!phases.length) return true;
+    nextPct = previous.precisePct;
+  }
+  return false;
+}
+
 export function buildSmartIdealTrainingWorkout({
   sourceWorkout = {},
   routeWorkout = null,
@@ -3961,6 +4007,7 @@ export function buildSmartIdealTrainingWorkout({
   benchPressVariant = 'standard',
   squatVariant = 'standard',
   history = [],
+  currentCycle = 1,
   workoutSetup = null,
   weightRounding = null,
 } = {}) {
@@ -4006,6 +4053,10 @@ export function buildSmartIdealTrainingWorkout({
           : null,
         prescribedPct: isTaper ? topSet.pct : null,
       }));
+      if (athleteLevel === 'beginner' &&
+          canAddBeginnerRep(sets[0], routeLift, routeWorkout, history, currentCycle)) {
+        sets[0].reps = 6;
+      }
     }
 
     sets.push(...Array.from({ length: prescription.backoff ? volume.setCount : minimumVolumeSets }, () => buildSmartIdealSet({
@@ -5080,6 +5131,7 @@ function generateSmartWorkouts({
     idealRouteWorkout.type === 'training'
   ) {
     generatedSmartTrainingWorkout = buildSmartIdealTrainingWorkout({
+      currentCycle,
       sourceWorkout:
         generatedWorkouts[visibleThroughIndex] || {
           number: visibleThroughIndex + 1,
@@ -5411,6 +5463,7 @@ function generateSmartWorkouts({
 
     const futureIdealPreviewWorkout = futureIdealRouteWorkout?.type === 'training'
       ? buildSmartIdealTrainingWorkout({
+        currentCycle,
         sourceWorkout: workout,
         routeWorkout: futureIdealRouteWorkout,
         athleteLevel,

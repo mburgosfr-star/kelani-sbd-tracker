@@ -9,6 +9,7 @@ const {
   parseItchDownloads,
   assertItchExternalRelease,
   fetchItchDownload,
+  fetchWithRetry,
 } = require('../scripts/check-distribution');
 
 const repository = 'mburgosfr-star/kelani-sbd-tracker';
@@ -196,4 +197,66 @@ test.each([
   await expect(fetchItchDownload(send, '/download_url', { wait })).rejects.toThrow(`HTTP ${status}`);
   expect(wait.mock.calls.flat()).toEqual(waits);
   expect(send).toHaveBeenCalledTimes(requests);
+});
+
+test('recovers from refusal and a temporary upstream failure within three requests', async () => {
+  const wait = vi.fn();
+  const ready = new Response('ready');
+  const send = vi.fn()
+    .mockRejectedValueOnce(new TypeError('fetch failed', { cause: { code: 'ECONNREFUSED' } }))
+    .mockResolvedValueOnce(new Response(null, { status: 503, headers: { 'Retry-After': '50' } }))
+    .mockResolvedValueOnce(ready);
+  await expect(fetchWithRetry(send, 'apt.izzysoft.de', { wait })).resolves.toBe(ready);
+  expect(wait.mock.calls.flat()).toEqual([15000, 50000]);
+});
+
+test('persistent refusal reports the host and fails after three attempts', async () => {
+  const send = vi.fn().mockRejectedValue(new TypeError('fetch failed', { cause: { code: 'ECONNREFUSED' } }));
+  const wait = vi.fn();
+  await expect(fetchWithRetry(send, 'apt.izzysoft.de', { wait }))
+    .rejects.toThrow('apt.izzysoft.de: ECONNREFUSED on attempt 3');
+  expect(wait.mock.calls.flat()).toEqual([15000, 45000]);
+  expect(send).toHaveBeenCalledTimes(3);
+});
+
+test('restarts an interrupted APK transfer before returning bytes', async () => {
+  const send = vi.fn(async () => new Response('complete'));
+  const consume = vi.fn(response => response.text())
+    .mockRejectedValueOnce(new TypeError('terminated', { cause: { code: 'UND_ERR_SOCKET' } }));
+  await expect(fetchWithRetry(send, 'github.com', { wait: vi.fn(), consume })).resolves.toBe('complete');
+  expect(send).toHaveBeenCalledTimes(2);
+});
+
+test.each(['CERT_HAS_EXPIRED', 'ERR_TLS_CERT_ALTNAME_INVALID', 'ENOTFOUND'])(
+  'does not retry %s', async code => {
+    const error = new TypeError('fetch failed', { cause: { code } });
+    const send = vi.fn().mockRejectedValue(error);
+    await expect(fetchWithRetry(send, 'github.com', { wait: vi.fn() })).rejects.toBe(error);
+    expect(send).toHaveBeenCalledTimes(1);
+  }
+);
+
+test('never replays an ambiguous itch.io POST on a network failure', async () => {
+  const send = vi.fn().mockRejectedValue(new TypeError('fetch failed', { cause: { code: 'ECONNRESET' } }));
+  await expect(fetchItchDownload(send, '/download_url', { wait: vi.fn() })).rejects.toThrow('fetch failed');
+  expect(send).toHaveBeenCalledTimes(1);
+});
+
+test.each(['github', 'izzy', 'all'])('selects the requested distribution scope %s', channel => {
+  expect(parseArguments(['--channel', channel, '--version', '2.0.96'])).toEqual({
+    channel, version: '2.0.96', githubRepository: repository,
+  });
+});
+
+test('rejects unknown and incomplete distribution scopes', () => {
+  expect(() => parseArguments(['--channel', 'other'])).toThrow(/Unknown/);
+  expect(() => parseArguments(['--channel'])).toThrow(/incomplete/);
+});
+
+test('only the weekly job adds IzzyOnDroid, never itch.io', () => {
+  const workflow = require('node:fs').readFileSync('.github/workflows/distribution-integrity.yml', 'utf8');
+  expect(workflow.match(/- cron: .*/g)).toEqual(["- cron: '23 6 * * *'", "- cron: '41 8 * * 1'"]);
+  expect(workflow).toContain("CHANNEL: ${{ github.event.schedule == '41 8 * * 1' && 'izzy' || 'github' }}");
+  expect(workflow).toContain('npm run distribution:check -- --channel "$CHANNEL"');
+  expect(workflow).not.toContain('itch.io');
 });

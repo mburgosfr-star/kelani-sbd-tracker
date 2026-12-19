@@ -1,5 +1,5 @@
 import {
-  getSetPctForWeight,
+  getSetPctForWeight, getSetTrainingMax,
 } from './warmupAndPrepGeneration';
 import { roundBarbellWeight } from './smartFrequencyPolicy';
 
@@ -352,6 +352,46 @@ export function markOpenAccessorySetFailed(accessory = {}, setIndex) {
 }
 
 // Restart the session in place, keeping its schedule and equipment prescription.
+export function lastOpenExtraSet(sets = []) {
+  return sets.findLastIndex(set => set.extraWorkSet && !isWorkoutSetFinalized(set) && !set.failed);
+}
+
+export function updateExtraSets(workout, index, entry, maximum = Infinity) {
+  const block = workout?.lifts?.[index];
+  if (!block?.sets?.length || workout.type !== 'training' || workout.completed) return workout;
+  const sets = [...block.sets];
+  const removing = entry === null;
+  const position = removing ? lastOpenExtraSet(sets) : sets.length;
+  if (removing) {
+    if (position < 0) return workout;
+    sets.splice(position, 1);
+  } else {
+    const { weight, reps } = entry;
+    if (!Number.isFinite(weight) || weight <= 0 || weight > maximum ||
+        !Number.isSafeInteger(reps) || reps < 1) return workout;
+    const max = workout.smartLoadMaxes?.[block.lift] || getSetTrainingMax(sets[0]);
+    sets.push({
+      labelKey: sets.some(set => set.labelKey === 'backoff' && set.weight === weight && set.reps === reps)
+        ? 'backoff' : 'workSets',
+      extraWorkSet: true, done: false, weight, originalWeight: weight, reps,
+      ...(Number.isFinite(maximum) && { equipmentMaxWeight: maximum }),
+      ...(max > 0 && { pct: weight / max, originalPct: weight / max }),
+    });
+  }
+  const lifts = workout.lifts.map((item, i) => i === index ? { ...item, sets } : item);
+  const next = { ...workout, lifts, sets: lifts[0].sets };
+  // Keep the unreduced plan aligned so changing load cannot resurrect a removed set.
+  const baseline = workout.smartReturnBaseline;
+  if (baseline?.lifts?.[index]) {
+    const original = [...baseline.lifts[index].sets];
+    if (!removing) original.push(sets.at(-1));
+    else if (original[position]?.extraWorkSet) original.splice(position, 1);
+    const baseLifts = baseline.lifts.map((item, i) => i === index ? { ...item, sets: original } : item);
+    next.smartReturnBaseline = { ...baseline, lifts: baseLifts, sets: baseLifts[0].sets };
+  }
+  return next;
+}
+
 export function restartWorkout(workout) {
   if (!workout || workout.completed || workout.type === 'rest') return workout;
   const clearItem = item => ({ ...item, done: false, skipped: false });
@@ -363,12 +403,14 @@ export function restartWorkout(workout) {
   });
   const clearBlock = block => ({
     ...block,
+    ...(block.extraSets && { extraSets: [] }),
     ...(block.prepItems && { prepItems: block.prepItems.map(clearItem) }),
-    ...(block.warmups && { warmups: block.warmups.map(clearSet) }),
-    ...(block.sets && { sets: block.sets.map(clearSet) }),
+    ...(block.warmups && { warmups: block.warmups.filter(set => !set.extraWarmup).map(clearSet) }),
+    ...(block.sets && { sets: block.sets.filter(set => !set.extraWorkSet).map(clearSet) }),
   });
   return {
     ...clearBlock(workout),
+    ...(workout.smartReturnBaseline && { smartReturnBaseline: restartWorkout(workout.smartReturnBaseline) }),
     workoutEffort: null,
     ...(workout.lifts && { lifts: workout.lifts.map(clearBlock) }),
     ...(workout.cooldownItems && { cooldownItems: workout.cooldownItems.map(clearItem) }),

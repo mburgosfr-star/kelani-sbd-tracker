@@ -3,6 +3,7 @@ name: Distribution integrity
 on:
   schedule:
     - cron: '23 6 * * *'
+    - cron: '41 8 * * 1'
   workflow_dispatch:
   release:
     types: [published]
@@ -11,13 +12,15 @@ permissions:
   contents: read
 
 concurrency:
-  group: distribution-integrity
+  group: distribution-integrity-${{ github.event.schedule == '41 8 * * 1' && 'izzy' || 'github' }}
   cancel-in-progress: false
 
 jobs:
   verify-public-distribution:
     if: github.event_name != 'release' || startsWith(github.event.release.tag_name, 'v')
-    name: Compare GitHub, IzzyOnDroid and itch.io APKs
+    name: ${{ github.event.schedule == '41 8 * * 1' && 'Compare IzzyOnDroid with GitHub' || 'Verify GitHub APK' }}
+    env:
+      CHANNEL: ${{ github.event.schedule == '41 8 * * 1' && 'izzy' || 'github' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
 
@@ -44,7 +47,7 @@ jobs:
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
-      - name: Compare public release channels
+      - name: Verify selected distribution channel
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: npm run distribution:check -- --version "${{ steps.latest-release.outputs.version }}"
+        run: npm run distribution:check -- --channel "$CHANNEL" --version "${{ steps.latest-release.outputs.version }}"

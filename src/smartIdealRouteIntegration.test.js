@@ -1,3 +1,4 @@
+import { applyAccessoryPlanToWorkouts } from './accessoryGeneration';
 import { mergeGeneratedWorkoutStructure } from './workoutStateMerge';
 import {
   buildSmartIdealTrainingWorkout,
@@ -1690,7 +1691,7 @@ function beginnerMeetCycleDay(index) {
   return ['training', 'rest', 'training', 'rest', 'training', 'rest', 'meet', 'rest'][index - 21];
 }
 
-test.each(['standard', 'practical', 'beginnerSquat'])(
+test.each(['standard', 'practical', 'beginnerSquat', 'squatPriority'])(
   'beginner %s completes the new calendar across save/reload boundaries', trainingFocus => {
     let history = [];
     for (let currentIndex = 0; currentIndex < 29; currentIndex += 1) {
@@ -1716,7 +1717,7 @@ function previousBeginnerPlan(trainingFocus) {
   });
 }
 
-test.each(['standard', 'practical', 'beginnerSquat'])(
+test.each(['standard', 'practical', 'beginnerSquat', 'squatPriority'])(
   'an existing %s beginner at W15 keeps history and started work, then finishes the remaining route', trainingFocus => {
     const saved = previousBeginnerPlan(trainingFocus);
     let history = [];
@@ -1909,4 +1910,55 @@ test('repeated easy ratings keep Superhuman recovery on days seven and fourteen 
     expect(workout.smartIdealRoute.workoutNumber).toBe(currentIndex + 1);
     history = JSON.parse(JSON.stringify(completeWorkout(history, workout, 'easy')));
   }
+});
+
+test('switching to squat priority protects completed days and a started deadlift workout', () => {
+  const options = { ...baseOptions, athleteLevel: 'beginner' };
+  const old = generateWorkoutsForTrainingModel('smart', options);
+  const next = generateWorkoutsForTrainingModel('smart', { ...options, trainingFocus: 'squatPriority' });
+  old[2].lifts[0].sets[0].done = true;
+  const merged = applyAccessoryPlanToWorkouts(old, next, new Set([1, 2]), 3);
+  expect(merged.slice(0, 3)).toEqual(old.slice(0, 3));
+  expect(merged[4].lifts.map(block => block.lift)).toEqual(['Bench', 'Squat']);
+});
+
+describe('Beginner five-rep rounding plateau', () => {
+  function series(trainingFocus, training = 2.5) {
+    const options = { squat: 50, bench: 35, deadlift: 65, trainingFocus, weightRounding: { training, meet: 2.5 } };
+    let history = [];
+    const tops = [];
+    for (let currentIndex = 0; currentIndex < 21; currentIndex++) {
+      const workout = generateCurrent({ athleteLevel: 'beginner', options, currentIndex, history });
+      const top = workout.lifts?.find(item => item.lift === 'Bench')?.sets[0];
+      if (top?.reps >= 5) tops.push([top.weight, top.reps]);
+      history = completeWorkout(history, workout);
+    }
+    return tops;
+  }
+
+  test.each(['standard', 'practical', 'squatPriority'])('%s adds one rep only on the third match', focus => {
+    expect(series(focus)).toEqual([[30, 5], [30, 5], [30, 6]]);
+    expect(series(focus, 0.5).map(([, reps]) => reps)).toEqual([5, 5, 5]);
+  });
+
+  test('only credits successful matching sessions in this cycle without intervening setbacks', () => {
+    const make = (workoutNumber, history = [], currentCycle = 1) => buildSmartIdealTrainingWorkout({
+      athleteLevel: 'beginner', squat: 50, bench: 35, deadlift: 65,
+      routeWorkout: getSmartIdealRouteWorkout({ athleteLevel: 'beginner', workoutNumber }),
+      history, currentCycle, weightRounding: { training: 2.5, meet: 2.5 },
+    });
+    const reps = (history, cycle) => make(15, history, cycle).lifts.find(b => b.lift === 'Bench').sets[0].reps;
+    const history = [1, 8, 12].reduce((h, n) => completeWorkout(h, make(n)), []);
+    expect(reps(history)).toBe(6);
+    expect(reps(history, 2)).toBe(5);
+    expect(reps(history.filter(entry => entry.workoutNumber !== 1))).toBe(5);
+    for (const change of [{ skipped: true }, { failed: true }, { done: false },
+      { effort: 'max' }, { plannedReps: 6 }, { weight: 27.5 }, { precisePct: undefined }]) {
+      const copy = structuredClone(history);
+      Object.assign(copy.find(e => e.workoutNumber === 8).workoutSnapshot.lifts[1].sets[0], change);
+      expect(reps(copy)).toBe(5);
+    }
+    history.at(-1).workoutSnapshot.workoutEffort = 'hard';
+    expect(reps(history)).toBe(5);
+  });
 });
