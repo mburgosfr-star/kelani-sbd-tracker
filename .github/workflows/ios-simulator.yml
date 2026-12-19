@@ -31,7 +31,7 @@ jobs:
             panel.textContent = message;
             document.body.append(panel);
           }
-          exercise().then(report, error => report('Failed ' + error.message));
+          exerciseCalendar().then(() => exercise()).then(report, error => report('Failed ' + error.message));
           JS
           sed -i '' 's|</body>|<script type="module" src="./smoke.js"></script></body>|' build/index.html
           grep -q smoke.js build/index.html
@@ -51,6 +51,8 @@ jobs:
             -derivedDataPath "$RUNNER_TEMP/DerivedData" build
           xcrun simctl bootstatus "$device" -b
           xcrun simctl install "$device" "$RUNNER_TEMP/DerivedData/Build/Products/Debug-iphonesimulator/App.app"
+          # This is a fresh GitHub-hosted simulator, never a connected device.
+          xcrun simctl privacy "$device" grant calendar com.kelani.sbdtracker
           xcrun simctl launch "$device" com.kelani.sbdtracker -AppleLanguages '(en)' -AppleLocale en_US
 
           cat > "$RUNNER_TEMP/welcome.swift" <<'SWIFT'

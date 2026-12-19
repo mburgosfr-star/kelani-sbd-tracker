@@ -1,3 +1,4 @@
+import { Capacitor } from '@capacitor/core';
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { vi } from 'vitest';
@@ -26,7 +27,9 @@ vi.mock('./calendarNative', () => ({
 
 const storageKey = 'kel-powerlifting-user-data-v1';
 
-test.each(['nl', 'en', 'ca'])('calendar data disclosure precedes permission and calendar access in %s', async language => {
+test.each(['nl', 'en', 'ca'].flatMap(language => ['android', 'ios'].map(platform => [language, platform])))(
+  'calendar data disclosure precedes permission and calendar access in %s on %s', async (language, platform) => {
+  const platformSpy = vi.spyOn(Capacitor, 'getPlatform').mockReturnValue(platform);
   const t = translations[language];
   calendarMocks.permission.mockResolvedValue('denied');
   calendarMocks.requestPermission.mockClear();
@@ -36,7 +39,7 @@ test.each(['nl', 'en', 'ca'])('calendar data disclosure precedes permission and 
       onSync={vi.fn()} onPickerOpenChange={vi.fn()} onClose={vi.fn()} />);
     await waitFor(() => expect(calendarMocks.permission).toHaveReturned());
     const allow = screen.getByRole('button', { name: t.calendarAllowAccess });
-    for (const text of [t.calendarSettingsIntro, t.calendarSyncPrivacy, t.calendarLocalPrivacy]) {
+    for (const text of [platform === 'ios' ? t.calendarIosIntro : t.calendarSettingsIntro, t.calendarSyncPrivacy, t.calendarLocalPrivacy]) {
       const explanation = screen.getByText(text);
       expect(explanation).toBeVisible();
       expect(explanation.compareDocumentPosition(allow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -48,6 +51,7 @@ test.each(['nl', 'en', 'ca'])('calendar data disclosure precedes permission and 
     await screen.findByRole('button', { name: t.calendarChoosePlaceholder });
     expect(calendarMocks.calendars).toHaveBeenCalledTimes(1);
   } finally {
+    platformSpy.mockRestore();
     calendarMocks.permission.mockResolvedValue('granted');
   }
 });

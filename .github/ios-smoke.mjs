@@ -83,3 +83,42 @@ export async function exercise(invoke = nativeCredential) {
   localStorage.setItem(marker, label);
   return 'Workout started';
 }
+
+// Invoked only by the disposable iOS simulator workflow, never by the app.
+export async function exerciseCalendar(invoke = (method, options = {}) =>
+  window.Capacitor.nativePromise('CalendarIntegration', method, options)) {
+  if ((await invoke('calendarAccess')).calendar !== 'granted') throw new Error('Calendar access');
+  const { calendars } = await invoke('getWritableCalendars');
+  const local = calendars.find(calendar => calendar.accountType === '0');
+  if (!local) throw new Error('No local test calendar');
+  const calendarId = local.id;
+  const startMillis = Math.ceil(Date.now() / 60000) * 60000 + 86400000;
+  const event = { calendarId, cycleId: 99999, workoutId: 12, title: 'Simulator workout',
+    startMillis, endMillis: startMillis + 3600000 };
+  const lookup = async () => {
+    const { events } = await invoke('getManagedWorkoutEvents', { calendarId, fromMillis: startMillis - 60000 });
+    return events.filter(row => row.cycleId === event.cycleId && row.workoutId === event.workoutId);
+  };
+  if ((await lookup()).length) throw new Error('Expected empty test slot');
+  const { eventId } = await invoke('upsertWorkoutEvent', event);
+  if (!eventId) throw new Error('Calendar create');
+  const linked = { ...event, eventId };
+  try {
+    await invoke('ensureWorkoutEventReminder', linked);
+    const again = await invoke('upsertWorkoutEvent', event);
+    if (again.eventId !== eventId) throw new Error('Calendar duplicate');
+    try {
+      await invoke('deleteWorkoutEvent', { ...linked, workoutId: 13 });
+      throw new Error('Calendar identity mismatch accepted');
+    } catch (error) {
+      if (error.code !== 'EVENT_NOT_FOUND') throw error;
+    }
+    const moved = startMillis + 1800000;
+    await invoke('upsertWorkoutEvent', { ...linked, startMillis: moved });
+    const rows = await lookup();
+    if (rows.length !== 1 || rows[0].startMillis !== moved) throw new Error('Calendar update');
+  } finally {
+    await invoke('deleteWorkoutEvent', linked);
+  }
+  if ((await lookup()).length) throw new Error('Calendar removal');
+}

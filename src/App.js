@@ -4114,7 +4114,7 @@ export function CalendarSettingsModal({ t, settings, onChange, onSync, syncStatu
   return (
     <SettingsModal title={t.calendarTitle} onClose={onClose}>
       <p style={{ color: THEME.text, fontSize: 13, lineHeight: 1.4, margin: '0 0 14px' }}>
-        {t.calendarSettingsIntro}
+        {Capacitor.getPlatform() === 'ios' ? t.calendarIosIntro : t.calendarSettingsIntro}
       </p>
       <p style={{ color: THEME.text, fontSize: 13, lineHeight: 1.4, margin: '0 0 14px' }}>
         {t.calendarSyncPrivacy}
@@ -4123,7 +4123,7 @@ export function CalendarSettingsModal({ t, settings, onChange, onSync, syncStatu
         {t.calendarLocalPrivacy}
       </p>
       {!nativeAvailable ? (
-        <p style={{ color: THEME.muted, fontSize: 13 }}>{t.calendarAndroidOnly}</p>
+        <p style={{ color: THEME.muted, fontSize: 13 }}>{t.calendarNativeOnly}</p>
       ) : (
         <>
           {permission !== 'granted' && (

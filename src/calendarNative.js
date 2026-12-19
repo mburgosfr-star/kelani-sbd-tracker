@@ -3,18 +3,23 @@ import { Capacitor, registerPlugin } from '@capacitor/core';
 const CalendarIntegration = registerPlugin('CalendarIntegration');
 
 export function isNativeCalendarAvailable() {
-  return Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
+  return Capacitor.isNativePlatform() && (Capacitor.getPlatform() === 'android' ||
+    (Capacitor.getPlatform() === 'ios' && Capacitor.isPluginAvailable('CalendarIntegration')));
 }
 
 export async function getCalendarPermissionState() {
   if (!isNativeCalendarAvailable()) return 'unavailable';
-  const result = await CalendarIntegration.checkPermissions();
+  const result = Capacitor.getPlatform() === 'ios'
+    ? await CalendarIntegration.calendarAccess()
+    : await CalendarIntegration.checkPermissions();
   return result?.calendar || 'prompt';
 }
 
 export async function requestCalendarPermission() {
   if (!isNativeCalendarAvailable()) return 'unavailable';
-  const result = await CalendarIntegration.requestPermissions({ permissions: ['calendar'] });
+  const result = Capacitor.getPlatform() === 'ios'
+    ? await CalendarIntegration.allowCalendarAccess()
+    : await CalendarIntegration.requestPermissions({ permissions: ['calendar'] });
   return result?.calendar || 'denied';
 }
 

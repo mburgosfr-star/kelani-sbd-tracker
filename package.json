@@ -17,6 +17,7 @@
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^13.5.0",
+    "kelani-calendar": "file:native/kelani-calendar",
     "kelani-keychain": "file:native/kelani-keychain",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
@@ -25,6 +26,7 @@
     "lz-string": "^1.5.0"
   },
   "scripts": {
+    "capacitor:sync:after": "node scripts/ios-calendar-permissions.cjs",
     "security:check": "node scripts/check-dependency-security.js",
     "start": "vite",
     "build": "node scripts/build-web.cjs",
