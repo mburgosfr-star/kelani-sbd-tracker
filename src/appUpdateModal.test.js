@@ -103,3 +103,18 @@ describe('app update modals', () => {
     expect(onCheck).toHaveBeenCalledTimes(1);
   });
 });
+
+test.each(['en', 'nl', 'ca'])('iPhone ignores saved update settings and cached releases (%s)', language => {
+  const t = translations[language];
+  const close = vi.fn();
+  render(<UpdatesSettingsModal t={t} currentVersion="2.7.0" latestVersion="9.0.0"
+    checkStatus="available" checkAutomatically={true} updateChannel="ios"
+    onCheckAutomaticallyChange={vi.fn()} onCheck={vi.fn()} onOpenWhatsNew={vi.fn()}
+    onOpenLink={vi.fn()} onClose={close} />);
+  expect(screen.getByText(t.updateViaApple)).toBeInTheDocument();
+  expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+  expect(screen.queryByText(/9\.0\.0|Google Play|GitHub|Izzy/i)).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: t.updateCheckNow })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: t.close }));
+  expect(close).toHaveBeenCalledOnce();
+});

@@ -12,6 +12,7 @@ function webPreviewChannel() {
 }
 
 export function initialUpdateChannel() {
+  if (Capacitor.getPlatform() === 'ios') return 'ios';
   return webPreviewChannel() || (Capacitor.getPlatform() === 'android' ? 'pending' : 'direct');
 }
 
@@ -20,6 +21,7 @@ export function canCheckGitHubUpdates(channel) {
 }
 
 export async function resolveUpdateChannel() {
+  if (Capacitor.getPlatform() === 'ios') return 'ios';
   const preview = webPreviewChannel();
   if (preview) return preview;
   if (Capacitor.getPlatform() !== 'android') return 'direct';

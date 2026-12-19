@@ -4341,6 +4341,13 @@ export function UpdatesSettingsModal({
             <button type="button" style={compactModalActionButtonStyle('secondary')} onClick={onClose}>{t.close}</button>
           </div>
         </>
+      ) : updateChannel === 'ios' ? (
+        <>
+          <p style={{ textAlign: 'center', lineHeight: 1.4 }}>{t.updateViaApple}</p>
+          <div className="kelani-button-grid">
+            <button type="button" style={modalActionButtonStyle('secondary')} onClick={onClose}>{t.close}</button>
+          </div>
+        </>
       ) : (
         <>
           {directUpdates && <label style={{
@@ -13390,6 +13397,7 @@ export default function App({ syncService = null } = {}) {
   }
 
   function openUpdateDownload(url) {
+    if (updateChannelRef.current === 'ios') return;
     const destination = canCheckGitHubUpdates(updateChannelRef.current) ? url : GOOGLE_PLAY_URL;
     window.open(destination, '_blank', 'noopener,noreferrer');
     if (showUpdateAvailable) closeUpdateAvailable();

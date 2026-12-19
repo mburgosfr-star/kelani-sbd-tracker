@@ -232,7 +232,7 @@ The header logo and version open **About & Updates** over the current screen. Cl
 
 On Android, choose an app and recipient in the system share sheet. The download address is shared as separate text with a clickable link, outside the image. The [download page](https://mburgosfr-star.github.io/kelani-sbd-tracker/) highlights a store when it recognizes the recipient’s platform. All download options stay visible. The receiving app decides how image and text appear. Canceling does not change your saved workout. In browsers that do not support image sharing, download the image and use **Copy download link** to include the text when you send it.
 
-In **About & Updates**, select **What's new?** for the release highlights or **Contact** to open an email draft. **About Kelani** contains the GitHub project link. Direct Android installations also offer IzzyOnDroid there. Update options depend on your installation channel. **Support Kelani** remains a separate, optional GitHub Sponsors action. Completing training or reaching a milestone no longer prompts you to email feedback.
+In **About & Updates**, select **What's new?** for the release highlights or **Contact** to open an email draft. **About Kelani** contains the GitHub project link. Direct Android installations also offer IzzyOnDroid there. Update options depend on your installation channel. On iPhone, use the App Store for regular updates or TestFlight for beta updates. **Support Kelani** remains a separate, optional GitHub Sponsors action. Completing training or reaching a milestone no longer prompts you to email feedback.
 
 ## Support and Desktop Downloads
 

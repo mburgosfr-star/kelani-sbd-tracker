@@ -65,3 +65,15 @@ test('local preview cannot override native or production installation detection'
   expect(initialUpdateChannel()).toBe('direct');
   await expect(resolveUpdateChannel()).resolves.toBe('direct');
 });
+
+test('iOS never checks GitHub, including at startup with a direct preview URL', async () => {
+  native.platform = 'ios';
+  window.history.replaceState({}, '', '/?previewUpdateChannel=direct');
+  const fetchVersion = vi.fn();
+  for (const channel of [initialUpdateChannel(), await resolveUpdateChannel()]) {
+    expect(channel).toBe('ios');
+    await expect(fetchChannelReleaseVersion(channel, fetchVersion)).resolves.toBeNull();
+  }
+  expect(fetchVersion).not.toHaveBeenCalled();
+  expect(native.getChannel).not.toHaveBeenCalled();
+});
