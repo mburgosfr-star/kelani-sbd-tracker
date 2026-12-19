@@ -164,6 +164,8 @@ Tap a top set, work set, backoff or rep-based accessory circle to record all pla
 
 In Settings, **Rest Timer** lets you override each recovery interval independently, from 30 seconds to 15 minutes. Each selector shows its duration in minutes and seconds. Defaults are 5:00 after the final warm-up, a top set or a failed work set, 3:00 after ordinary work, 1:30 after accessory work and 8:00 for meet attempts. No timer starts between warm-ups. Meet or attempt rest takes priority. Changes apply to the next timer and are included in profile sync.
 
+On iPhone, open **Settings → Rest Timer → Rest timer alerts** and tap **Check** to allow notifications before your next interval. In iPhone notification settings for Kelani, enable Lock Screen and Sounds. Focus and silent mode can limit alerts. The timer still runs inside Kelani without permission.
+
 The timer provides sound and Android notifications. After the final warm-up before a top single, double or triple, including Classic heavy singles, the default gives five minutes of rest. Default meet-day rest is eight minutes. On Android, the ready-for-next-set message remains visible when you return after the timer finishes.
 
 ## Workout Setup and Progress

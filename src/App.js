@@ -242,6 +242,7 @@ import { translations } from './translations';
 import { App as CapacitorApp } from '@capacitor/app';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
+import { createIosRestTimer } from './iosRestTimer';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import StatsScreen from './StatsScreen';
 
@@ -264,7 +265,9 @@ const APP_NAVIGATION_STATE_KEY = 'kelani-sbd-tracker-navigation-state';
 const CALENDAR_SYNC_CONSENT_KEY = 'kelani-calendar-sync-consent-v1';
 const RESTORABLE_APP_SCREENS = new Set(['dashboard', 'all', 'current', 'stats', 'settings']);
 const DeviceAlertStatus = registerPlugin('DeviceAlertStatus');
-const RestTimerAlarm = registerPlugin('RestTimerAlarm');
+const RestTimerAlarm = Capacitor.getPlatform?.() === 'ios'
+  ? createIosRestTimer(LocalNotifications, REST_TIMER_NOTIFICATION_ID)
+  : registerPlugin('RestTimerAlarm');
 const BackupDocument = registerPlugin('BackupDocument');
 const ProfileSyncCredential = registerPlugin('ProfileSyncCredential');
 
@@ -1083,7 +1086,7 @@ async function scheduleRestTimerNotification(
       Number(result?.at) === Number(endTime);
 
     recordRestTimerNotificationStatus(scheduled ? 'scheduled' : 'failed', {
-      reason: scheduled ? null : 'native-alarm-result-mismatch',
+      reason: scheduled ? null : (result?.reason || 'native-alarm-result-mismatch'),
       endTime,
       method: result?.method || null,
     });
@@ -1135,7 +1138,7 @@ async function ensurePendingRestTimerNotification(
     if (hasPendingNativeRestTimerAlarm(pending, activeTimer.endTime)) {
       recordRestTimerNotificationStatus('verified', {
         endTime: activeTimer.endTime,
-        method: 'alarmClock',
+        method: Capacitor.getPlatform() === 'ios' ? 'ios-local' : 'alarmClock',
       });
       return true;
     }
@@ -5592,7 +5595,36 @@ function RestDurationSection({ t, values, onChange }) {
   </>;
 }
 
+function IosRestTimeSection({ t }) {
+  const [open, setOpen] = useState(false);
+  const [status, setStatus] = useState(null);
+  async function check() {
+    try {
+      let { display } = await LocalNotifications.checkPermissions();
+      if (display === 'prompt' || display === 'prompt-with-rationale') {
+        ({ display } = await LocalNotifications.requestPermissions());
+      }
+      setStatus(display === 'granted' ? t.iosAlertsAllowed : t.restTimerPermissionBlocked);
+    } catch (error) {
+      console.error('Could not check iOS notifications', error);
+      setStatus(t.iosAlertsFailed);
+    }
+  }
+  return <>
+    <SettingsCard label={t.restTimerAlerts} onAction={() => { setStatus(null); setOpen(true); }} />
+    {open && <SettingsModal portal zIndex={660} title={t.restTimerAlerts} onClose={() => setOpen(false)}>
+      <p>{t.iosAlertsHelp}</p>
+      <p role="status">{status}</p>
+      <div className="kelani-button-grid">
+        <button type="button" onClick={check}>{t.check}</button>
+        <button type="button" onClick={() => setOpen(false)}>{t.close}</button>
+      </div>
+    </SettingsModal>}
+  </>;
+}
+
 function RestTimeSection({ t }) {
+  if (Capacitor.getPlatform() === 'ios') return <IosRestTimeSection t={t} />;
   return isDesktopRuntime() ? <DesktopRestTimeSection t={t} /> : <MobileRestTimeSection t={t} />;
 }
 
