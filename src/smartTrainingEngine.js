@@ -584,6 +584,8 @@ function getSmartIdealRouteAdjustmentState({
 
   return {
     completedTrainingDays,
+    recentLifts: recent.slice(-6).map(({ snapshot }) =>
+      snapshot.type === 'rest' ? [] : (snapshot.lifts || []).map(item => item.lift)),
     recentTrainingSlots: recent.slice(-6).map(({ snapshot }) =>
       snapshot.type === 'training' || snapshot.type === 'meet'),
     pendingAccelerationCredits: easy ? 1 : 0,
@@ -4937,6 +4939,7 @@ function generateSmartWorkouts({
     ? buildAdjustedSmartIdealRoutePlan({
       weeklyTrainingDays: workoutSetup?.weeklyTrainingDays,
       recentTrainingSlots: idealRouteAdjustments.recentTrainingSlots,
+      recentLifts: idealRouteAdjustments.recentLifts,
       meetDayEnabled: workoutSetup?.meetDayEnabled !== false || hasCompletedSmartMeetInCycle(history, currentCycle),
       trainingApproach: workoutSetup?.trainingApproach,
       athleteLevel,
@@ -6353,9 +6356,11 @@ function roundGeneratedTrainingLoads(workout, policy) {
 
 export function generateWorkoutsForTrainingModel(trainingModel, options = {}) {
   const policy = normalizeWeightRounding(options.weightRounding || options.data?.weightRounding);
+  const focus = normalizeSmartTrainingFocus(options.trainingFocus);
   const generated = generateWorkoutsForTrainingModelWithProjection(trainingModel, options).map((workout, index) => {
     if (index === Number(options.currentIndex || 0) && workoutHasUserProgress(options.inProgressWorkout) &&
-        ((options.inProgressWorkout.trainingApproach || 'powerlifting') !== (options.workoutSetup?.trainingApproach || 'powerlifting') ||
+        ((workout.smartIdealRoute && (options.inProgressWorkout.routeFocus || 'standard') !== focus) ||
+         (options.inProgressWorkout.trainingApproach || 'powerlifting') !== (options.workoutSetup?.trainingApproach || 'powerlifting') ||
          closingWeekChanged(options.inProgressWorkout, workout) ||
          options.inProgressWorkout.type === 'meet' || options.inProgressWorkout.cycleClosingTaper)) {
       return options.inProgressWorkout;
@@ -6366,6 +6371,7 @@ export function generateWorkoutsForTrainingModel(trainingModel, options = {}) {
     }
     if (workout.completed) return workout;
     return { ...roundGeneratedTrainingLoads(workout, policy), weightRounding: policy,
+      ...(workout.smartIdealRoute && focus !== 'standard' ? { routeFocus: focus } : {}),
       accessories: roundAccessoryLoads(workout.accessories, policy.training) };
   });
   return applyWeightLimitsToWorkouts(generated, options.weightLimits || options.data?.weightLimits,

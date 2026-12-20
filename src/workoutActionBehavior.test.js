@@ -1027,7 +1027,7 @@ test.each(['nl', 'en', 'ca'])('Deadlift preparation uses the library names on ci
     expect(label.textContent.trim()).toBe(t[key]);
     fireEvent.click(info);
     expect(screen.getByRole('heading', { name: t[key] })).toBeVisible();
-    fireEvent.click(screen.getByText(t.close));
+    fireEvent.click(screen.getByRole('button', { name: t.close }));
   }
 });
 

@@ -1698,3 +1698,188 @@ button.dashboard-workout-action[data-kelani-button-size] {
 }
 .combined-list label { display: grid; gap: 5px; font-size: .9rem; }
 .combined-list select { min-width: 0; width: 100%; min-height: 46px; font-size: 1rem; }
+
+/* Training route settings share the help sheet's header and dismissal controls. */
+.route-sheet {
+  max-height: 94vh;
+  max-height: calc(100dvh - max(16px, env(safe-area-inset-top, 0px)));
+  border: 1px solid #393430;
+  border-bottom: 0;
+}
+.route-sheet header { flex: none; padding-bottom: 4px; }
+.route-sheet .focus-content { padding: 0 clamp(14px, 4vw, 20px) calc(8px + env(safe-area-inset-bottom, 0px)); min-height: 0; }
+.route-sheet section { padding: 12px 0; border-top: 1px solid #393430; }
+.route-sheet section:first-child { border: none; padding-top: 4px; }
+.route-sheet section label { margin: 0 !important; flex-wrap: wrap; }
+.route-sheet section select {
+  max-width: 100% !important;
+  margin-left: auto;
+  background: #24211f !important;
+  border: 1px solid #514840 !important;
+  color: #ffaf69 !important;
+  font: 600 15px var(--kelani-button-font-family) !important;
+  border-radius: 12px !important;
+}
+.route-sheet section :is(p, small) { color: #c9bfb5; font-size: 14px; line-height: 1.4; }
+.route-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+strong + .route-options { margin-top: 9px; }
+.route-options button[data-kelani-button-size] {
+  min-height: 46px;
+  min-width: 0;
+  border-radius: 13px;
+  padding: 8px 5px;
+  border: 1px solid #48413b;
+  background: #24211f;
+  color: #e7ded4;
+  font: 650 clamp(13px, 3.65vw, 16px)/1.25 var(--kelani-button-font-family);
+  overflow-wrap: anywhere !important;
+  cursor: pointer;
+}
+.route-options button[aria-pressed=true] {
+  background: #382519;
+  color: #ffb674;
+  border-color: #ff923e;
+  box-shadow: inset 0 0 0 1px #ff923e;
+}
+.route-counts { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center;
+  justify-content: center; padding: 10px 6px; border-radius: 12px; background: #100f0e; font-size: 14px; }
+.route-counts span:first-child { color: #c9bfb5; }
+.route-counts b { color: #ffab62; }
+@media (min-width: 700px) {
+  .route-sheet { inset: 0; margin: auto; border-radius: 22px; max-height: 94dvh; }
+}
+
+/* Keep adaptive sizing for dense forms and nested sheets. */
+.sheet-overlay {
+  padding: max(12px, env(safe-area-inset-top, 0px)) 0 0 !important;
+  align-items: flex-end !important;
+}
+.sheet-overlay > [data-adaptive-dialog] {
+  --sheet-gutter: clamp(14px, 4vw, 20px);
+  width: min(100%, 560px) !important;
+  max-width: 100% !important;
+  max-height: 100% !important;
+  padding: 0 var(--sheet-gutter) calc(20px + env(safe-area-inset-bottom, 0px)) !important;
+  background: #191817 !important;
+  border: 1px solid #393430 !important;
+  border-bottom: 0 !important;
+  border-radius: 22px 22px 0 0 !important;
+  box-shadow: 0 -12px 48px rgb(0 0 0 / 30%);
+  scroll-padding-top: 80px;
+}
+.sheet-overlay .sheet-heading {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #191817;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 70px;
+  padding: 16px 0 6px;
+  margin-bottom: var(--kelani-dialog-title-gap, 12px);
+  border-bottom: 1px solid #393430;
+}
+.sheet-overlay .sheet-heading::before {
+  content: '';
+  position: absolute;
+  top: 10px;
+  left: calc(50% - 19px);
+  width: 38px;
+  height: 4px;
+  border-radius: 4px;
+  background: #a9a39d;
+}
+.sheet-overlay .sheet-heading h3 {
+  flex: 1;
+  text-align: left;
+  font-size: clamp(18px, 5vw, 21px);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+  margin: 0;
+  color: #fff4e6;
+}
+.sheet-overlay .sheet-heading button {
+  display: grid;
+  place-items: center;
+  flex: 0 0 44px;
+  height: 44px;
+  margin-right: -6px;
+  padding: 0;
+  color: #fff4e6;
+  border: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle, #403e3b 44%, transparent 46%);
+  cursor: pointer;
+}
+.sheet-heading button:disabled { opacity: .45; cursor: wait; }
+.sheet-overlay [data-adaptive-dialog] :is(select, input:not([type=checkbox],[type=radio],[type=range],[type=file],.kelani-body-data-field > input), textarea) {
+  border-radius: 11px !important;
+  border: 1px solid #64574e !important;
+  background-color: #24211f !important;
+  min-height: 44px;
+  max-width: 100%;
+}
+.sheet-overlay [data-adaptive-dialog] button:not([data-kelani-button-size=contextual]) {
+  border-radius: 13px !important;
+}
+.sheet-overlay > [data-adaptive-dialog] > :first-child:not(.sheet-heading,[role=dialog],section) {
+  margin-top: 18px !important;
+}
+@media (min-width: 700px) {
+  .sheet-overlay { align-items: center !important; padding: 20px !important; }
+  .sheet-overlay > [data-adaptive-dialog] { border-radius: 22px !important; border-bottom: 1px solid #393430 !important; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sheet-overlay > [data-adaptive-dialog] { animation: focus-rise 210ms ease-out; }
+}
+
+.body-data-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin-bottom: 12px;
+}
+.body-data-row label {
+  flex: 1 1 max-content;
+  font-weight: 700;
+  line-height: 1.3;
+  overflow-wrap: normal;
+}
+.kelani-body-data-field {
+  flex: 0 0 7.5rem;
+  max-width: 100%;
+  border-radius: 12px;
+  border: 1px solid #554b42;
+  background: #24211f;
+}
+.kelani-body-data-field > input {
+  appearance: textfield;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  width: 100%;
+  min-width: 0;
+  min-height: 46px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+}
+.kelani-body-data-field > input::-webkit-inner-spin-button,
+.kelani-body-data-field > input::-webkit-outer-spin-button { appearance: none; }
+.kelani-body-data-field span { opacity: .75; }
+
+@media (max-width: 360px) {
+  .kelani-body-data-field { flex-basis: 100%; }
+}
+
+.sheet-heading[data-back] button { order: -1; margin-left: -6px; }
+.sheet-overlay [data-adaptive-dialog] select {
+  color-scheme: dark;
+  color: #fff;
+  padding-inline: 10px;
+}
+.sheet-overlay select option { color: #fff; background: #24211f; }
+.rest-duration-select { min-width: 6rem; font-variant-numeric: tabular-nums; }

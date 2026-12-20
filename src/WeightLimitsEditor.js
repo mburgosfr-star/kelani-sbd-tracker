@@ -1,3 +1,4 @@
+import SheetHeader from './SheetHeader';
 import React, { useState } from 'react';
 import { normalizeWeightLimits, getLiftWeightLimit } from './weightLimits';
 import { kgToDisplayWeight, displayWeightToKg, formatWeightValue } from './workoutUnits';
@@ -13,7 +14,15 @@ export default function WeightLimitsEditor({ value, onSave, onClose, bodyWeight,
     [key, value === initialFields[key] ? initial[key] : value.trim() === '' ? null : displayWeightToKg(Number(value.replace(',', '.')), weightUnit)]));
   const valid = Object.values(parsed).every(value => value == null || (Number.isFinite(value) && value >= 20)) &&
     getLiftWeightLimit('Bench', parsed, bodyWeight) >= 20;
-  return <form onSubmit={event => { event.preventDefault(); if (!valid) { setError(true); return; } onSave(parsed); onClose(); }}>
+  function returnToWeights() {
+    const changed = Object.keys(fields).some(key => fields[key] !== initialFields[key]);
+    if (changed && !valid) { setError(true); return; }
+    if (changed) onSave(parsed);
+    onClose();
+  }
+  return <>
+    <SheetHeader back title={t.weightLimitsTitle} closeLabel={t.back} onClose={returnToWeights} />
+    <form onSubmit={event => { event.preventDefault(); returnToWeights(); }}>
     <p>{t.weightLimitsHelp}</p>
     {Object.keys(labels).map(key => <label key={key} style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 130px)', gap: 10, alignItems: 'center', margin: '12px 0' }}>
       <span>{labels[key]} ({weightUnit})</span>
@@ -23,9 +32,9 @@ export default function WeightLimitsEditor({ value, onSave, onClose, bodyWeight,
     </label>)}
     <p>{t.weightLimitsBenchHelp}</p>
     {error && <p role="alert">{t.weightLimitsInvalid}</p>}
-    <div className="kelani-button-grid">
+    {error && <div className="kelani-button-grid">
       <button type="button" style={buttonStyle('secondary', '0')} onClick={onClose}>{t.cancel}</button>
-      <button type="submit" style={buttonStyle('primary', '0')}>{t.save}</button>
-    </div>
-  </form>;
+    </div>}
+    </form>
+  </>;
 }

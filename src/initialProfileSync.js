@@ -1,3 +1,4 @@
+import { sharesWorkout, chooseDraft, currentDraft, checkDraft, installDraft, finished } from './openWorkoutSync';
 import { processArchive } from './recoveryArchive';
 import { runRecoveryTask } from './recoveryTask';
 import {
@@ -19,11 +20,11 @@ export function getProfileSyncErrorKey(error) {
   return 'profileSyncError';
 }
 
-// Calendar access and active sets belong to the installation.
+// Calendar access and timer state belong to the installation.
 const deviceSettings = ['calendarIntegration', 'restTimeSeconds'];
 const sharedFields = [
   'restDurations', 'language', 'weightUnit', 'programProfile', 'accessoryMode', 'preparationMode', 'workoutSetup',
-  'weightRounding', 'weightLimits', 'savedLiftReductions', 'trainingFocus', 'cooldownMode', 'squatVariant',
+  'weightRounding', 'weightLimits', 'savedLiftReductions', 'trainingFocus', 'liftPriority', 'cooldownMode', 'squatVariant',
   'deadliftVariant', 'benchPressVariant', 'showWhatsNewAfterUpdates', 'checkForUpdatesAutomatically',
   'smartIdealRouteStartCycle', 'meetPlannerAttempts', 'meetPrepChecklist',
   'strengthRatioMaxes', 'accessoryPRs', 'prs', 'oneRMs', 'currentCycle', 'trainingModel',
@@ -44,10 +45,26 @@ function readSyncProfile(storage) {
   return ['ca', 'en', 'nl'].includes(language) ? { ...local, language } : local;
 }
 
+function deviceProfile(profile, storage, session, account = {}) {
+  const result = projectProfile(profile);
+  if (sharesWorkout(storage, session)) {
+    result.openWorkout = currentDraft(profile);
+    checkDraft(result);
+  } else if (account.openWorkout !== undefined) {
+    result.openWorkout = finished(profile, account.openWorkout) ? null : account.openWorkout;
+  } else delete result.openWorkout;
+  return result;
+}
+
+function downloadProfile(account, storage, session) {
+  return installDraft(projectProfile(account), sharesWorkout(storage, session) ? account.openWorkout : null);
+}
+
 function projectProfile(profile) {
   return {
     ...Object.fromEntries(profileFields.filter(field => profile[field] !== undefined)
       .map(field => [field, profile[field]])),
+    ...(profile.openWorkout !== undefined && { openWorkout: profile.openWorkout }),
     history: [...profile.history].sort(compareSyncWorkouts),
     bodyWeights: normalizeBodyWeights(profile).sort(compareSyncWeighings),
   };
@@ -57,6 +74,7 @@ function readSnapshot(snapshot, validateProfile) {
   if (snapshot?.formatVersion !== 1 || !validateProfile(snapshot.profile)) {
     throw new Error('Invalid initial sync profile');
   }
+  checkDraft(snapshot.profile);
   const workoutResolutions = readWorkoutResolutions(snapshot);
   return {
     ...projectProfile(snapshot.profile),
@@ -66,7 +84,7 @@ function readSnapshot(snapshot, validateProfile) {
 
 function rememberBase(storage, session, profile, revision) {
   storage.setItem(PROFILE_SYNC_BASE_KEY, JSON.stringify({
-    account: session.account, baseline: { revision, ...createSyncBase(profile), shared: sharedValues(profile) },
+    account: session.account, baseline: { revision, ...(sharesWorkout(storage, session) && { openWorkout: profile.openWorkout ?? null }), ...createSyncBase(profile), shared: sharedValues(profile) },
   }));
 }
 
@@ -102,8 +120,15 @@ function readBase(storage, session, validateProfile) {
   return validateProfile(base?.profile) ? createSyncBase(base.profile) : null;
 }
 
-function reportConflict(snapshot, account, local, onConflict) {
-  onConflict?.(compareFullProfiles(account, projectProfile(local)), { snapshot, local });
+function reportConflict(snapshot, account, local, onConflict, draftConflict = false) {
+  const comparison = compareFullProfiles(account, projectProfile(local));
+  if (draftConflict) {
+    comparison.requiresBasisChoice = true;
+    comparison.openWorkoutConflict = true;
+    comparison.profiles.account.openNumber = account.openWorkout?.workout.number;
+    comparison.profiles.device.openNumber = currentDraft(local)?.workout.number;
+  }
+  onConflict?.(comparison, { snapshot, local });
   return 'conflict';
 }
 
@@ -175,7 +200,7 @@ export async function applyInitialProfileBasis({
       [...sharedFields, ...deviceSettings].filter(key => Object.hasOwn(local, key)).map(key => [key, local[key]]),
     );
     const keepWeighings = mergedBodyWeights && !sameValue(mergedBodyWeights, account.bodyWeights);
-    replaceProfile(storage, { ...settings, ...projectProfile(account),
+    replaceProfile(storage, { ...settings, ...downloadProfile(account, storage, session),
       ...(keepWeighings && { bodyWeights: mergedBodyWeights }) });
     rememberBase(storage, session, account, snapshot.revision);
     return keepWeighings ? 'received-pending' : 'restored';
@@ -183,7 +208,7 @@ export async function applyInitialProfileBasis({
 
   const result = await service.replaceInitialProfile(session, {
     expected: snapshot,
-    replacement: { formatVersion: 1, profile: { ...sharedValues(account), ...projectProfile(local) } },
+    replacement: { formatVersion: 1, profile: { ...sharedValues(account), ...deviceProfile(local, storage, session, account) } },
     isLocalCurrent: () => sameValue(local, readSyncProfile(storage)),
   });
   if (result.applied && sameValue(local, readSyncProfile(storage))) {
@@ -224,6 +249,9 @@ async function reconcileProfiles({
   isActive = () => true, mergedProfile,
 }) {
   const account = readSnapshot(snapshot, validateProfile);
+  const sharing = sharesWorkout(storage, session);
+  const draft = sharing ? chooseDraft(local, account, base) : null;
+  if (draft?.conflict) return 'started-workout';
   const merged = mergedProfile ?? await mergeSyncedProfile(base, account, local, choices);
   if (!isActive()) return 'changed';
   if (merged.workoutConflicts.length || merged.weighingConflicts.length ||
@@ -256,7 +284,12 @@ async function reconcileProfiles({
     }
   }
   const updatedAccount = { ...account, ...shared, ...repaired.account, history: repaired.history, bodyWeights };
-  const updatedLocal = { ...local, ...shared, ...repaired.local, history: repaired.history, bodyWeights };
+  let updatedLocal = { ...local, ...shared, ...repaired.local, history: repaired.history, bodyWeights };
+  const draftChanged = sharing && !sameValue(draft.value, currentDraft(local));
+  if (sharing) updatedAccount.openWorkout = draft.value;
+  else if (finished(updatedAccount, updatedAccount.openWorkout)) updatedAccount.openWorkout = null;
+  checkDraft(updatedAccount);
+  if (draftChanged) updatedLocal = installDraft(updatedLocal, draft.value);
   if (!validateProfile(updatedAccount) || !validateProfile(updatedLocal)) {
     throw new Error('Conflict resolution produced an invalid profile');
   }
@@ -285,7 +318,7 @@ async function reconcileProfiles({
     }
   }
 
-  const localChanged = !sameValue(repaired.history, local.history) ||
+  const localChanged = draftChanged || !sameValue(repaired.history, local.history) ||
     !sameValue(bodyWeights, normalizeBodyWeights(local)) ||
     (repaired.local && Object.keys(repaired.local).some(key => !sameValue(repaired.local[key], local[key])));
   const settingsChanged = !sameValue(sharedValues(updatedLocal), sharedValues(local));
@@ -333,6 +366,9 @@ function progressOrder(local, remote) {
 export async function synchronizeInitialProfile({
   storage, session, service, validateProfile, onConflict, onMergeConflict, automatic = false, confirmation, isActive = () => true,
 }) {
+  const sharing = sharesWorkout(storage, session);
+  const active = isActive;
+  isActive = () => active() && sharesWorkout(storage, session) === sharing;
   let captured = service.progressPriority ? captureProfileStorage(storage) : null;
   let local = captured ? null : readSyncProfile(storage);
   if (local && !validateProfile(local)) throw new Error('Invalid local profile');
@@ -342,34 +378,61 @@ export async function synchronizeInitialProfile({
     if (!isActive() || !captured.isSharedCurrent()) return 'changed';
     if (!captured.isCurrent()) captured = captureProfileStorage(storage);
     const current = () => isActive() && captured.isCurrent();
-    const sharedCurrent = () => isActive() && captured.isSharedCurrent();
+    const sharedCurrent = sharing ? current : () => isActive() && captured.isSharedCurrent();
     if (!current()) return 'changed';
     const last = confirmation?.current;
     const versioned = remote?.mode === 'records' && Number.isSafeInteger(remote.revision) && remote.revision > 0;
     if (versioned && last && last.service === service && last.account === session.account &&
-        last.revision === remote.revision && last.storage === storage && last.captured.isSharedCurrent() &&
+        last.revision === remote.revision && last.storage === storage && last.captured.isSharedCurrent() && Boolean(last.sharing) === sharing && (!sharing || last.captured.isCurrent()) &&
         last.base === storage.getItem(PROFILE_SYNC_BASE_KEY)) return 'uploaded';
     local = readSyncProfile(captured);
     if (local && !validateProfile(local)) throw new Error('Invalid local profile');
     if (!local && automatic) return 'manual';
     if (!remote && local) {
       if (readBase(storage, session, validateProfile)) return 'changed';
-      remote = await service.seedInitialProfile(session, { formatVersion: 1, profile: projectProfile(local) });
+      remote = await service.seedInitialProfile(session, { formatVersion: 1, profile: deviceProfile(local, storage, session) });
       if (!current()) return 'changed';
     }
     if (remote && local) {
       const account = readSnapshot(remote, validateProfile);
-      const device = projectProfile(local);
+      const device = deviceProfile(local, storage, session, account);
       if (sameValue(device, projectProfile(account))) {
         if (typeof service.replaceInitialProfile === 'function') rememberBase(storage, session, account, remote.revision);
         if (confirmation && versioned) confirmation.current = {
-          account: session.account, service, storage, revision: remote.revision, captured,
+          account: session.account, service, storage, revision: remote.revision, captured, sharing,
           base: storage.getItem(PROFILE_SYNC_BASE_KEY),
         };
         return 'uploaded';
       }
+      const previousBase = storage.getItem(PROFILE_SYNC_BASE_KEY);
       const order = progressOrder(local, account);
       const base = readBase(storage, session, validateProfile);
+      const draft = sharing ? chooseDraft(local, account, base) : null;
+      if (draft?.conflict) return reportConflict(remote, account, local, onConflict, true);
+      // A set edit normally changes only the profile metadata record. Do not
+      // fingerprint or archive every completed workout on every tap.
+      if (sharing && typeof service.replaceInitialProfile === 'function' && sameValue({ ...device, openWorkout: null }, { ...projectProfile(account), openWorkout: null })) {
+        if (!current()) return 'changed';
+        if (!sameValue(draft.value, device.openWorkout)) {
+          replaceProfile(storage, installDraft(local, draft.value));
+          rememberBase(storage, session, account, remote.revision);
+          return 'received';
+        }
+        const result = await service.replaceInitialProfile(session, {
+          expected: remote, replacement: { formatVersion: 1, profile: { ...account, openWorkout: draft.value } },
+          isLocalCurrent: current,
+        });
+        // The dashboard effect can already have been replaced by a new tap.
+        // Only acknowledge the write while the same account still opts in.
+        if (!result.applied || !sharesWorkout(storage, session)) return 'changed';
+        const confirmed = readSnapshot(result.snapshot, validateProfile);
+        if (!sameValue(confirmed.openWorkout, draft.value)) return 'changed';
+        // A later tap may already be pending. Remember what actually reached
+        // the account, but never replace the more recent local workout.
+        if (storage.getItem(PROFILE_SYNC_BASE_KEY) !== previousBase) return 'changed';
+        rememberBase(storage, session, confirmed, result.snapshot.revision);
+        return current() ? 'uploaded' : 'changed';
+      }
       const merged = await mergeSyncedProfile(base ?? emptySyncBase, account, local);
       if (!sharedCurrent()) return 'changed';
       if (merged?.workoutConflicts.length || merged?.weighingConflicts.length) {
@@ -382,12 +445,16 @@ export async function synchronizeInitialProfile({
       const onlyWeighingsChanged = order === 0 && base &&
         sameValue({ ...device, bodyWeights: account.bodyWeights }, projectProfile(account));
       if (!current() && (merged.workoutSelections.length || onlyWeighingsChanged || order < 0)) return 'changed';
-      if (merged.workoutSelections.length || onlyWeighingsChanged) {
+      const draftDiff = sharing && order === 0 && !sameValue(device.openWorkout, account.openWorkout);
+      if (draftDiff && !base) {
+        return reportConflict(remote, account, local, onConflict, true);
+      }
+      if (merged.workoutSelections.length || onlyWeighingsChanged || draftDiff) {
         return reconcileProfiles({ storage, session, service, validateProfile, base: base ?? emptySyncBase,
           local, snapshot: remote, onMergeConflict, isActive, mergedProfile: merged });
       }
       if (order < 0) {
-        if (local.inProgress?.workouts?.some(w => !w?.completed && workoutHasUserProgress(w))) return 'started-workout';
+        if (!draft?.advance && local.inProgress?.workouts?.some(w => !w?.completed && workoutHasUserProgress(w))) return 'started-workout';
         return applyInitialProfileBasis({ storage, session, service, validateProfile,
           expected: { local, snapshot: remote }, basis: 'account', mergedBodyWeights: merged.bodyWeights, onConflict, isActive });
       }
@@ -432,7 +499,7 @@ export async function synchronizeInitialProfile({
     if (!current) return 'empty';
     if (!validateProfile(current)) throw new Error('Invalid local profile');
     remote = await service.seedInitialProfile(session, {
-      formatVersion: 1, profile: projectProfile(current),
+      formatVersion: 1, profile: deviceProfile(current, storage, session),
     });
   }
   if (remote === null) return 'empty';
@@ -441,13 +508,14 @@ export async function synchronizeInitialProfile({
   const current = readSyncProfile(storage);
   if (current) {
     if (!validateProfile(current)) throw new Error('Invalid local profile');
-    const device = projectProfile(current);
+    const device = deviceProfile(current, storage, session, account);
     const canMerge = typeof service.replaceInitialProfile === 'function';
     if (sameValue(device, projectProfile(account))) {
       if (canMerge) rememberBase(storage, session, account, remote.revision);
       return 'uploaded';
     }
     const base = canMerge ? readBase(storage, session, validateProfile) : null;
+    if (sharing && chooseDraft(current, account, base).conflict) return reportConflict(remote, account, current, onConflict, true);
     if (base) {
       return reconcileProfiles({
         storage, session, service, validateProfile, base, local: current, snapshot: remote, onMergeConflict, isActive,
@@ -457,7 +525,7 @@ export async function synchronizeInitialProfile({
   }
 
   if (local) return 'conflict';
-  replaceProfile(storage, projectProfile(account));
+  replaceProfile(storage, downloadProfile(account, storage, session));
   if (typeof service.replaceInitialProfile === 'function') rememberBase(storage, session, account, remote.revision);
   return 'restored';
 }

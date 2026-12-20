@@ -287,6 +287,12 @@ test('accepts a well-formed legacy-compatible manual backup', () => {
     storageKey: 'kel-powerlifting-user-data-v1',
     data: { ...data, trainingFocus: 'beginnerSquat' },
   })).toBe(true);
+  for (const liftPriority of ['none', 'Squat', 'Bench', 'Deadlift', 'invalid']) {
+    expect(validateImportedBackup({
+      storageKey: 'kel-powerlifting-user-data-v1',
+      data: { ...data, trainingFocus: 'practical', liftPriority },
+    })).toBe(liftPriority !== 'invalid');
+  }
 });
 
 test('rejects malformed manual backup data before it can replace saved data', () => {

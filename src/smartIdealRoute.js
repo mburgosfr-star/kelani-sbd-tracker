@@ -1,3 +1,4 @@
+import { activePriority, prioritizeRoute, readFocus, spacePrioritySessions, splitFocus, topRepsForCount } from './smartLiftPriority';
 import { WORKOUT_VOLUME_MIN_SETS, WORKOUT_VOLUME_MAX_SETS } from './workoutGridPolicy';
 import { SMART_INTENSITY_POINTS } from './smartTrainingConstants';
 
@@ -24,12 +25,7 @@ export const SMART_TRAINING_FOCUSES = Object.freeze({
 });
 
 export function normalizeSmartTrainingFocus(value) {
-  return [
-    SMART_TRAINING_FOCUSES.PRACTICAL,
-    SMART_TRAINING_FOCUSES.BEGINNER_SQUAT,
-  ].includes(value)
-    ? value
-    : SMART_TRAINING_FOCUSES.STANDARD;
+  return readFocus({ trainingFocus: value });
 }
 
 export const SMART_IDEAL_LOAD_POLICY = Object.freeze({
@@ -277,13 +273,10 @@ export const SMART_IDEAL_TAPER_ROUTE = Object.freeze({
   }),
 });
 
-// Three squat sessions with a recovery day between them, one heavy deadlift.
-const BEGINNER_SQUAT_FOCUS_NORMAL_ROUTE = Object.freeze({
-  ...SMART_IDEAL_NORMAL_ROUTE.beginner,
-  1: route(lift('Squat', H), lift('Bench', L)),
-  3: route(lift('Deadlift', H), lift('Squat', L)),
-  5: route(lift('Bench', H), lift('Squat', M)),
-});
+function normalTable(level, focus, approach = 'powerlifting') {
+  const routes = splitFocus(focus).route === 'practical' ? SMART_PRACTICAL_NORMAL_ROUTE : SMART_IDEAL_NORMAL_ROUTE;
+  return prioritizeRoute(routes[level], level, focus, approach);
+}
 
 const BEGINNER_SQUAT_FOCUS_TAPER_ROUTE = Object.freeze({
   ...SMART_IDEAL_TAPER_ROUTE.beginner,
@@ -471,11 +464,10 @@ function applyLevelTopSets(workout, routeTable, rowNumber, phase, trainingApproa
     const exposures = Object.entries(routeTable).flatMap(([row, lifts]) =>
       lifts.filter(entry => entry.lift === item.lift).map(entry => ({ ...entry, row: Number(row) })))
       .sort((a, b) => order[a.intensityRole] - order[b.intensityRole] || a.row - b.row);
-    const session = exposures.findIndex(entry => entry.row === rowNumber);
+    const session = item.priorityRank ?? exposures.findIndex(entry => entry.row === rowNumber);
     const powerbuilding = trainingApproach === 'powerbuilding';
-    const progression = powerbuilding ? [1, 5, 3, 4, 2, 6] : [1, 5, 3, 2, 4];
-    const reps = progression.slice(0, exposures.length).sort((a, b) => a - b)[session];
-    if (!reps) return item;
+    const reps = topRepsForCount(exposures.length, trainingApproach)[session];
+    if (!reps) return { ...item, prescription: buildNormalPrescription(item.intensityRole, phase, false) };
     const topSet = { reps, pct: POWERBUILDING_PERCENTAGES[reps - 1].top[phaseIndex] / 100 };
     if (!powerbuilding) {
       const definition = { ...phase.prescriptions[item.intensityRole], topSet };
@@ -513,10 +505,7 @@ export function getSmartIdealRouteWorkout({
   const level = normalizeLevel(athleteLevel);
   const normalizedTrainingFocus = normalizeSmartTrainingFocus(trainingFocus);
   const squatFocus = level === 'beginner' &&
-    normalizedTrainingFocus === SMART_TRAINING_FOCUSES.BEGINNER_SQUAT;
-  const practicalRoute =
-    normalizedTrainingFocus === SMART_TRAINING_FOCUSES.PRACTICAL;
-
+    activePriority(level, normalizedTrainingFocus) === 'Squat';
   if (!meetDayEnabled && number > 21) {
     const lastDay = 21 + getSmartIdealNormalPeriodDays({ athleteLevel: level });
     if (number > lastDay) return null;
@@ -534,11 +523,7 @@ export function getSmartIdealRouteWorkout({
   if (number <= 21) {
     const phase = getSmartIdealNormalPhase(number);
     const rowNumber = ((number - 1) % 7) + 1;
-    const routeTable = practicalRoute
-      ? SMART_PRACTICAL_NORMAL_ROUTE[level]
-      : squatFocus
-        ? BEGINNER_SQUAT_FOCUS_NORMAL_ROUTE
-        : SMART_IDEAL_NORMAL_ROUTE[level];
+    const routeTable = normalTable(level, normalizedTrainingFocus, trainingApproach);
     const lifts = routeTable[rowNumber];
 
     if (!lifts.length) return buildRestWorkout(number, 'normal');
@@ -731,10 +716,8 @@ export function buildAcceleratedSmartIdealRoutePlan({
 
   const next = workouts[0];
   const nextAfterRest = workouts[1];
-  // Every normal session includes squats. Keep the recovery gaps even after easy sessions.
-  const protectSquatSpacing = athleteLevel === 'beginner' &&
-    trainingFocus === SMART_TRAINING_FOCUSES.BEGINNER_SQUAT;
-  const canRemoveRest = !protectSquatSpacing && requestedCredits > 0 && next?.type === 'rest' && nextAfterRest &&
+  // Keep the intended recovery gaps when a lift has an extra exposure.
+  const canRemoveRest = activePriority(athleteLevel, trainingFocus) === 'none' && requestedCredits > 0 && next?.type === 'rest' && nextAfterRest &&
     !wouldJoinMoreThanSixTrainingDays(workouts, 0, completedTrainingDays);
   const appliedCredits = canRemoveRest ? 1 : 0;
   if (canRemoveRest) {
@@ -786,6 +769,7 @@ function spaceRouteDays(plan, recent, limit, preserveCurrentTraining) {
 export function buildAdjustedSmartIdealRoutePlan({
   weeklyTrainingDays,
   recentTrainingSlots = [],
+  recentLifts = [],
   athleteLevel = 'intermediate',
   trainingFocus = SMART_TRAINING_FOCUSES.STANDARD,
   trainingApproach = 'powerlifting',
@@ -834,10 +818,12 @@ export function buildAdjustedSmartIdealRoutePlan({
     })
   );
 
+  const spaced = spaceRouteDays([...insertedRecoveryDays, ...acceleratedPlan.workouts],
+    recentTrainingSlots, limit, preserveCurrentTraining);
   return {
     ...acceleratedPlan,
-    workouts: spaceRouteDays([...insertedRecoveryDays, ...acceleratedPlan.workouts],
-      recentTrainingSlots, limit, preserveCurrentTraining),
+    workouts: activePriority(athleteLevel, trainingFocus) === 'none' ? spaced
+      : spacePrioritySessions(spaced, athleteLevel, recentLifts, preserveCurrentTraining),
     requestedDelayCredits,
     appliedDelayCredits: insertedRecoveryDays.length,
     unappliedDelayCredits: Math.max(
@@ -854,12 +840,7 @@ export function getSmartIdealRouteEntryWorkoutNumber({
 } = {}) {
   const level = normalizeLevel(athleteLevel);
   const normalizedTrainingFocus = normalizeSmartTrainingFocus(trainingFocus);
-  const routeTable = normalizedTrainingFocus === SMART_TRAINING_FOCUSES.PRACTICAL
-    ? SMART_PRACTICAL_NORMAL_ROUTE[level]
-    : level === 'beginner' &&
-      normalizedTrainingFocus === SMART_TRAINING_FOCUSES.BEGINNER_SQUAT
-      ? BEGINNER_SQUAT_FOCUS_NORMAL_ROUTE
-      : SMART_IDEAL_NORMAL_ROUTE[level];
+  const routeTable = normalTable(level, normalizedTrainingFocus);
   const byLift = readiness.meetPlanReadiness || readiness.byLift || {};
   const hasCurrentCycleEvidence = Boolean(
     readiness.meetPlanHasCurrentCycleEvidence ??
@@ -915,12 +896,7 @@ export function summarizeSmartIdealFrequency(
 ) {
   const level = normalizeLevel(athleteLevel);
   const normalizedTrainingFocus = normalizeSmartTrainingFocus(trainingFocus);
-  const routeTable = normalizedTrainingFocus === SMART_TRAINING_FOCUSES.PRACTICAL
-    ? SMART_PRACTICAL_NORMAL_ROUTE[level]
-    : level === 'beginner' &&
-      normalizedTrainingFocus === SMART_TRAINING_FOCUSES.BEGINNER_SQUAT
-      ? BEGINNER_SQUAT_FOCUS_NORMAL_ROUTE
-      : SMART_IDEAL_NORMAL_ROUTE[level];
+  const routeTable = normalTable(level, normalizedTrainingFocus);
   const summary = ['Squat', 'Bench', 'Deadlift'].reduce((result, name) => ({
     ...result,
     [name]: {

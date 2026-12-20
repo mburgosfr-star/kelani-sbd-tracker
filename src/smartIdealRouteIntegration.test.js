@@ -1962,3 +1962,26 @@ describe('Beginner five-rep rounding plateau', () => {
     expect(reps(history)).toBe(5);
   });
 });
+
+test('elite priority inserts recovery once and resumes the pending row after reload', () => {
+  const options = { trainingFocus: 'squatPriority' };
+  let history = [];
+  const rows = [];
+  for (let currentIndex = 0; currentIndex < 8; currentIndex++) {
+    const day = generateCurrent({ athleteLevel: 'elite', currentIndex, history, options });
+    rows.push(day.smartIdealRoute.transitionPending ? 'rest' : day.smartIdealRoute.workoutNumber);
+    history = completeWorkout(history, day);
+  }
+  expect(rows).toEqual([1, 2, 3, 'rest', 4, 5, 6, 7]);
+});
+
+test('changing priority preserves the started day and applies to following sessions', () => {
+  const started = generateCurrent({ athleteLevel: 'beginner' });
+  started.lifts[0].sets[0].done = true;
+  const workouts = generateWorkoutsForTrainingModel(TRAINING_MODELS.SMART, {
+    ...baseOptions, currentIndex: 0, history: [], athleteLevel: 'beginner',
+    inProgressWorkout: started, trainingFocus: 'deadliftPriority',
+  });
+  expect(workouts[0]).toEqual(started);
+  expect(workouts[2].lifts.find(x => x.lift === 'Squat').sets[0].reps).toBe(5);
+});
