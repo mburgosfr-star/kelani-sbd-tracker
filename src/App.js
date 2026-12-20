@@ -4206,6 +4206,7 @@ export function CalendarSettingsModal({ t, settings, onChange, onSync, syncStatu
 }
 
 export function WhatsNewModal({
+  nested = false,
   t,
   version,
   showAfterUpdates,
@@ -4221,7 +4222,7 @@ export function WhatsNewModal({
   ];
 
   return (
-    <SettingsModal closeLabel={t.close} title={t.whatsNewTitle} onClose={onClose}>
+    <SettingsModal back={nested} nested={nested} closeLabel={nested ? t.back : t.close} title={t.whatsNewTitle} onClose={onClose}>
       <div data-dialog-body-text="true" style={{
         color: THEME.primary,
         fontSize: 13,
@@ -4301,16 +4302,14 @@ export function UpdatesSettingsModal({
 
   return (
     <SettingsModal closeLabel={t.close} title={title || t.updatesTitle} onClose={onClose} inactive={inactive}>
-      <p style={{ textAlign: 'center', margin: '0 0 12px' }}>
-        {t.versionLabel} <strong>{currentVersion}</strong>
-      </p>
-      <div className="kelani-button-grid" style={{ marginBottom: 8 }}>
-        <button type="button" onClick={onOpenWhatsNew} style={modalActionButtonStyle()}>
-          {t.whatsNewView}
+      <div className="about-version">
+        <span>{t.versionLabel} <strong>{currentVersion}</strong></span>
+        <button type="button" data-kelani-button-size="contextual" onClick={onOpenWhatsNew}>
+          {t.whatsNewView}<span aria-hidden="true">›</span>
         </button>
       </div>
       {children}
-      <h4 style={{ color: THEME.primary, textAlign: 'center', margin: '4px 0 10px' }}>{t.updatesTitle}</h4>
+      <h4 className="about-updates">{t.updatesTitle}</h4>
       {desktop ? (
         <>
           <p style={{ textAlign: 'center', lineHeight: 1.4 }}>{t.desktopUpdateInfo}</p>
@@ -5177,6 +5176,7 @@ export function MilestoneCelebrationModal({
 }
 
 function AboutSupportModals({
+  newsOpen,
   t, onShare, shareOpen = false, currentVersion, latestVersion, checkStatus,
   checkAutomatically, onCheckAutomaticallyChange, onCheck, onOpenWhatsNew,
   onOpenUpdateLink, isOpen, onClose,
@@ -5253,41 +5253,21 @@ function AboutSupportModals({
           onOpenWhatsNew={onOpenWhatsNew}
           onOpenLink={onOpenUpdateLink}
           onClose={onClose}
-          inactive={projectOpen || shareOpen}
+          inactive={projectOpen || shareOpen || newsOpen}
         >
-          <div className="kelani-button-grid">
+          <div className="kelani-button-grid about-actions">
+            <button type="button" data-kelani-button-size="contextual" onClick={onProjectOpen}>
+              {t.projectAndVerification}
+            </button>
             {actions.map(item => (
-              <SupportActionButton key={item.label} onClick={item.onClick}>
+              <button key={item.label} type="button" data-kelani-button-size="contextual" onClick={item.onClick}>
                 {item.label}
-              </SupportActionButton>
+              </button>
             ))}
-          </div>
-
-          <div className="kelani-button-grid" style={{ marginTop: 8 }}>
-            <button type="button" style={modalActionButtonStyle('primary')} onClick={() => openLink('https://github.com/sponsors/mburgosfr-star?frequency=one-time')}>
+            <button type="button" data-kelani-button-size="contextual" onClick={() => openLink('https://github.com/sponsors/mburgosfr-star?frequency=one-time')}>
               {t.supportKelani}
             </button>
           </div>
-          <button data-kelani-button-size="contextual" type="button" onClick={onProjectOpen} style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 6,
-              width: 'fit-content',
-              minHeight: 'var(--kelani-button-height)',
-              margin: '10px auto 12px',
-              padding: '8px 12px',
-              background: 'transparent',
-              border: 'none',
-              color: THEME.primary,
-              fontSize: responsiveFontSize(14),
-              fontWeight: 800,
-              cursor: 'pointer',
-              textAlign: 'center',
-            }}>
-              <span>{t.projectAndVerification}</span>
-              <TapInfoIcon color={THEME.primary} />
-            </button>
-
         </UpdatesSettingsModal>
       )}
     </>
@@ -17481,6 +17461,7 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
           ...shareContext, cycle: currentCycle, workoutNumber: workouts[currentIndex]?.number || currentIndex + 1,
           dashboard: dashboardE1RMMetrics, dashboardRecentPrEvents, weightUnit, t,
         }))}
+        newsOpen={showWhatsNew}
         shareOpen={Boolean(shareCard)}
         currentVersion={installedUpdateVersion}
         updateChannel={updateChannel}
@@ -17508,6 +17489,7 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
 
 {showWhatsNew && (
   <WhatsNewModal
+    nested={showAboutUpdates}
     t={t}
     version={LATEST_WHATS_NEW_VERSION}
     showAfterUpdates={showWhatsNewAfterUpdates}

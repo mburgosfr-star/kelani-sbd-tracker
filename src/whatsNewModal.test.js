@@ -42,3 +42,12 @@ describe('WhatsNewModal', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 });
+
+test('news opened from the app panel offers back instead of close', () => {
+  const t = translations.nl;
+  const onClose = vi.fn();
+  render(<WhatsNewModal nested t={t} version={LATEST_WHATS_NEW_VERSION} onClose={onClose} />);
+  expect(screen.queryByRole('button', { name: t.close })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: t.back }));
+  expect(onClose).toHaveBeenCalledTimes(1);
+});

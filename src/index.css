@@ -1883,3 +1883,60 @@ strong + .route-options { margin-top: 9px; }
 }
 .sheet-overlay select option { color: #fff; background: #24211f; }
 .rest-duration-select { min-width: 6rem; font-variant-numeric: tabular-nums; }
+
+.about-version {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  margin-bottom: 12px;
+  color: #cbbfb3;
+}
+.about-version strong { color: #fff6eb; }
+.about-version button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 4px;
+  min-height: 44px;
+  font: inherit;
+  font-weight: 700;
+  color: #ffad68;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+.about-version button span { font-size: 1.5em; }
+.kelani-button-grid.about-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+.kelani-button-grid.about-actions > button {
+  max-width: 100%;
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  padding: 10px 6px;
+  border: 1px solid #51463e;
+  border-radius: 13px;
+  background: #25211f;
+  color: #fff6eb;
+  font: inherit;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.kelani-button-grid.about-actions > button:last-child {
+  color: #ffb677;
+  background: #392519;
+  border-color: #96552b;
+}
+.kelani-button-grid.about-actions > button:active { background: #503422; }
+.about-updates {
+  border-top: 1px solid #403a35;
+  padding-top: 16px;
+  margin: 18px 0 12px;
+  color: #ffad68;
+}

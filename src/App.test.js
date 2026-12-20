@@ -2855,15 +2855,14 @@ test('settings combines About and Updates in one modal', async () => {
   expect(screen.queryByRole('button', { name: 'GitHub repo' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'IzzyOnDroid (NeoStore)' })).not.toBeInTheDocument();
   const mainActionButtons = ['Share Kelani', 'Contact',
-    'Support Kelani', translations.en.whatsNewView, 'Check now']
+    'Support Kelani', 'About Kelani']
     .map(name => screen.getByRole('button', { name }));
   expect(screen.queryByRole('button', { name: 'Feedback' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Share your experience' })).not.toBeInTheDocument();
-  expect(new Set(mainActionButtons.map(button => button.style.minHeight)))
-    .toEqual(new Set(['var(--kelani-button-height)']));
-  mainActionButtons.forEach(button => {
-    expect(button.parentElement).toHaveClass('kelani-button-grid');
-  });
+  const actions = mainActionButtons[0].parentElement;
+  expect(actions).toHaveClass('kelani-button-grid', 'about-actions');
+  expect(actions.children).toHaveLength(4);
+  mainActionButtons.forEach(button => expect(button.parentElement).toBe(actions));
   const openSpy = jest.spyOn(window, 'open').mockImplementation(() => {});
   fireEvent.click(screen.getByRole('button', { name: 'Contact' }));
   expect(openSpy).toHaveBeenCalledWith('mailto:mburgosfr@gmail.com?subject=Kelani', '_blank', 'noopener,noreferrer');
@@ -2871,7 +2870,6 @@ test('settings combines About and Updates in one modal', async () => {
   expect(openSpy).toHaveBeenCalledWith('https://github.com/sponsors/mburgosfr-star?frequency=one-time', '_blank', 'noopener,noreferrer');
 
   const projectButton = screen.getByRole('button', { name: 'About Kelani' });
-  expect(projectButton.querySelector('[aria-hidden="true"]')).toHaveTextContent('i');
   fireEvent.click(projectButton);
   expect(screen.getByRole('heading', { name: 'About Kelani' })).toBeInTheDocument();
   const backgroundModal = screen.getByRole('heading', {
@@ -2919,8 +2917,12 @@ test('settings combines About and Updates in one modal', async () => {
   expect(screen.queryByRole('button', { name: 'GitHub repo' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'IzzyOnDroid (NeoStore)' })).not.toBeInTheDocument();
   const updatesRow = screen.getByRole('button', { name: translations.en.whatsNewView }).parentElement;
-  expect(updatesRow).toHaveClass('kelani-button-grid');
-  expect(updatesRow.children).toHaveLength(1);
+  expect(updatesRow).toHaveClass('about-version');
+  expect(updatesRow).toHaveTextContent(translations.en.versionLabel);
+  fireEvent.click(within(updatesRow).getByRole('button'));
+  expect(screen.queryByRole('button', { name: 'Close' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+  expect(screen.getByRole('heading', { name: translations.en.appName })).toBeInTheDocument();
   const checkRow = screen.getByRole('button', { name: 'Check now' }).parentElement;
   expect(checkRow).toHaveClass('kelani-button-grid');
   expect(screen.getByRole('button', { name: 'Close' }).closest('.sheet-heading')).toBeInTheDocument();
