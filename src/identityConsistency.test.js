@@ -115,9 +115,12 @@ test('VERIFY.md and README point at the real official download locations', () =>
   // "a github.com link", but the exact expected paths.
   expect(verify).toContain(`https://github.com/${REPO_SLUG}\``);
   expect(verify).toContain(`https://github.com/${REPO_SLUG}/releases\``);
-  expect(verify).toContain(`https://apt.izzysoft.de/packages/${packageName}\``);
+  expect(verify).toContain(`https://apt.izzysoft.de/packages/${packageName}/\``);
   expect(readme).toContain(`https://github.com/${REPO_SLUG}/releases/latest`);
-  expect(readme).toContain(`https://apt.izzysoft.de/packages/${packageName}`);
+  expect(readme).toContain(`https://apt.izzysoft.de/packages/${packageName}/`);
+
+  expect(read('docs/user-guide.md')).toContain(`https://apt.izzysoft.de/packages/${packageName}/)`);
+  expect(read('src/appUpdates.js')).toContain(`https://apt.izzysoft.de/packages/${packageName}/'`);
 
   const izzyPackages = new Set([
     ...findAllGroups(verify, IZZY_PACKAGE_PATTERN),
