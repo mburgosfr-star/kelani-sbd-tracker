@@ -22,6 +22,7 @@ jobs:
         run: |
           xcodebuild -version
           npm ci --no-audit --no-fund
+          echo "import { checkRecovery } from '../.github/ios-recovery.mjs'; window.checkRecovery = checkRecovery;" >> src/index.js
           npm run build
           cp .github/ios-smoke.mjs build/smoke.js
           cat >> build/smoke.js <<'JS'
@@ -31,7 +32,10 @@ jobs:
             panel.textContent = message;
             document.body.append(panel);
           }
-          exerciseCalendar().then(() => exercise()).then(report, error => report('Failed ' + error.message));
+          exerciseCalendar().then(() => exercise()).then(async result => {
+            await window.checkRecovery(result === 'Progress restored');
+            report(result);
+          }).catch(error => report('Failed ' + error.message));
           JS
           sed -i '' 's|</body>|<script type="module" src="./smoke.js"></script></body>|' build/index.html
           grep -q smoke.js build/index.html
