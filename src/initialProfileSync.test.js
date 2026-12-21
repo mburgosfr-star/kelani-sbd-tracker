@@ -1486,3 +1486,56 @@ test('lift priority syncs separately from route and clearing it propagates', asy
   await phone.sync();
   expect(phone.read()).toMatchObject({ trainingFocus: 'practical', liftPriority: 'none' });
 });
+
+test('a saved workout correction syncs both ways but parallel corrections need review', async () => {
+  const { correctWorkout } = await import('./workoutCorrection');
+  const { devices: [phone, web, other] } = await connectThreeDevices();
+  async function edit(device, weight) {
+    const profile = device.read();
+    const original = profile.history[0].workoutSnapshot;
+    const blocks = JSON.parse(JSON.stringify(original.lifts));
+    blocks[0].sets[0].weight = weight;
+    const { history, prs, oneRMs } = await correctWorkout({ ...profile, original, blocks,
+      key: '1:1', notes: { 'lift:Squat:standard': 'test' } });
+    device.save({ history, prs, oneRMs });
+  }
+  const started = { ...workoutSnapshot, completed: false, number: 2 };
+  web.save({ inProgress: { currentCycle: 1, currentIndex: 1, workouts: [workoutSnapshot, started] } });
+  await edit(phone, 135);
+  await phone.sync();
+  await web.sync();
+  expect(web.read().oneRMs.Squat).toBe(135);
+  expect(web.read().history[1].workoutSnapshot.exerciseNotes['lift:Squat:standard']).toBe('test');
+  expect(web.read().inProgress.workouts).toEqual([web.read().history[0].workoutSnapshot, started]);
+  await edit(web, 115);
+  await web.sync();
+  await phone.sync();
+  expect(phone.read().oneRMs.Squat).toBe(115);
+  expect(phone.read().prs.Squat).toBeCloseTo(126.5);
+  await edit(other, 120);
+  expect(await other.sync()).toBe('merge-conflict');
+});
+
+test('a scheduled program change syncs without replacing an open set or note', async () => {
+  const service = { ...sharedSyncService(), progressPriority: true };
+  const a = openDevice(service, 1);
+  const b = openDevice(service, 2);
+  const inProgress = openPlan(55, true);
+  inProgress.workouts[1].exerciseNotes = { Squat: 'Keep' };
+  a.save({ ...fixture, language: 'en', inProgress });
+  await a.sync();
+  await b.sync();
+  b.save({ workoutSetup: { version: 1, progression: 'Bench', meetDayEnabled: false } });
+  await b.sync();
+  await a.sync();
+  expect(a.read().workoutSetup.progression).toBe('Bench');
+  localStorage.clear();
+  replaceProfile(localStorage, a.read());
+  render(<App />);
+  await screen.findByText('Resume workout', {}, { timeout: 5000 });
+  const result = readProfile(localStorage);
+  expect(result.workoutSetup.progression).toBe('Bench');
+  expect(result.inProgress.workouts[1].exerciseNotes).toEqual({ Squat: 'Keep' });
+  expect(result.inProgress.workouts[1].lifts[0].sets[0]).toMatchObject({ weight: 55, done: true });
+  localStorage.clear();
+}, 10000);

@@ -55,6 +55,7 @@ test('weight-unit preference is respected without leaking the original workout o
 });
 
 const milestoneShapes = () => ({
+  closePath: vi.fn(), createLinearGradient: () => ({ addColorStop: vi.fn() }),
   beginPath: vi.fn(), roundRect: vi.fn(), arc: vi.fn(), moveTo: vi.fn(), lineTo: vi.fn(),
   stroke: vi.fn(), fill: vi.fn(), createRadialGradient: () => ({ addColorStop: vi.fn() }),
 });
@@ -208,7 +209,7 @@ test('mini-dashboard renderer has four colored quadrants and no advertising pane
   } finally { context.mockRestore(); data.mockRestore(); vi.unstubAllGlobals(); }
 });
 
-test.each(['en', 'nl', 'ca'])('all six share types stay inside their image with long localized lb results (%s)', async language => {
+test.each(['en', 'nl', 'ca'])('all seven share types stay inside their image with long localized lb results (%s)', async language => {
   const drawings = [];
   const ctx = { ...milestoneShapes(), font: '', textAlign: '', drawImage: vi.fn(), fillRect: vi.fn(),
     measureText(value) { return { width: String(value).length * parseFloat(this.font.split(' ')[1]) * 0.58 }; },
@@ -220,9 +221,9 @@ test.each(['en', 'nl', 'ca'])('all six share types stay inside their image with 
   try {
     const t = translations[language];
     const lifts = ['Squat', 'Bench', 'Deadlift'];
-    for (const kind of ['about', 'workout', 'meet', 'cycle', 'milestone', 'rest']) {
+    for (const kind of ['about', 'workout', 'meet', 'cycle', 'milestone', 'rest', 'consistency']) {
       drawings.length = 0; ctx.fillRect.mockClear();
-      const card = buildAchievementCard({ t, kind, weightUnit: 'lb', athleteLevel: 'intermediate', cycle: 12, workoutNumber: 28,
+      const card = buildAchievementCard({ t, kind, stats: { count: 12500, current: 34, longest: 1024 }, weightUnit: 'lb', athleteLevel: 'intermediate', cycle: 12, workoutNumber: 28,
         dashboard: { lifts: Object.fromEntries(lifts.map(lift => [lift, { oneRM: 225, e1RM: 227.3333 }])), total: { oneRM: 675, e1RM: 681.9999 } },
         dashboardRecentPrEvents: { total: { oneRMGain: 10, e1RMGain: 11.25 } },
         workout: { lifts: lifts.map(lift => ({ lift, sets: [set(225, 1), set(200, 3), set(200, 3)] })) },
@@ -231,6 +232,13 @@ test.each(['en', 'nl', 'ca'])('all six share types stay inside their image with 
       });
       await renderAchievementCard(card);
       const height = ctx.fillRect.mock.calls[0][3];
+      if (kind === 'consistency') {
+        expect(height).toBe(1080);
+        const metrics = ['12500','34','1024'].map(n => drawings.find(d => d.value === n));
+        expect(metrics[0].width).toBeLessThanOrEqual(335);
+        expect(metrics[1].y).toBe(metrics[2].y);
+        expect(metrics[1].x).toBeLessThan(metrics[2].x);
+      }
       for (const item of drawings) {
         const left = item.x - (item.align === 'center' ? item.width / 2 : item.align === 'right' ? item.width : 0);
         expect(left, `${kind}: ${item.value}`).toBeGreaterThanOrEqual(32);

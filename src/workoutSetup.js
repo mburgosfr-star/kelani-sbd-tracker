@@ -1,3 +1,4 @@
+import { validProgression } from './progressiveSbd';
 import { optionalAccessories, optionalPreparation } from './exerciseLibrary';
 
 // User-owned workout structure.  Loads and percentages remain Kelani's job;
@@ -108,7 +109,7 @@ function frequencyPreference(days) {
   return Number.isInteger(days) && days >= 1 && days <= 5 ? { weeklyTrainingDays: days } : {};
 }
 
-export function createWorkoutSetup({ weeklyTrainingDays, preparationMode = 'basicFirst', accessoryMode = 'off', trainingApproach = 'powerlifting', meetDayEnabled = false } = {}) {
+export function createWorkoutSetup({ progression, weeklyTrainingDays, preparationMode = 'basicFirst', accessoryMode = 'off', trainingApproach = 'powerlifting', meetDayEnabled = false } = {}) {
   const prep = preparationMode === 'off' ? {} : {
     Squat: entriesFor(PREPARATION_CATALOG, ['prepHipOpeners', 'prepBodyweightSquats']),
     Bench: entriesFor(PREPARATION_CATALOG, ['prepBandPullApart', 'prepBandExternalRotation']),
@@ -119,7 +120,7 @@ export function createWorkoutSetup({ weeklyTrainingDays, preparationMode = 'basi
     Bench: entriesFor(ACCESSORY_CATALOG, accessoryMode === 'standard' ? ['hipThrust', 'row'] : ['lateralRaise', 'row']),
     Deadlift: entriesFor(ACCESSORY_CATALOG, accessoryMode === 'lowerBodyFriendly' ? ['legCurl', 'seatedCalfRaise'] : ['legExtension', 'plank']),
   };
-  return { version: 1, ...frequencyPreference(weeklyTrainingDays), trainingApproach: trainingApproach === 'powerbuilding' ? 'powerbuilding' : 'powerlifting', meetDayEnabled: meetDayEnabled !== false, preparation: { enabled: preparationMode !== 'off', byLift: prep }, accessories: { enabled: accessoryMode !== 'off', byLift: accessories } };
+  return { version: 1, ...(validProgression(progression) && { progression }), ...frequencyPreference(weeklyTrainingDays), trainingApproach: trainingApproach === 'powerbuilding' ? 'powerbuilding' : 'powerlifting', meetDayEnabled: meetDayEnabled !== false, preparation: { enabled: preparationMode !== 'off', byLift: prep }, accessories: { enabled: accessoryMode !== 'off', byLift: accessories } };
 }
 
 function normalizeEntry(entry, template) {
@@ -189,6 +190,7 @@ export function normalizeWorkoutSetup(value, legacy = {}) {
   const setup = {
     version: 1,
     ...frequencyPreference(value.weeklyTrainingDays),
+    ...(validProgression(value.progression) && { progression: value.progression }),
     trainingApproach: value.trainingApproach === 'powerbuilding' ? 'powerbuilding' : 'powerlifting',
     meetDayEnabled: value.meetDayEnabled !== false,
     ...(value.cooldown && { cooldown: normalizeSection(value.cooldown, COOLDOWN_CATALOG, { byLift: {} }) }),

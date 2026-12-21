@@ -1,0 +1,107 @@
+import React from 'react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { correctWorkout } from './workoutCorrection';
+import { calculatePrsFromHistory } from './workoutHistoryStats';
+import WorkoutCorrectionSheet from './WorkoutCorrectionSheet';
+import { translations } from './translations';
+
+const set = { weight: 150, reps: 1, done: true };
+const original = { type: 'training', completed: true, number: 1, lift: 'Squat',
+  sets: [set], lifts: [{ lift: 'Squat', sets: [set, { ...set, weight: 200, failed: true }] },
+    { lift: 'Bench', sets: [{ ...set, weight: 60 }] }],
+  completedSummary: { lift: 'Squat', oneRMToday: 150, previousBest1RM: 90,
+    previousBestE1RM: 95, results: [{ lift: 'Squat', oneRMToday: 150, previousBest1RM: 90, previousBestE1RM: 95 }] } };
+const history = ['Squat','Bench'].map(lift => ({ lift, cycle: 1, workoutNumber: 1, workoutSnapshot: original }));
+const params = { history, original, key: '1:1', notes: {}, prs: { Squat: 150, Bench: 70 }, oneRMs: { Squat: 150, Bench: 65 } };
+
+test('record correction restores subsequent records and keeps all copies coherent on reload', async () => {
+  const later = { ...history[0], workoutNumber: 2, workoutSnapshot: { ...original, number: 2,
+    lifts: [{ lift: 'Squat', sets: [{ ...set, weight: 120 }] }],
+    completedSummary: { lift: 'Squat', oneRMToday: 120, previousBest1RM: 150, best1RM: 150 } } };
+  const blocks = [{ lift: 'Squat', sets: [{ ...set, weight: 100, reps: 3 }] }, original.lifts[1]];
+  const result = await correctWorkout({ ...params, history: [...history, later], blocks });
+  expect(result.oneRMs).toEqual({ Squat: 120, Bench: 65 });
+  expect(result.history[0].workoutSnapshot).toBe(result.history[1].workoutSnapshot);
+  expect(result.history[0].workoutSnapshot.sets[0].weight).toBe(100);
+  expect(result.history[2].workoutSnapshot.completedSummary).toMatchObject({ best1RM: 120, previousBest1RM: 100, is1RMPR: true });
+  expect(calculatePrsFromHistory(JSON.parse(JSON.stringify(result.history))).Squat).toBe(120);
+  expect(original.sets[0].weight).toBe(150);
+});
+
+test.each(['nl','ca','en'])('correction requires explicit save and accepts decimal weights in %s', async language => {
+  const t = translations[language];
+  const save = vi.fn(() => true);
+  render(<WorkoutCorrectionSheet {...params} t={t} slot="1:1" unit="kg" onSave={save} label={b => b.lift} />);
+  const open = screen.getByText(t.correctWorkout);
+  fireEvent.click(open);
+  fireEvent.change(screen.getByLabelText('Squat 1 '+t.weight), { target: { value: '90' } });
+  fireEvent.keyDown(document, { key: 'Escape' });
+  expect(save).not.toHaveBeenCalled();
+  fireEvent.click(open);
+  fireEvent.change(screen.getByLabelText('Squat 1 '+t.weight), { target: { value: '80' } });
+  expect(screen.queryByText(t.cancel)).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: t.cancel }));
+  expect(save).not.toHaveBeenCalled();
+  fireEvent.click(open);
+  const input = screen.getByLabelText('Squat 1 '+t.weight);
+  expect(input.value).toBe('150');
+  fireEvent.change(input, { target: { value: '0' } });
+  fireEvent.click(screen.getByText(t.save));
+  expect(screen.getByRole('alert')).toHaveTextContent(t.correctionInvalid);
+  fireEvent.change(input, { target: { value: '100,5' } });
+  fireEvent.change(screen.getByLabelText('Squat 1 '+t.reps), { target: { value: '4' } });
+  fireEvent.click(screen.getByText(t.save));
+  await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+  expect(save.mock.calls[0][0].oneRMs.Squat).toBe(100.5);
+});
+
+test('Program correction persists through reload and leaves a started workout untouched', async () => {
+  const { default: App, validateImportedBackup } = await import('./App');
+  const { generateWorkoutsForTrainingModel } = await import('./smartTrainingEngine');
+  localStorage.clear();
+  localStorage.setItem('language', 'en');
+  const key = 'kel-powerlifting-user-data-v1';
+  const workouts = generateWorkoutsForTrainingModel('smart', {
+    athleteLevel: 'beginner', currentCycle: 2, squat: 50, bench: 30, deadlift: 60, history: [],
+  });
+  const first = workouts[0];
+  const snapshot = { ...first, completed: true, lifts: first.lifts.map(block => ({
+    ...block, sets: block.sets.map(set => ({ ...set, done: true })),
+  })) };
+  const maxes = { Squat: 50, Bench: 30, Deadlift: 60 };
+  const active = workouts.findIndex((w,i) => i > 0 && w.type === 'training');
+  workouts[0] = snapshot;
+  const rows = first.lifts.map(({ lift }) => ({ lift, cycle: 2, workoutNumber: 1, workoutSnapshot: snapshot }));
+  for (let i=1; i<active; i++) rows.push({ cycle: 2, workoutNumber: i+1, restDay: true,
+    workoutSnapshot: { ...workouts[i], completed: true } });
+  for (const [lift, weight] of Object.entries(maxes)) rows.push({ cycle: 1, workoutNumber: 1, lift, seedMax: true, topWeight: weight, e1rm: weight });
+  workouts[active] = generateWorkoutsForTrainingModel("smart", {
+    athleteLevel: "beginner", currentCycle: 2, currentIndex: active, squat: 50, bench: 30, deadlift: 60,
+    history: rows, preparationMode: "off", oneRMs: maxes,
+  })[active];
+  workouts[active].lifts[0].sets[0].done = true;
+  localStorage.setItem(key, JSON.stringify({ version: 1, trainingModel: 'smart', currentCycle: 2,
+    inProgress: { programVersion: 'kelani-program-profiles-v6', currentCycle: 2, currentIndex: active, workouts },
+    showWhatsNewAfterUpdates: false, smartIdealRouteStartCycle: 1,
+    bodyWeights: [{ bodyWeight: 80 }], prs: maxes, oneRMs: maxes, history: rows }));
+  const view = render(<App />);
+  const read = () => JSON.parse(localStorage.getItem(key));
+  fireEvent.click(await screen.findByRole('button', { name: 'Program' }, { timeout: 5000 }));
+  fireEvent.click(await screen.findByTestId('program-workout-1'));
+  await waitFor(() => expect(read().inProgress.workouts[active].smartSelectable).toBe(true));
+  const before = read().inProgress.workouts[active];
+  expect(before.lifts[0].sets[0].done).toBe(true);
+  const correct = await screen.findByText(translations.en.correctWorkout);
+  expect(correct.closest('.workout-completion-slot')).toHaveTextContent(translations.en.workoutCompleted);
+  fireEvent.click(correct);
+  fireEvent.change(screen.getAllByLabelText(/1 Weight/)[0], { target: { value: '75' } });
+  fireEvent.click(screen.getByText(translations.en.save));
+  await waitFor(() => expect(read().history[0].workoutSnapshot.lifts[0].sets[0].weight).toBe(75));
+  expect(read().inProgress.workouts[active]).toEqual(before);
+  expect(validateImportedBackup({ storageKey: key, data: read() })).toBeTruthy();
+  view.unmount();
+  render(<App />);
+  await screen.findByRole('button', { name: 'Program' }, { timeout: 5000 });
+  expect(read().oneRMs[first.lifts[0].lift]).toBe(75);
+  localStorage.clear();
+}, 20000);

@@ -327,6 +327,14 @@ async function reconcileProfiles({
     // Keep an active workout on this device until it has been finished.
     if (!local.inProgress?.workouts?.some(workout => !workout?.completed && workoutHasUserProgress(workout))) {
       delete updatedLocal.inProgress;
+    } else if (updatedLocal.inProgress?.workouts) {
+      const plan = updatedLocal.inProgress;
+      const corrected = new Map(repaired.history.filter(row =>
+        row.correctionParents?.length && row.workoutSnapshot?.completed &&
+        Number(row.cycle) === Number(plan.currentCycle)
+      ).map(row => [Number(row.workoutNumber), row.workoutSnapshot]));
+      if (corrected.size) updatedLocal.inProgress = { ...plan, workouts: plan.workouts.map(day =>
+        day?.completed ? corrected.get(day.number) || day : day) };
     }
     replaceProfile(storage, updatedLocal);
   }

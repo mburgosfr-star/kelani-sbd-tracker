@@ -3844,3 +3844,24 @@ test('practical route retains bench priority across reload and supports explicit
   fireEvent.click(screen.getByRole('button', { name: 'Equal Frequency' }));
   await waitFor(() => expect(readProfile(localStorage)).toMatchObject({ trainingFocus: 'practical', liftPriority: 'none' }));
 });
+
+test('Progressive SBD Route persists independently of the original lift priority', async () => {
+  localStorage.clear();
+  localStorage.setItem('kel-powerlifting-user-data-v1', JSON.stringify({
+    version: 1, trainingModel: 'smart', trainingFocus: 'standard', currentCycle: 1,
+    prs: { Squat: 45, Bench: 35, Deadlift: 62.5 }, history: [],
+  }));
+  render(<App />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Settings' }, { timeout: 3000 }));
+  fireEvent.click(screen.getByRole('button', { name: 'Training route' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Progressive SBD Route' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Squat Priority' }));
+  await waitFor(() => {
+    const saved = readProfile(localStorage);
+    expect(saved.workoutSetup.progression).toBe('Squat');
+    expect(saved.inProgress.workouts[0].smartIdealRoute.progression).toBe('Squat');
+    expect(saved.inProgress.workouts[2].lifts.map(x => x.lift)).toEqual(['Deadlift', 'Bench', 'Squat']);
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Balanced SBD Route' }));
+  await waitFor(() => expect(readProfile(localStorage).workoutSetup.progression).toBe('off'));
+});

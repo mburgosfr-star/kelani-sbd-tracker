@@ -1,3 +1,4 @@
+import { progressiveRows } from './progressiveSbd';
 import { activePriority, prioritizeRoute, readFocus, spacePrioritySessions, splitFocus, topRepsForCount } from './smartLiftPriority';
 import { WORKOUT_VOLUME_MIN_SETS, WORKOUT_VOLUME_MAX_SETS } from './workoutGridPolicy';
 import { SMART_INTENSITY_POINTS } from './smartTrainingConstants';
@@ -767,6 +768,7 @@ function spaceRouteDays(plan, recent, limit, preserveCurrentTraining) {
 }
 
 export function buildAdjustedSmartIdealRoutePlan({
+  progression,
   weeklyTrainingDays,
   recentTrainingSlots = [],
   recentLifts = [],
@@ -782,19 +784,25 @@ export function buildAdjustedSmartIdealRoutePlan({
   preserveCurrentTraining = false,
 } = {}) {
   const limit = Number.isInteger(weeklyTrainingDays) && weeklyTrainingDays > 0 &&
-    weeklyTrainingDays < getSmartIdealNormalTrainingDays({ athleteLevel, trainingFocus })
+    (progression || weeklyTrainingDays < getSmartIdealNormalTrainingDays({ athleteLevel, trainingFocus }))
     ? weeklyTrainingDays : null;
   const acceleratedPlan = buildAcceleratedSmartIdealRoutePlan({
     athleteLevel,
-    trainingFocus,
+    trainingFocus: progression ? SMART_TRAINING_FOCUSES.STANDARD : trainingFocus,
     trainingApproach,
     meetDayEnabled,
     startWorkoutNumber,
-    accelerationCredits: needsFrequencyRest(recentTrainingSlots, limit) ? 0 : accelerationCredits,
+    accelerationCredits: progression || needsFrequencyRest(recentTrainingSlots, limit) ? 0 : accelerationCredits,
     completedTrainingDays,
     hasTrailingCompletedRest,
     preserveCurrentTraining,
   });
+  if (progression) {
+    const rows = progressiveRows({ ...progression, level: athleteLevel, start: startWorkoutNumber,
+      meet: meetDayEnabled, trailingRest: hasTrailingCompletedRest });
+    const closing = meetDayEnabled ? acceleratedPlan.workouts.filter(row => row.workoutNumber > 21) : [];
+    acceleratedPlan.workouts = [...rows, ...closing];
+  }
   const requestedDelayCredits = Math.max(
     Math.floor(Number(delayCredits) || 0),
     0
@@ -822,7 +830,7 @@ export function buildAdjustedSmartIdealRoutePlan({
     recentTrainingSlots, limit, preserveCurrentTraining);
   return {
     ...acceleratedPlan,
-    workouts: activePriority(athleteLevel, trainingFocus) === 'none' ? spaced
+    workouts: progression || activePriority(athleteLevel, trainingFocus) === 'none' ? spaced
       : spacePrioritySessions(spaced, athleteLevel, recentLifts, preserveCurrentTraining),
     requestedDelayCredits,
     appliedDelayCredits: insertedRecoveryDays.length,

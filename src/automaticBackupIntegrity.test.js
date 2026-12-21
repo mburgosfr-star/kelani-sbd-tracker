@@ -582,3 +582,14 @@ test('combined training preferences survive export and import', () => {
   storeImportedBackup({ setItem: (key, value) => values.set(key, value), removeItem: key => values.delete(key) }, exported.data);
   expect(JSON.parse(values.get('kel-powerlifting-user-data-v1')).workoutSetup).toEqual(workoutSetup);
 });
+
+test('program choice survives backup and rejects unknown priorities before import', () => {
+  const workoutSetup = { progression: 'Deadlift' };
+  const exported = JSON.parse(JSON.stringify(buildBackupPayload(makeStoredData({ workoutSetup }))));
+  expect(validateImportedBackup(exported)).toBe(true);
+  const values = new Map();
+  storeImportedBackup({ setItem: (key, value) => values.set(key, value), removeItem: key => values.delete(key) }, exported.data);
+  expect(JSON.parse(values.get('kel-powerlifting-user-data-v1')).workoutSetup).toEqual(workoutSetup);
+  exported.data.workoutSetup.progression = 'unknown';
+  expect(validateImportedBackup(exported)).toBe(false);
+});

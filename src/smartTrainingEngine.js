@@ -1,3 +1,4 @@
+import { resolveProgression } from './progressiveSbd';
 import { updateOpenExercises, withOriginalPreparation } from './openWorkoutExercises';
 import { getWorkoutCooldown } from './workoutSetup';
 import { applyWeightLimitsToWorkouts, applyWorkoutWeightLimits, latestLimitBodyWeight } from './weightLimits';
@@ -3871,9 +3872,10 @@ function buildSmartIdealRouteMetadata(routeWorkout, athleteLevel) {
   return {
     version: SMART_IDEAL_ROUTE_VERSION,
     workoutNumber: routeWorkout.workoutNumber,
-    athleteLevel: normalizeAthleteLevel(athleteLevel),
+    athleteLevel: normalizeAthleteLevel(routeWorkout.sessionLevel ?? athleteLevel),
     stage: routeWorkout.stage,
     phase: routeWorkout.phase,
+    ...(routeWorkout.progression && { progression: routeWorkout.progression, progressionBasis: routeWorkout.progressionBasis }),
     ...(routeWorkout.endsCycle && { endsCycle: true }),
     postMeetRecoveryTarget:
       Number(routeWorkout.postMeetRecoveryTarget) || null,
@@ -4025,7 +4027,7 @@ export function buildSmartIdealTrainingWorkout({
   const isTaper = routeWorkout.stage === 'taper';
 
   const liftBlocks = routeWorkout.lifts.map((routeLift, liftIndex) => {
-    const trainingMax = trainingMaxes[routeLift.lift];
+    const trainingMax = routeWorkout.progressionBasis?.[routeLift.lift] ?? trainingMaxes[routeLift.lift];
     const prescription = routeLift.prescription || {};
     const hasTopSet = Boolean(prescription.topSet);
     const volume = prescription.backoff || prescription;
@@ -4045,7 +4047,10 @@ export function buildSmartIdealTrainingWorkout({
         realOneRM: trainingMax,
         incrementKg,
         groupKey: `${routeLift.lift}-top`,
-        weightOverride: routeLift.intensityRole === 'heavy'
+        weightOverride: routeLift.progressionStage === 2 &&
+          roundTrainingWeight(trainingMax * topSet.pct, 'nearest', incrementKg) >= trainingMax
+          ? roundTrainingWeight(trainingMax * topSet.pct, 'down', incrementKg)
+          : routeLift.intensityRole === 'heavy'
           ? getSmartIdealHeavyTopWeight({
             realOneRM: trainingMax,
             incrementKg,
@@ -4111,6 +4116,7 @@ export function buildSmartIdealTrainingWorkout({
       smartPrescription: {
         role,
         intensityRole: routeLift.intensityRole,
+        ...(routeLift.progressionStage != null && { progressionStage: routeLift.progressionStage }),
         idealRouteStage: routeWorkout.stage,
         idealRoutePhase: routeWorkout.phase,
         fixedBackoffCount: hasTopSet ? sets.length - 1 : undefined,
@@ -4148,7 +4154,7 @@ export function buildSmartIdealTrainingWorkout({
     labelKey: 'practice',
     trainingApproach: workoutSetup?.trainingApproach || 'powerlifting',
     smartLoadBasis: 'e1rm',
-    smartLoadMaxes: { ...trainingMaxes },
+    smartLoadMaxes: { ...(routeWorkout.progressionBasis ?? trainingMaxes) },
     lift: primaryBlock?.lift || null,
     lifts: liftBlocks,
     sets: primaryBlock?.sets || [],
@@ -4935,8 +4941,16 @@ function generateSmartWorkouts({
     history,
     currentCycle,
   });
+  const completedDays = getUniqueCompletedSmartWorkoutSnapshots(history, currentCycle).map(x => x.snapshot);
+  const draft = inProgressWorkout && !inProgressWorkout.completed &&
+    inProgressWorkout.number === decisionWorkoutNumber && workoutHasUserProgress(inProgressWorkout)
+    ? inProgressWorkout : null;
+  const priority = resolveProgression(workoutSetup?.progression, idealRouteWorkoutNumber, completedDays, draft);
   const adjustedIdealRoutePlan = idealRouteEnabled
     ? buildAdjustedSmartIdealRoutePlan({
+      progression: priority === 'off' ? null : {
+        priority, completed: completedDays, maxes: { Squat: squat, Bench: bench, Deadlift: deadlift },
+      },
       weeklyTrainingDays: workoutSetup?.weeklyTrainingDays,
       recentTrainingSlots: idealRouteAdjustments.recentTrainingSlots,
       recentLifts: idealRouteAdjustments.recentLifts,
@@ -6359,7 +6373,10 @@ export function generateWorkoutsForTrainingModel(trainingModel, options = {}) {
   const focus = normalizeSmartTrainingFocus(options.trainingFocus);
   const generated = generateWorkoutsForTrainingModelWithProjection(trainingModel, options).map((workout, index) => {
     if (index === Number(options.currentIndex || 0) && workoutHasUserProgress(options.inProgressWorkout) &&
-        ((workout.smartIdealRoute && (options.inProgressWorkout.routeFocus || 'standard') !== focus) ||
+        ((isSmartTrainingModel(trainingModel) && (options.workoutSetup?.progression ?? 'off') !==
+          (options.inProgressWorkout.smartIdealRoute?.progression ?? 'off')) ||
+         (workout.smartIdealRoute?.progression !== options.inProgressWorkout.smartIdealRoute?.progression) ||
+         (workout.smartIdealRoute && (options.inProgressWorkout.routeFocus || 'standard') !== focus) ||
          (options.inProgressWorkout.trainingApproach || 'powerlifting') !== (options.workoutSetup?.trainingApproach || 'powerlifting') ||
          closingWeekChanged(options.inProgressWorkout, workout) ||
          options.inProgressWorkout.type === 'meet' || options.inProgressWorkout.cycleClosingTaper)) {
