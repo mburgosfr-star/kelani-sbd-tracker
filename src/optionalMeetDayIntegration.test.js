@@ -15,7 +15,7 @@ test('legacy default remains enabled; disabling in Settings survives backup and 
   const checkbox = screen.getByRole('checkbox', { name: 'Include meet day and taper week' });
   expect(checkbox).toBeChecked();
   fireEvent.click(checkbox);
-  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Close' }));
   await waitFor(() => expect(readProfile(localStorage).workoutSetup.meetDayEnabled).toBe(false));
   const saved = readProfile(localStorage);
   expect(saved.inProgress.workouts.some(workout => workout.type === 'meet')).toBe(false);
@@ -85,7 +85,7 @@ test('Dashboard can open during an exercise save without replacing the history c
   fireEvent.click(screen.getByRole('button', { name: 'Workout setup' }));
   const checkpoint = localStorage.getItem(key);
   fireEvent.change(screen.getByRole('combobox', { name: /Presets/ }), { target: { value: 'core' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Close' }));
   fireEvent.click(screen.getByRole('button', { name: 'Dashboard' }));
   await waitFor(() => expect(readProfile(localStorage).workoutSetup?.cooldown.enabled).toBe(true));
   expect(localStorage.getItem(key) === checkpoint).toBe(true);

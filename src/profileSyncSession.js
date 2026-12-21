@@ -5,6 +5,7 @@ export function readProfileSyncPreference(storage) {
     const value = JSON.parse(storage.getItem(PROFILE_SYNC_PREFERENCE_KEY));
     return {
       enabled: value?.enabled === true,
+      ...(value?.enabled && value?.openWorkouts === true && { openWorkouts: true }),
       account: typeof value?.account === 'string' ? value.account : null,
     };
   } catch {

@@ -1,3 +1,6 @@
+import TrainingAchievements, { Trophy } from './TrainingAchievements';
+import HelpSheet, { StatsInfoIcon } from './HelpSheet';
+import { filterStatsPeriod, liftVolumes } from './statsPeriod';
 import { adaptiveFontSize } from './adaptiveScreenLayout';
 import React, { useMemo } from 'react';
 import { BOTTOM_NAV_SPACE, screenContentPadding } from './appChromeLayout';
@@ -169,9 +172,17 @@ const STATS_LIFT_DATA_KEYS = Object.freeze(['oneRM', 'e1rm']);
 const STATS_STRENGTH_DATA_KEYS = Object.freeze(['strength', 'eStrength']);
 const STATS_STRENGTH_MAX_DATA_KEYS = Object.freeze(['strengthMax', 'eStrengthMax']);
 
-export default function StatsScreen({ history, bodyWeights, currentCycle, currentIndex, currentWorkoutNumber = currentIndex, totalWorkouts, trainingModel = TRAINING_MODELS.CLASSIC, t, weightUnit = WEIGHT_UNITS.KG, best1RMs = {}, bestE1RMs = {}, athleteLevel, eStrengthRatio, strengthMax, eStrengthMax, latestBodyWeight, activescreen = 'lifts', onChangeTab, HeaderComponent = StatsHeader, LevelBadgeComponent = EmptyLevelBadge }) {
+export default function StatsScreen({ onShareAchievements, history, bodyWeights, currentCycle, currentIndex, currentWorkoutNumber = currentIndex, totalWorkouts, trainingModel = TRAINING_MODELS.CLASSIC, t, weightUnit = WEIGHT_UNITS.KG, best1RMs = {}, bestE1RMs = {}, athleteLevel, eStrengthRatio, strengthMax, eStrengthMax, latestBodyWeight, activescreen = 'lifts', onChangeTab, HeaderComponent = StatsHeader, LevelBadgeComponent = EmptyLevelBadge }) {
   const setActivescreen = onChangeTab || (() => {});
   const statsWeightUnit = normalizeWeightUnit(weightUnit);
+  const [months, setMonths] = React.useState(0);
+  const [volume, setVolume] = React.useState(false);
+  const volumes = useMemo(() => volume && activescreen === 'lifts'
+    ? liftVolumes(history, statsWeightUnit) : null, [volume, activescreen, history, statsWeightUnit]);
+  const help = {
+    lifts: volume ? t.statsHelpVolume : t.statsHelpLifts,
+    totaal: t.statsHelpTotal, lichaam: t.statsHelpBody, scores: t.statsHelpScores,
+  };
   const COLORS = {
     Squat: THEME.red,
     Bench: THEME.primary,
@@ -230,6 +241,7 @@ export default function StatsScreen({ history, bodyWeights, currentCycle, curren
 
       if (isChartPoint) {
         liftData[entry.lift].push({
+          date: entry.date,
           label: getWorkoutLabel(entry),
           absoluteWorkoutIndex: getAbsoluteWorkoutIndex(entry),
           oneRM: chartWeightFromKg(runningBestPerLift[entry.lift].oneRM),
@@ -332,6 +344,7 @@ export default function StatsScreen({ history, bodyWeights, currentCycle, curren
     statsBodyWeights.forEach(entry => {
       const workoutNumber = getEntryWorkoutNumber(entry);
       const base = {
+        date: entry.timestamp || entry.date,
         label: getWorkoutLabel(entry),
         cycle: getEntryCycle(entry),
         workoutNumber,
@@ -394,6 +407,7 @@ export default function StatsScreen({ history, bodyWeights, currentCycle, curren
       runningStrengthMax = Math.max(runningStrengthMax, strength);
       runningEStrengthMax = Math.max(runningEStrengthMax, eStrength);
       strengthData.push({
+        date: entry.date,
         label: entry.label,
         absoluteWorkoutIndex: entry.absoluteWorkoutIndex,
         strength,
@@ -451,6 +465,7 @@ export default function StatsScreen({ history, bodyWeights, currentCycle, curren
   }
 
   function chartMetricLabel(key) {
+    if (key === 'volume') return weightMetricTitle(t.statsVolume);
     if (key === 'oneRM') return weightMetricTitle('1RM');
     if (key === 'e1rm') return weightMetricTitle(t.e1RM);
     if (key === 'gewicht') return weightMetricTitle(t.bodyweight);
@@ -467,11 +482,13 @@ export default function StatsScreen({ history, bodyWeights, currentCycle, curren
     return key;
   }
 
-  function renderChart(data, dataKeys, colors, emptyMessage = t.noStatsData) {
+  function renderChart(points, dataKeys, colors, emptyMessage = t.noStatsData) {
+    const data = filterStatsPeriod(points || [], months);
+    if (months) emptyMessage = t.statsEmptyPeriod;
     if (!data || data.length === 0) {
       return (
         <div
-          data-testid="stats-chart-frame"
+          className="stats-chart-frame" data-testid="stats-chart-frame"
           style={{
             height: '100%',
             minHeight: RESPONSIVE_STATS_UI.chartMinHeight,
@@ -502,6 +519,7 @@ export default function StatsScreen({ history, bodyWeights, currentCycle, curren
     return (
       <React.Suspense fallback={null}>
         <StatsLineChart
+          key={months}
           data={data}
           dataKeys={dataKeys}
           colors={colors}
@@ -518,13 +536,14 @@ export default function StatsScreen({ history, bodyWeights, currentCycle, curren
     { key: 'totaal', label: t.statsTabTotal },
     { key: 'lichaam', label: t.statsTabBody },
     { key: 'scores', label: t.statsTabHealth },
+    { key: 'achievements', label: t.trainingAchievements },
   ];
 
   function renderChartCard(chart) {
     return (
       <section
         key={chart.key}
-        data-testid="stats-chart-card"
+        className="stats-chart-card" data-testid="stats-chart-card"
         style={{
           background: THEME.card,
           border: `2px solid ${THEME.border}`,
@@ -579,15 +598,17 @@ export default function StatsScreen({ history, bodyWeights, currentCycle, curren
   }
 
   return (
-    <div data-testid="stats-screen" style={statsScreenStyle()}>
+    <div className="stats-screen" data-testid="stats-screen" style={statsScreenStyle()}>
 
       <div data-testid="screen-scroll-content" style={statsScrollableContentStyle()}>
       <HeaderComponent title={t.stats} />
-      <div style={statsTabListStyle(statsTabs.length)}>
+      <div style={{ ...statsTabListStyle(), gridTemplateColumns: "repeat(4, minmax(0, 1fr)) 44px" }}>
         {statsTabs.map(tab => (
           <button
             key={tab.key}
             data-kelani-button-layout="selection"
+            aria-label={tab.label}
+            title={tab.label}
             aria-pressed={activescreen === tab.key}
             onClick={() => setActivescreen(tab.key)}
             style={{
@@ -604,11 +625,37 @@ export default function StatsScreen({ history, bodyWeights, currentCycle, curren
               overflowWrap: 'break-word',
             }}
           >
-            {tab.label}
+            {tab.key === 'achievements' ? <Trophy /> : tab.label}
           </button>
         ))}
       </div>
 
+      {activescreen === 'achievements' ?
+        <TrainingAchievements history={history} t={t} unit={statsWeightUnit} actual={best1RMs}
+          estimated={bestE1RMs} onShare={onShareAchievements}/> : <>
+      <div style={{ flex: 'none', whiteSpace: 'normal', marginBottom: 6 }}>
+        <div className='stats-controls'>
+          {activescreen === 'lifts' && [false, true].map(showVolume => (
+            <button key={String(showVolume)} aria-pressed={volume === showVolume}
+              data-kelani-button-layout="selection" onClick={() => setVolume(showVolume)}
+              style={{ flex: '1 1 auto', minHeight: 44, padding: '6px 8px', borderRadius: 10, fontSize: 14 }}>
+              {showVolume ? t.statsVolume : t.oneRME1RMHeading}
+            </button>
+          ))}
+          <select aria-label={t.statsPeriod} value={months} onChange={event => setMonths(Number(event.target.value))}
+            style={{ flex: '1 1 auto', minHeight: 44, padding: '6px 8px', borderRadius: 10, fontSize: 14,
+              background: THEME.card, color: THEME.text, border: '1px solid '+THEME.border }}>
+            <option value={0}>{t.statsAll}</option>
+            <option value={1}>{t.statsMonth}</option>
+            {[3, 6].map(n => <option key={n} value={n}>{n} {t.statsMonths}</option>)}
+          </select>
+          <HelpSheet t={t} title={t.statsHelp} icon={
+            <StatsInfoIcon />
+          }>
+            <p>{help[activescreen]}</p>
+          </HelpSheet>
+        </div>
+      </div>
       <div style={{ flex: 1, minHeight: 0 }}>
       {activescreen === 'lifts' && (
   <div style={responsiveStatsChartGridStyle()}>
@@ -618,6 +665,10 @@ export default function StatsScreen({ history, bodyWeights, currentCycle, curren
     lift === 'Bench' ? t.bench :
     t.squat;
 
+  if (volumes) return renderChartCard({
+    key: lift + "-volume", title: weightMetricTitle(liftLabel), color: COLORS[lift],
+    data: volumes[lift], dataKeys: ['volume'],
+  });
   return renderChartCard({
       key: lift,
       title: liftLabel,
@@ -705,8 +756,7 @@ export default function StatsScreen({ history, bodyWeights, currentCycle, curren
         },
       ])}
       </div>
-
-
+      </>}
       </div>
     </div>
   );

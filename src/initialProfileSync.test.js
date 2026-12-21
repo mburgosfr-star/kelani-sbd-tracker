@@ -105,6 +105,7 @@ test('the ordinary App transfers an existing profile into empty onboarding after
 
   const before = readProfile(localStorage);
   const sourceSync = await signIn(sourceDialog, 'Create account');
+  expect(within(sourceDialog).getByRole('checkbox', { name: translations.en.syncOpenWorkouts })).not.toBeChecked();
   expect(service.requestRegistrationCode).toHaveBeenCalledWith(fixtureEmail);
   expect(service.requestCode).not.toHaveBeenCalled();
   expect(service.readInitialProfile).not.toHaveBeenCalled();
@@ -395,8 +396,9 @@ test('a rate-limited code request tells the user to wait and allows a later atte
   const actionRow = within(dialog).getByRole('button', { name: 'Create account' }).parentElement;
   expect(actionRow).toHaveClass('kelani-button-grid');
   expect(within(actionRow).getAllByRole('button').map(button => button.textContent)).toEqual([
-    'Send sign-in code', 'Create account', 'Close',
+    'Send sign-in code', 'Create account',
   ]);
+  expect(within(dialog).getByRole('button', { name: 'Close' }).closest('.sheet-heading')).toBeInTheDocument();
   service.requestRegistrationCode.mockRejectedValueOnce(Object.assign(new Error(), { code: 'signup_disabled' }));
   fireEvent.click(within(dialog).getByRole('button', { name: 'Create account' }));
   expect(await within(dialog).findByRole('alert')).toHaveTextContent('Registration is currently closed.');
@@ -1440,3 +1442,206 @@ test('device sign-in requires consent, restores a rotated session and clears it 
   expect(readProfile(localStorage)).toEqual(original);
   expect(JSON.stringify(localStorage)).not.toMatch(/first-refresh|next-refresh|access-only|next-access/);
 });
+
+function openDevice(service, index) {
+  const device = newDevice(service, index);
+  device.options.storage.setItem('kelani-profile-sync-v1', JSON.stringify({
+    account: device.options.session.account, enabled: true, openWorkouts: true,
+  }));
+  return device;
+}
+
+const openPlan = (weight, done = false) => ({
+  currentCycle: 1, currentIndex: 1, selectedIndex: 2, programVersion: 'kelani-program-profiles-v6',
+  workouts: [workoutSnapshot, {
+    type: 'training', number: 2, completed: false,
+    lifts: [{ lift: 'Squat', sets: [{ reps: 3, weight, adjustedWeight: weight, done }] }],
+  }, { type: 'training', number: 3 }],
+});
+
+test('open workouts transfer only the active slot and keep divergent offline edits for review', async () => {
+  const service = { ...sharedSyncService(), progressPriority: true };
+  const a = openDevice(service, 1);
+  const b = openDevice(service, 2);
+  a.save(fixture);
+  await a.sync();
+  expect(await b.sync()).toBe('restored');
+  a.save({ inProgress: openPlan(55) });
+  await a.sync({ automatic: true });
+  const remote = (await service.readInitialProfile()).profile;
+  expect(remote.inProgress).toBeUndefined();
+  expect(remote.openWorkout.workout).toEqual(openPlan(55).workouts[1]);
+  expect(await b.sync({ automatic: true })).toBe('received');
+  expect(b.read().openWorkout).toEqual(remote.openWorkout);
+  b.save({ inProgress: openPlan(55, true) });
+  await b.sync({ automatic: true });
+  expect(await a.sync({ automatic: true })).toBe('received');
+  expect(a.read().openWorkout.workout.lifts[0].sets[0].done).toBe(true);
+  a.save({ inProgress: openPlan(60) });
+  b.save({ inProgress: openPlan(65) });
+  await a.sync({ automatic: true });
+  const onConflict = vi.fn();
+  expect(await b.sync({ automatic: true, onConflict })).toBe('conflict');
+  expect(onConflict.mock.calls[0][0].openWorkoutConflict).toBe(true);
+  expect(b.read().inProgress).toEqual(openPlan(65));
+  expect((await service.readInitialProfile()).profile.openWorkout.workout).toEqual(openPlan(60).workouts[1]);
+  expect(await applyInitialProfileBasis({
+    ...b.options, basis: 'account', expected: onConflict.mock.calls[0][1],
+  })).toBe('restored');
+  expect(b.read().openWorkout.workout).toEqual(openPlan(60).workouts[1]);
+  expect(readProfileSyncRecovery(b.options.storage, b.options.session.account)[0].profile.inProgress)
+    .toEqual(openPlan(65));
+});
+
+test('sync without open workout permission ignores the draft and keeps it on the account', async () => {
+  const service = { ...sharedSyncService(), progressPriority: true };
+  const a = openDevice(service, 1);
+  const b = newDevice(service, 2);
+  a.save({ ...fixture, inProgress: openPlan(55) });
+  await a.sync();
+  await b.sync();
+  expect(b.read().openWorkout).toBeUndefined();
+  b.save({ language: 'nl', inProgress: openPlan(70) });
+  await b.sync({ automatic: true });
+  expect((await service.readInitialProfile()).profile.openWorkout.workout).toEqual(openPlan(55).workouts[1]);
+});
+
+test('open workout resets explicitly and a completed workout retires an unchanged draft', async () => {
+  const service = { ...sharedSyncService(), progressPriority: true };
+  const a = openDevice(service, 1);
+  const b = openDevice(service, 2);
+  a.save({ ...fixture, inProgress: openPlan(55) });
+  await a.sync();
+  await b.sync();
+  a.save({ inProgress: null });
+  await a.sync({ automatic: true });
+  expect(await b.sync({ automatic: true })).toBe('received');
+  expect(b.read().openWorkout).toBeUndefined();
+  a.save({ inProgress: openPlan(60, true) });
+  await a.sync({ automatic: true });
+  await b.sync({ automatic: true });
+  a.save({ inProgress: null, history: [...fixture.history, ...completedRows(2, ['Squat'])] });
+  await a.sync({ automatic: true });
+  expect(await b.sync({ automatic: true })).toBe('restored');
+  expect(b.read().openWorkout).toBeUndefined();
+  expect(b.read().history.length).toBe(fixture.history.length + 1);
+});
+
+test('open workout received on an empty device is restored in the actual app', async () => {
+  const service = { ...sharedSyncService(), progressPriority: true };
+  const a = openDevice(service, 1);
+  const b = openDevice(service, 2);
+  a.save({ ...fixture, language: 'en', inProgress: openPlan(55, true) });
+  await a.sync();
+  expect(await b.sync()).toBe('restored');
+  localStorage.clear();
+  replaceProfile(localStorage, b.read());
+  render(<App />);
+  await screen.findByText('Resume workout', {}, { timeout: 5000 });
+  const state = readProfile(localStorage).inProgress;
+  expect(state.currentIndex).toBe(1);
+  expect(state.workouts[1].lifts[0].sets[0]).toMatchObject({ weight: 55, done: true });
+  expect(state.workouts[0].completed).toBe(true);
+  localStorage.clear();
+}, 10000);
+
+test('open workout follow-up tap during commit survives and uploads on the next pass', async () => {
+  const service = { ...sharedSyncService(), progressPriority: true };
+  const a = openDevice(service, 1);
+  a.save(fixture);
+  await a.sync();
+  const replace = service.replaceInitialProfile;
+  let active = true;
+  a.save({ inProgress: openPlan(55) });
+  service.replaceInitialProfile = async (...args) => {
+    const result = await replace(...args);
+    a.save({ inProgress: openPlan(55, true) });
+    active = false;
+    return result;
+  };
+  expect(await a.sync({ automatic: true, isActive: () => active })).toBe('changed');
+  expect(a.read().inProgress).toEqual(openPlan(55, true));
+  service.replaceInitialProfile = replace;
+  expect(await a.sync({ automatic: true })).toBe('uploaded');
+  expect((await service.readInitialProfile()).profile.openWorkout.workout.lifts[0].sets[0].done).toBe(true);
+});
+
+test('open workout edits on another device cannot be overwritten by offline completion', async () => {
+  const service = { ...sharedSyncService(), progressPriority: true };
+  const a = openDevice(service, 1);
+  const b = openDevice(service, 2);
+  a.save({ ...fixture, inProgress: openPlan(55) });
+  await a.sync();
+  await b.sync();
+  a.save({ inProgress: openPlan(60) });
+  await a.sync();
+  b.save({ openWorkout: null, history: [...fixture.history, ...completedRows(2, ['Squat'])] });
+  expect(await b.sync({ automatic: true })).toBe('conflict');
+  expect(b.read().history.length).toBe(fixture.history.length + 1);
+  expect((await service.readInitialProfile()).profile.openWorkout.workout).toEqual(openPlan(60).workouts[1]);
+});
+
+test('lift priority syncs separately from route and clearing it propagates', async () => {
+  const { devices: [phone, web] } = await connectThreeDevices();
+  phone.save({ trainingFocus: 'practical', liftPriority: 'Deadlift' });
+  await phone.sync();
+  await web.sync();
+  expect(web.read()).toMatchObject({ trainingFocus: 'practical', liftPriority: 'Deadlift' });
+  web.save({ liftPriority: 'none' });
+  await web.sync();
+  await phone.sync();
+  expect(phone.read()).toMatchObject({ trainingFocus: 'practical', liftPriority: 'none' });
+});
+
+test('a saved workout correction syncs both ways but parallel corrections need review', async () => {
+  const { correctWorkout } = await import('./workoutCorrection');
+  const { devices: [phone, web, other] } = await connectThreeDevices();
+  async function edit(device, weight) {
+    const profile = device.read();
+    const original = profile.history[0].workoutSnapshot;
+    const blocks = JSON.parse(JSON.stringify(original.lifts));
+    blocks[0].sets[0].weight = weight;
+    const { history, prs, oneRMs } = await correctWorkout({ ...profile, original, blocks,
+      key: '1:1', notes: { 'lift:Squat:standard': 'test' } });
+    device.save({ history, prs, oneRMs });
+  }
+  const started = { ...workoutSnapshot, completed: false, number: 2 };
+  web.save({ inProgress: { currentCycle: 1, currentIndex: 1, workouts: [workoutSnapshot, started] } });
+  await edit(phone, 135);
+  await phone.sync();
+  await web.sync();
+  expect(web.read().oneRMs.Squat).toBe(135);
+  expect(web.read().history[1].workoutSnapshot.exerciseNotes['lift:Squat:standard']).toBe('test');
+  expect(web.read().inProgress.workouts).toEqual([web.read().history[0].workoutSnapshot, started]);
+  await edit(web, 115);
+  await web.sync();
+  await phone.sync();
+  expect(phone.read().oneRMs.Squat).toBe(115);
+  expect(phone.read().prs.Squat).toBeCloseTo(126.5);
+  await edit(other, 120);
+  expect(await other.sync()).toBe('merge-conflict');
+});
+
+test('a scheduled program change syncs without replacing an open set or note', async () => {
+  const service = { ...sharedSyncService(), progressPriority: true };
+  const a = openDevice(service, 1);
+  const b = openDevice(service, 2);
+  const inProgress = openPlan(55, true);
+  inProgress.workouts[1].exerciseNotes = { Squat: 'Keep' };
+  a.save({ ...fixture, language: 'en', inProgress });
+  await a.sync();
+  await b.sync();
+  b.save({ workoutSetup: { version: 1, progression: 'Bench', meetDayEnabled: false } });
+  await b.sync();
+  await a.sync();
+  expect(a.read().workoutSetup.progression).toBe('Bench');
+  localStorage.clear();
+  replaceProfile(localStorage, a.read());
+  render(<App />);
+  await screen.findByText('Resume workout', {}, { timeout: 5000 });
+  const result = readProfile(localStorage);
+  expect(result.workoutSetup.progression).toBe('Bench');
+  expect(result.inProgress.workouts[1].exerciseNotes).toEqual({ Squat: 'Keep' });
+  expect(result.inProgress.workouts[1].lifts[0].sets[0]).toMatchObject({ weight: 55, done: true });
+  localStorage.clear();
+}, 10000);

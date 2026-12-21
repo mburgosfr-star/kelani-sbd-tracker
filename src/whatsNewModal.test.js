@@ -24,11 +24,11 @@ describe('WhatsNewModal', () => {
     expect(screen.getByText(t.whatsNewTitle)).toBeInTheDocument();
     expect(screen.getByText(`v${LATEST_WHATS_NEW_VERSION}`)).toBeInTheDocument();
     expect(screen.getAllByRole('listitem').map(item => item.textContent)).toEqual([
-      t.whatsNewResumeProgressItem,
-      t.whatsNewLiftChoiceItem,
-      t.whatsNewExtraSetsItem,
-      t.whatsNewExerciseLibraryItem,
-      t.whatsNewCombinationsItem,
+      t.whatsNewProgressiveRouteItem,
+      t.whatsNewVolumeItem,
+      t.whatsNewCorrectionItem,
+      t.whatsNewMedalsItem,
+      t.whatsNewShareCardItem,
     ]);
 
     const checkbox = screen.getByLabelText(
@@ -41,4 +41,13 @@ describe('WhatsNewModal', () => {
     fireEvent.click(screen.getByRole('button', { name: t.close }));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+});
+
+test('news opened from the app panel offers back instead of close', () => {
+  const t = translations.nl;
+  const onClose = vi.fn();
+  render(<WhatsNewModal nested t={t} version={LATEST_WHATS_NEW_VERSION} onClose={onClose} />);
+  expect(screen.queryByRole('button', { name: t.close })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: t.back }));
+  expect(onClose).toHaveBeenCalledTimes(1);
 });

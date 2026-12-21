@@ -91,6 +91,7 @@ test('failed safety backup blocks history restoration and preserves the current 
   render(<DataSection t={translations.en} />);
   fireEvent.click(screen.getByRole('button', { name: 'Data & backups' }));
   fireEvent.click(screen.getByRole('button', { name: 'Backup History' }));
+  expect(screen.getByRole("button", { name: translations.en.back })).toBeVisible();
   fireEvent.click(await screen.findByRole('button', { name: 'Restore' }));
   expect(await screen.findByText(translations.en.backupHistoryRestoreWarning)).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Restore' }));
@@ -116,6 +117,7 @@ test('history restore verifies a safety copy before replacing data, retaining a 
   render(<DataSection t={translations.en} />);
   fireEvent.click(screen.getByRole('button', { name: 'Data & backups' }));
   fireEvent.click(screen.getByRole('button', { name: 'Backup History' }));
+  expect(screen.getByRole("button", { name: translations.en.back })).toBeVisible();
   fireEvent.click(await screen.findByRole('button', { name: 'Restore' }));
   await screen.findByText(translations.en.backupHistoryRestoreWarning);
   fireEvent.click(screen.getByRole('button', { name: 'Restore' }));

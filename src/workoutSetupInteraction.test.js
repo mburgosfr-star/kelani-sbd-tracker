@@ -16,7 +16,7 @@ test.each(['en', 'nl', 'ca'])('save core stability and generate a Smart workout 
   const { rerender } = render(<WorkoutSetupSection workoutSetup={createWorkoutSetup()} t={t} onSave={save} />);
   fireEvent.click(screen.getByText(t.workoutSetup));
   fireEvent.change(screen.getByRole('combobox'), { target: { value: 'core' } });
-  fireEvent.click(screen.getByText(t.save));
+  fireEvent.click(screen.getByRole('button', { name: t.close }));
   rerender(<WorkoutSetupSection workoutSetup={save.mock.calls[0][0]} t={t} onSave={save} />);
   fireEvent.click(screen.getByText(t.workoutSetup));
   expect(screen.getByRole('combobox').value).toBe('core');
@@ -27,12 +27,12 @@ test.each(['en', 'nl', 'ca'])('save core stability and generate a Smart workout 
   const info = screen.getByLabelText(t.cooldownMassage + ' · ' + t.exerciseInfo);
   fireEvent.click(info);
   expect(screen.getByText(t.cooldownMassageGuide)).toBeTruthy();
-  fireEvent.click(screen.getByText(t.close));
+  fireEvent.click(screen.getByRole('button', { name: t.close }));
   const duration = screen.getByLabelText(t.seconds + ' ' + t.walk);
   fireEvent.change(duration, { target: { value: '180' } });
 
   fireEvent.click(screen.getByText(t.back));
-  fireEvent.click(screen.getByText(t.save));
+  fireEvent.click(screen.getByRole('button', { name: t.close }));
   rerender(<WorkoutSetupSection workoutSetup={save.mock.calls[0][0]} t={t} onSave={save} />);
   fireEvent.click(screen.getByText(t.workoutSetup));
   expect(screen.getByRole('combobox').value).toBe('custom');
@@ -120,7 +120,7 @@ test('live workout setup saves open preparation for this session and future sess
   fireEvent.change(screen.getByLabelText(t.sets + ' ' + t.birdDog), { target: { value: '1' } });
   fireEvent.change(screen.getByLabelText(t.reps + ' ' + t.birdDog), { target: { value: '10' } });
   fireEvent.click(screen.getByText(t.back));
-  fireEvent.click(screen.getByText(t.save));
+  fireEvent.click(screen.getByRole('button', { name: t.close }));
   await waitFor(() => expect(first()[1].prescription).toBe('1×10'), { timeout: 5000 });
   expect(first()[0]).toMatchObject({ done: true, prescription: '1×8' });
   expect(plan().slice(1).some(w => w.prepItems?.some(item =>
@@ -373,7 +373,7 @@ test.each(['nl', 'ca', 'en'])('search, select and save exercises in %s', languag
   search('hip thrusts');
   expect(screen.getByLabelText(t.accessoryHipThrust)).toBeVisible();
   fireEvent.click(screen.getByText(t.back));
-  fireEvent.click(screen.getByText(t.save));
+  fireEvent.click(screen.getByRole('button', { name: t.close }));
   expect(save.mock.calls[0][0].accessories.byLift.Squat.filter(item => item.key === 'exerciseCableCurl')).toHaveLength(1);
 });
 
@@ -406,7 +406,7 @@ test('selected exercise order can be changed by drag or buttons without changing
   filter();
   fireEvent.click(screen.getByLabelText(t.moveExerciseUp + ' · ' + t.bellyBreathing));
   fireEvent.click(screen.getByText(t.back));
-  fireEvent.click(screen.getByText(t.save));
+  fireEvent.click(screen.getByRole('button', { name: t.close }));
   const plan = save.mock.calls[0][0];
   expect(plan.preparation.byLift.Squat[0].key).toBe('birdDog');
   expect(plan.accessories.byLift.Squat.map(x => x.key)).toEqual(['modifiedCurl', 'sidePlank']);
@@ -452,7 +452,7 @@ test('shared targets and accessory order are scoped to one combination in either
   fireEvent.change(screen.getByLabelText(t.accessories + ' · ' + t.sidePlank), { target: { value: 'Squat' } });
   fireEvent.click(screen.getByLabelText(t.moveExerciseUp + ' · ' + t.deadBug));
   fireEvent.click(screen.getByText(t.back));
-  fireEvent.click(screen.getByText(t.save));
+  fireEvent.click(screen.getByRole('button', { name: t.close }));
   const saved = JSON.parse(JSON.stringify(save.mock.calls[0][0]));
   const day = lifts => ({ number: 1, type: 'training', lifts: lifts.map(lift => ({ lift, sets: [], warmups: [] })) });
   const refresh = lifts => refreshSmartExercises([day(lifts)], { workoutSetup: saved, history: [], currentIndex: 0 }, new Set())[0];

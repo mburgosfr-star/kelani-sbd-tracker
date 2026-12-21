@@ -77,6 +77,8 @@ test.each(['nl', 'en', 'ca'])('dashboard action follows current session state in
   const action = workout => <DashboardWorkoutAction workout={workout} t={t} onOpen={() => opened++} />;
   const { rerender } = render(action({ type: 'training', sets: [{ weight: 55 }] }));
   fireEvent.click(screen.getByRole('button', { name: t.dashboardStartWorkout }));
+  rerender(action({ type: 'training', exerciseNotes: { Squat: 'test' }, sets: [{ adjustedWeight: 60, extraWorkSet: true }] }));
+  expect(screen.getByRole('button', { name: t.dashboardStartWorkout })).toBeTruthy();
   rerender(action({ type: 'training', lifts: [{ prepItems: [{ done: true }] }] }));
   fireEvent.click(screen.getByRole('button', { name: t.dashboardResumeWorkout }));
   const partial = { type: 'training', prepItems: [{ done: true }],

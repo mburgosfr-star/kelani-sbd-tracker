@@ -861,7 +861,7 @@ test.each(SMART_IDEAL_LEVELS)('reduced availability only inserts rest slots for 
 
 test('explicit squat priority protects the beginner sequence and recovery gaps', () => {
   const options = { athleteLevel: 'beginner', trainingFocus: 'squatPriority' };
-  const expected = ['Squat H → Bench L', 'Rust', 'Deadlift H → Squat L', 'Rust', 'Bench H → Squat M', 'Rust', 'Rust'];
+  const expected = ['Squat H → Bench M', 'Rust', 'Deadlift M → Squat L', 'Rust', 'Bench H → Squat M', 'Rust', 'Rust'];
   for (const trainingApproach of ['powerlifting', 'powerbuilding']) {
     const plan = buildAdjustedSmartIdealRoutePlan({ ...options, trainingApproach, meetDayEnabled: false });
     expect(plan.workouts.map(signature)).toEqual(Array(4).fill(expected).flat());
@@ -873,5 +873,59 @@ test('explicit squat priority protects the beginner sequence and recovery gaps',
     expect(workouts.filter(w => w.type === 'training').map(signature)).toEqual(Array(4).fill(expected.filter(s => s !== 'Rust')).flat());
     workouts.forEach((_, i) => expect(workouts.slice(i, i + 7).filter(w => w.type === 'training').length).toBeLessThanOrEqual(weeklyTrainingDays));
   }
-  expect(summarizeSmartIdealFrequency('intermediate', options.trainingFocus)).toEqual(summarizeSmartIdealFrequency('intermediate'));
+  expect(Object.values(summarizeSmartIdealFrequency('intermediate', options.trainingFocus)).map(x => x.days)).toEqual([4, 3, 2]);
+});
+
+test('priority redistributes exposures and uses the adjacent rep slots on both routes', () => {
+  const lifts = ['Squat', 'Bench', 'Deadlift'];
+  for (const [levelIndex, athleteLevel] of SMART_IDEAL_LEVELS.entries()) {
+    for (const trainingApproach of ['powerlifting', 'powerbuilding']) {
+      const sequence = trainingApproach === 'powerlifting' ? [1, 5, 3, 2, 4] : [1, 5, 3, 4, 2, 6];
+      for (const priority of lifts) for (const practical of [true, false]) {
+        const trainingFocus = practical ? 'practical' + priority : priority.toLowerCase() + 'Priority';
+        const options = { athleteLevel, trainingApproach, trainingFocus, meetDayEnabled: false };
+        const { workouts } = buildAdjustedSmartIdealRoutePlan(options);
+        const streaks = {};
+        for (const day of workouts) {
+          const names = day.lifts.map(x => x.lift);
+          expect(new Set(names).size).toBe(names.length);
+          for (const name of lifts) {
+            streaks[name] = names.includes(name) ? (streaks[name] || 0) + 1 : 0;
+            expect(streaks[name]).toBeLessThanOrEqual(getSmartMaxConsecutiveTrainingDays(athleteLevel, name));
+          }
+        }
+        for (let block = 0; block < 4; block++) {
+          const entries = workouts.filter(day => Math.floor((day.workoutNumber - 1) / 7) === block).flatMap(day => day.lifts);
+          const donor = priority === 'Deadlift' ? 'Squat' : 'Deadlift';
+          for (const name of lifts) {
+            const count = athleteLevel === 'superhuman' ? 6 : levelIndex + 2 + Number(name === priority) - Number(name === donor);
+            const slots = entries.filter(x => x.lift === name);
+            expect(slots.length).toBe(count);
+            expect(slots.map(x => x.prescription.topSet?.reps).filter(Boolean).sort())
+              .toEqual(count === 1 ? [5] : sequence.slice(0, count).sort());
+          }
+        }
+      }
+    }
+  }
+});
+
+test('the newly occupied day gets precisely the additional prescription', () => {
+  for (const [index, athleteLevel] of SMART_IDEAL_LEVELS.slice(0, 4).entries()) {
+    for (const trainingApproach of ['powerlifting', 'powerbuilding']) {
+      const expected = trainingApproach === 'powerlifting' ? [3, 2, 4, undefined] : [3, 4, 2, 6];
+      for (const name of ['Squat', 'Bench', 'Deadlift']) for (const practical of [true, false]) {
+        const added = [];
+        for (let workoutNumber = 1; workoutNumber <= 7; workoutNumber++) {
+          const slot = trainingFocus => getSmartIdealRouteWorkout({
+            athleteLevel, trainingApproach, workoutNumber, trainingFocus,
+          }).lifts.find(item => item.lift === name);
+          if (slot(practical ? 'practical' : 'standard')) continue;
+          const extra = slot(practical ? 'practical' + name : name.toLowerCase() + 'Priority');
+          if (extra) added.push(extra.prescription.topSet?.reps);
+        }
+        expect(added).toEqual([expected[index]]);
+      }
+    }
+  }
 });

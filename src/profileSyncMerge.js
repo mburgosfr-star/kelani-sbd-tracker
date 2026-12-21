@@ -89,16 +89,32 @@ export async function mergeSyncedProfile(base, account, device, choices = {}) {
         decision.accepted === await fingerprintWorkout(remote) &&
         decision.rejected.includes(await fingerprintWorkout(local))) decided.add(key);
   }
+  // Corrections carry the exact pre-edit slot. Never choose by timestamp:
+  // two independent edits of the same original still need a user decision.
+  const corrections = new Map();
+  for (const [key, remote] of accountWorkouts) {
+    const local = deviceWorkouts.get(key);
+    if (!local || decided.has(key) || !canChooseWorkout({ account: remote, device: local })) continue;
+    const descendsFrom = async (rows, previous) => {
+      if (!rows.every(row => Array.isArray(row.correctionParents))) return false;
+      const hash = await fingerprintWorkout(previous);
+      return rows.every(row => row.correctionParents.includes(hash));
+    };
+    if (!remote[0].correctionParents && !local[0].correctionParents) continue;
+    if (sameValue(remote, local)) continue;
+    const accountEdited = await descendsFrom(remote, local);
+    const deviceEdited = await descendsFrom(local, remote);
+    if (accountEdited !== deviceEdited) corrections.set(key, accountEdited ? 'account' : 'device');
+  }
   const workouts = await compareRecords(
     new Map(base.workoutSlots.map(key => [key, []])),
     accountWorkouts, deviceWorkouts,
     sameWorkoutCompletion, ({ key, known, remote, local, accountChanged, deviceChanged, agree }) => {
       if (agree && (!known || remote.length)) return remote;
-      // A completed workout is immutable during sync. An edit, deletion or
-      // independent completion of the same slot needs review on both devices.
+      // Unrelated replacements and deletions still require review.
       if (!known && !accountChanged) return local;
       if (!known && !deviceChanged) return remote;
-      const side = decided.has(key) ? 'account' : choices.workouts?.[key];
+      const side = decided.has(key) ? 'account' : choices.workouts?.[key] ?? corrections.get(key);
       if (side && (decided.has(key) || canChooseWorkout({ account: remote, device: local }))) {
         const [accepted, rejected] = side === 'account' ? [remote, local] : [local, remote];
         selections.push({ key, side, rejected, explicit: !decided.has(key) });

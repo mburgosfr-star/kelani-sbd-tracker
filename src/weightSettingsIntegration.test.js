@@ -75,7 +75,8 @@ test('weight limits save, constrain only excessive loads, and survive backup and
   fireEvent.click(screen.getByRole('button', { name: 'Weight limits' }));
   fireEvent.change(screen.getByRole('textbox', { name: 'Squat (kg)' }), { target: { value: '100' } });
   fireEvent.change(screen.getByRole('textbox', { name: 'Total bench capacity (kg)' }), { target: { value: '180' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+  expect(screen.getByRole('button', { name: 'Close' })).toBeVisible();
   await waitFor(() => expect(readProfile(localStorage).weightLimits.Squat).toBe(100));
   const after = readProfile(localStorage);
   expect(after.history).toEqual(before.history);
@@ -98,3 +99,21 @@ test('weight limits save, constrain only excessive loads, and survive backup and
   expect(screen.getByRole('textbox', { name: 'Squat (kg)' })).toHaveValue('100');
   expect(screen.getByRole('textbox', { name: 'Total bench capacity (kg)' })).toHaveValue('180');
 }, 20000);
+
+test('limits return to weights without writing unchanged or invalid fields', () => {
+  const t = translations.en;
+  const save = vi.fn();
+  render(<WeightUnitSection weightUnit="kg" weightLimits={{ Squat: 100 }} setWeightLimits={save} t={t} />);
+  fireEvent.click(screen.getByRole('button', { name: t.weightsSettingsTitle }));
+  const edit = () => fireEvent.click(screen.getByRole('button', { name: t.weightLimitsAction }));
+  edit();
+  expect(screen.queryByRole('button', { name: t.save })).toBeNull();
+  fireEvent.keyDown(document, { key: 'Escape' });
+  edit();
+  fireEvent.change(screen.getByLabelText('Squat (kg)'), { target: { value: '10' } });
+  fireEvent.click(screen.getByRole('button', { name: t.back }));
+  expect(screen.getByRole('alert')).toHaveTextContent(t.weightLimitsInvalid);
+  fireEvent.click(screen.getByRole('button', { name: t.cancel }));
+  expect(screen.getByRole('heading', { name: t.weightsSettingsTitle })).toBeVisible();
+  expect(save).not.toHaveBeenCalled();
+});

@@ -1,3 +1,4 @@
+import SheetHeader from './SheetHeader';
 import { beginActivity } from './AppActivity';
 import React, { useEffect, useRef, useState } from 'react';
 import {
@@ -29,7 +30,7 @@ function ProfileSyncReview({ t, language, comparison, onApply, buttonStyle }) {
 
   return <section aria-label={t.profileSyncCompareTitle}>
     <h3>{t.profileSyncCompareTitle}</h3>
-    <p role="status">{comparison.requiresBasisChoice
+    <p role="status">{comparison.openWorkoutConflict ? t.openWorkoutConflict : comparison.requiresBasisChoice
       ? t.profileSyncNoSharedHistory
       : t.profileSyncConflict}</p>
     {comparison.requiresBasisChoice && confirming ? <>
@@ -48,7 +49,9 @@ function ProfileSyncReview({ t, language, comparison, onApply, buttonStyle }) {
         style={{ display: 'flex', gap: 10, alignItems: 'center', minHeight: 48 }}>
         <input type="radio" name="profile-sync-basis" value={side} checked={basis === side}
           onChange={() => setBasis(side)} />
-        <span><strong>{profileLabels[side]}</strong><br />{profileSummary(profile)}</span>
+        <span><strong>{profileLabels[side]}</strong><br />{profileSummary(profile)}
+          {comparison.openWorkoutConflict && <><br />{t.workout} {profile.openNumber ?? '–'}</>}
+        </span>
       </label>)}
       {onApply ? <button type="button" disabled={!basis} onClick={() => setConfirming(true)} style={buttonStyle()}>
         {t.profileSyncReviewChoice}
@@ -117,11 +120,11 @@ function WorkoutVersion({ rows, t, weightUnit, date }) {
   </div>;
 }
 
-function ProfileMergeReview({ t, language, weightUnit, merged, onApply, buttonStyle, closeButton }) {
+function ProfileMergeReview({ t, language, weightUnit, merged, onApply, buttonStyle }) {
   const [choices, setChoices] = useState({ workouts: {}, weighings: {} });
   const { workoutConflicts, weighingConflicts } = merged;
   if (!workoutConflicts.every(canChooseWorkout) || !weighingConflicts.every(canChooseWeighing)) {
-    return <><p role="alert">{t.profileSyncBlockedRecords}</p>{closeButton}</>;
+    return <><p role="alert">{t.profileSyncBlockedRecords}</p></>;
   }
   if (!workoutConflicts.length && !weighingConflicts.length) return null;
 
@@ -181,7 +184,6 @@ function ProfileMergeReview({ t, language, weightUnit, merged, onApply, buttonSt
       </div>
     </fieldset>)}
     <div className="kelani-button-grid">
-      {closeButton}
       <button type="button" disabled={Object.keys(choices.workouts).length !== workoutConflicts.length ||
         Object.keys(choices.weighings).length !== weighingConflicts.length}
         onClick={() => onApply(choices)} style={buttonStyle('primary')}>
@@ -191,7 +193,7 @@ function ProfileMergeReview({ t, language, weightUnit, merged, onApply, buttonSt
   </section>;
 }
 
-function RecoveryCopies({ records, language, t, onDownload, busy, buttonStyle, closeButton }) {
+function RecoveryCopies({ records, language, t, onDownload, busy, buttonStyle }) {
   const [selection, setSelection] = useState(null);
   const selectedIndex = Math.max(0, records.indexOf(selection));
   const dateFormat = new Intl.DateTimeFormat(workoutScheduleLocale(language), {
@@ -217,7 +219,6 @@ function RecoveryCopies({ records, language, t, onDownload, busy, buttonStyle, c
           onClick={() => onDownload(records[selectedIndex])}>
           {t.profileSyncExportRecovery}
         </button>
-        {closeButton}
       </div>
     </section>
   );
@@ -417,7 +418,7 @@ export default function ProfileSyncSection({
         setRecoveries([]);
         setRemember(false);
       }
-      persist({ ...preference, enabled });
+      persist({ ...preference, enabled, ...(!enabled && { openWorkouts: false }) });
       setPendingEmail('');
       setCode('');
       if (!enabled && session?.token && service.signOutDevice) await service.signOutDevice(session.token);
@@ -607,12 +608,8 @@ export default function ProfileSyncSection({
   // Dismissing a profile check leaves it running in the persistent app shell.
   // Keep confirmation and sign-in operations protected until they finish.
   const closeBlocked = busy && pending.current !== 'sync';
-  const closeButton = <button type="button" disabled={closeBlocked} onClick={() => setOpen(false)} style={buttonStyle()}>
-    {t.close}
-  </button>;
   const confirmed = open && message && session && [t.profileSyncHealthy, t.profileSyncMerged, t.profileSyncUploaded].includes(message)
     ? lastConfirmedWorkout(storage, session.account) : null;
-  const showDetails = review || mergeReview || recoveries.length > 0;
   const focusedReview = Boolean(review || mergeReview || noticeOnly);
   if (welcome && open && !session && !focusedReview) {
     const title = creating ? t.profileSyncCreateAccount : t.profileSyncSignIn;
@@ -665,9 +662,10 @@ export default function ProfileSyncSection({
   }
   return <>
     {trigger(openAccount)}
-    {open && <Modal title={t.profileSyncTitle} onClose={() => { if (!closeBlocked) setOpen(false); }}>
+    {open && <Modal onClose={() => { if (!closeBlocked) setOpen(false); }}>
       <section ref={dialog} role="dialog" aria-modal="true" aria-label={t.profileSyncTitle}
         tabIndex={-1} onKeyDown={trapFocus} style={{ outline: 'none' }}>
+        <SheetHeader title={t.profileSyncTitle} closeLabel={t.close} disabled={closeBlocked} onClose={() => setOpen(false)} />
         {!focusedReview && <>
           <p>{t.profileSyncScope}</p>
           <label style={{ display: 'flex', gap: 10, alignItems: 'center', minHeight: 44 }}>
@@ -694,7 +692,6 @@ export default function ProfileSyncSection({
                     {t.profileSyncCreateAccount}
                   </button>
                 )}
-                {!pendingEmail && closeButton}
               </div>
             </form>
             {pendingEmail && <form onSubmit={verifyCode} style={fieldsStyle}>
@@ -708,11 +705,21 @@ export default function ProfileSyncSection({
                 <button type="submit" disabled={busy} style={buttonStyle()}>
                   {t.profileSyncSignIn}
                 </button>
-                {closeButton}
               </div>
             </form>}
           </>}
           {preference.enabled && session && <>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 48 }}>
+              <input type="checkbox" checked={Boolean(preference.openWorkouts)} disabled={busy || automaticBusy}
+                onChange={event => {
+                  const openWorkouts = event.target.checked;
+                  perform(async () => {
+                    persist({ ...preference, openWorkouts });
+                    onSyncUnconfirmed?.();
+                  }, t.profileSyncSaveError);
+                }} />
+              {t.syncOpenWorkouts}
+            </label>
             <p>{t.profileSyncSignedIn.replace('{email}', session.email)}</p>
             <div className="kelani-button-grid">
               <button type="button" disabled={busy || automaticBusy} onClick={sync} style={buttonStyle('primary')}>
@@ -722,7 +729,6 @@ export default function ProfileSyncSection({
                 onClick={() => perform(forgetSession, t.profileSyncSignOutError)} style={buttonStyle()}>
                 {t.profileSyncSignOutDevice}
               </button>}
-              {!showDetails && closeButton}
             </div>
           </>}
           <p>
@@ -739,14 +745,13 @@ export default function ProfileSyncSection({
         {review && <ProfileSyncReview t={t} language={language} comparison={review.comparison}
           onApply={canApplyBasis ? applyBasis : undefined} buttonStyle={buttonStyle} />}
         {mergeReview && <ProfileMergeReview t={t} language={language} weightUnit={weightUnit}
-          merged={mergeReview.merged} onApply={applyRecords} buttonStyle={buttonStyle} closeButton={closeButton} />}
+          merged={mergeReview.merged} onApply={applyRecords} buttonStyle={buttonStyle} />}
         {!focusedReview && preference.enabled && session && recoveries.length > 0 &&
           <RecoveryCopies records={recoveries} language={language} t={t} busy={busy}
-            buttonStyle={buttonStyle} closeButton={closeButton} onDownload={selection => perform(async () => {
+            buttonStyle={buttonStyle} onDownload={selection => perform(async () => {
               const profile = await loadProfileSyncRecovery(storage, session.account, selection);
               await exportRecovery(profile, selection.savedAt);
             }, t.exportDataError)} />}
-        {!mergeReview && (focusedReview || !preference.enabled) && closeButton}
       </section>
     </Modal>}
   </>;

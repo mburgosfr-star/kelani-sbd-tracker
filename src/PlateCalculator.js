@@ -1,3 +1,4 @@
+import SheetHeader, { SheetOverlay } from './SheetHeader';
 import AdaptiveDialogPanel from './AdaptiveDialogPanel';
 import {
   calculatePlateBreakdown,
@@ -29,19 +30,7 @@ export default function PlateCalculator({
   });
 
   return (
-    <div
-      style={{
-        position: 'fixed',
-        inset: 0,
-        background: 'rgba(0,0,0,0.65)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        zIndex: 600,
-        padding: 16,
-      }}
-      onClick={onClose}
-    >
+    <SheetOverlay zIndex={600} onClick={onClose}>
       <AdaptiveDialogPanel
         onClick={(e) => e.stopPropagation()}
         style={{
@@ -57,9 +46,7 @@ export default function PlateCalculator({
           color: theme.text,
         }}
       >
-        <h3 style={{ margin: '0 0 10px', color: theme.brown || '#a67c52' }}>
-          {t.plateCalculatorTitle}
-        </h3>
+        <SheetHeader title={t.plateCalculatorTitle} closeLabel={t.plateCalculatorClose || t.resetConfirmCancel} onClose={onClose} />
 
         {adjustmentNote && <p style={{ margin: '0 0 8px', fontSize: 14, color: theme.primary }}>{adjustmentNote}</p>}
         {onToggleWeightLimit && <p style={{ margin: '0 0 12px', fontSize: 13, color: theme.muted }}>
@@ -127,14 +114,8 @@ export default function PlateCalculator({
           }}>
             {weightLimitDisabled ? t.plateCalculatorEnableLimit : t.plateCalculatorDisableLimit}
           </button>}
-          <button type="button" onClick={onClose} style={{
-            minWidth: 128, maxWidth: '100%', margin: '0 auto', padding: 12, fontSize: 14,
-            fontWeight: 700, borderRadius: 8, cursor: 'pointer',
-          }}>
-            {t.plateCalculatorClose || t.resetConfirmCancel}
-          </button>
         </div>
       </AdaptiveDialogPanel>
-    </div>
+    </SheetOverlay>
   );
 }

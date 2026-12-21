@@ -1,3 +1,9 @@
+import { progressiveSessions, validProgression } from './progressiveSbd';
+import WorkoutCorrectionSheet, { liftNoteId } from './WorkoutCorrectionSheet';
+import HelpSheet, { AppSheet } from './HelpSheet';
+import SheetHeader, { SheetOverlay } from './SheetHeader';
+import { splitFocus, combineFocus, readFocus, storeFocus, activePriority } from './smartLiftPriority';
+import { PROGRAM_VERSION, checkDraft } from './openWorkoutSync';
 import CombinedExercises from './CombinedExercises';
 import { ExerciseOrder, moveExercise } from './ExerciseOrder';
 import { searchExercises } from './exerciseLibrary';
@@ -177,7 +183,7 @@ import {
   isSmartIdealRouteEnabled,
   resolveSmartIdealRouteStartCycle,
   SMART_TRAINING_FOCUSES,
-  normalizeSmartTrainingFocus,
+  normalizeSmartTrainingFocus, summarizeSmartIdealFrequency,
 } from './smartIdealRoute';
 import {
   calculateActualOneRMsFromHistory,
@@ -1329,6 +1335,7 @@ export function validateImportedBackup(backup) {
     const version = Number(data.oneRMStateVersion);
     if (!Number.isInteger(version) || version < 1) return false;
   }
+  if (data.workoutSetup?.progression !== undefined && !validProgression(data.workoutSetup.progression)) return false;
   if (data.workoutSetup?.trainingApproach !== undefined && !['powerlifting', 'powerbuilding'].includes(data.workoutSetup.trainingApproach)) return false;
   const weeklyDays = data.workoutSetup?.weeklyTrainingDays;
   if (weeklyDays !== undefined && (!Number.isInteger(weeklyDays) || weeklyDays < 1 || weeklyDays > 5)) return false;
@@ -1360,6 +1367,9 @@ export function validateImportedBackup(backup) {
     !Number.isInteger(data.strengthPrecisionVersion) || data.strengthPrecisionVersion < 1
   )) return false;
 
+  if (data.openWorkout != null) {
+    try { checkDraft(data); } catch { return false; }
+  }
   if (data.inProgress !== undefined && data.inProgress !== null) {
     if (typeof data.inProgress !== 'object' || Array.isArray(data.inProgress)) return false;
     if (!Array.isArray(data.inProgress.workouts)) return false;
@@ -1373,6 +1383,7 @@ export function validateImportedBackup(backup) {
     const startCycle = Number(data.smartIdealRouteStartCycle);
     if (!Number.isInteger(startCycle) || startCycle < 1) return false;
   }
+  if (data.liftPriority !== undefined && !['none', 'Squat', 'Bench', 'Deadlift'].includes(data.liftPriority)) return false;
   if (data.trainingFocus !== undefined &&
     !Object.values(SMART_TRAINING_FOCUSES).includes(data.trainingFocus)) return false;
   if (data.showWhatsNewAfterUpdates !== undefined &&
@@ -1879,25 +1890,27 @@ export function regularDashboardContentStyle() {
 
 function liftCircleProgress(block, preparation) {
   return [...preparation, ...(block.warmups || []), ...(block.sets || [])]
-    .map(item => item.done || item.skipped);
+    .map(item => item.done || item.skipped || item.failed || item.failedAttempts > 0);
 }
 
 function sessionCircleProgress(workout) {
   const blocks = workout.lifts?.length ? workout.lifts : [workout];
   const prep = workout.prepItems?.length ? workout.prepItems : blocks.flatMap(block => block.prepItems || []);
   const circles = [
-    ...prep.map(item => item.done),
+    ...prep.map(item => item.done || item.skipped),
     ...blocks.flatMap(block => liftCircleProgress(block, [])),
-    ...(workout.accessories || []).flatMap(item => item.done || []),
-    ...(workout.cooldownItems || []).map(item => item.done),
+    ...(workout.accessories || []).flatMap(item => (item.done || []).map((done, i) =>
+      done || item.skipped?.[i] || item.failed?.[i])),
+    ...(workout.cooldownItems || []).map(item => item.done || item.skipped),
   ];
   return circles.length ? { count: circles.filter(Boolean).length, total: circles.length } : null;
 }
 
 export function DashboardWorkoutAction({ workout, t, onOpen, preview = false }) {
   if (!workout || workout.completed || workout.type === 'meet') return null;
-  const resume = !preview && workout.type !== 'rest' && workoutHasUserProgress(workout);
-  const progress = resume ? sessionCircleProgress(workout) : null;
+  const activity = !preview && workout.type !== 'rest' ? sessionCircleProgress(workout) : null;
+  const resume = Boolean(activity?.count);
+  const progress = resume ? activity : null;
   const label = preview ? t.dashboardBackToCurrent : workout.type === 'rest' ? t.dashboardOpenRest
     : resume ? t.dashboardResumeWorkout : t.dashboardStartWorkout;
   return (
@@ -1916,62 +1929,6 @@ export function DashboardWorkoutAction({ workout, t, onOpen, preview = false }) 
           strokeLinecap="round" strokeLinejoin="round" />
       </svg>
     </button>
-  );
-}
-
-function HelpSheet({ t, title, children, moreLabel, icon }) {
-  const [open, setOpen] = useState(false);
-  const panelId = React.useId();
-  const dialog = useRef(null);
-  const trigger = useRef(null);
-  useLayoutEffect(() => {
-    if (!open || !dialog.current) return;
-    const sheet = dialog.current;
-    const button = trigger.current;
-    sheet.showModal();
-    const dismiss = event => {
-      if (event.type === 'keydown' && event.key !== 'Escape') return;
-      event.preventDefault();
-      setOpen(false);
-    };
-    window.addEventListener('kelani-data-back', dismiss);
-    document.addEventListener('keydown', dismiss);
-    return () => {
-      window.removeEventListener('kelani-data-back', dismiss);
-      document.removeEventListener('keydown', dismiss);
-      sheet.close();
-      button?.focus({ preventScroll: true });
-    };
-  }, [open]);
-  return (
-    <>
-      <button ref={trigger} type="button" className={icon ? "note-trigger" : "focus-trigger"} aria-label={icon ? title : undefined} data-kelani-button-size="contextual"
-        aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? panelId : undefined}
-        onClick={() => setOpen(true)}>
-        {icon || <strong>{title}</strong>}
-        {moreLabel && <span>{moreLabel}</span>}
-      </button>
-      {open && createPortal(
-        <dialog ref={dialog} id={panelId} className="focus-sheet" aria-labelledby={panelId + '-heading'}
-          onCancel={() => setOpen(false)}
-          onClick={event => {
-            if (event.target !== event.currentTarget) return;
-            const rect = event.currentTarget.getBoundingClientRect();
-            if (event.clientY < rect.top || event.clientX < rect.left || event.clientX > rect.right) setOpen(false);
-          }}>
-          <header>
-            <h2 id={panelId + '-heading'}>{title}</h2>
-            <button type="button" data-kelani-button-size="contextual" aria-label={t.close} onClick={() => setOpen(false)}>
-              <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M7 7l10 10M17 7L7 17" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-              </svg>
-            </button>
-          </header>
-          <div className="focus-content">
-            {children}
-          </div>
-        </dialog>, document.body)}
-    </>
   );
 }
 
@@ -3125,9 +3082,8 @@ function ExerciseInfo({ name, t, showName = false, detail }) {
         {detail && <span className="prep-detail">{detail}</span>}
       </> : <TapInfoIcon size={16} />}
     </button>
-    {open && <SettingsModal title={t[name]} onClose={() => setOpen(false)} nested portal zIndex={700}>
+    {open && <SettingsModal closeLabel={t.close} title={t[name]} onClose={() => setOpen(false)} nested zIndex={700}>
       <p>{help}</p>
-      <button type="button" style={compactModalActionButtonStyle('primary')} onClick={() => setOpen(false)}>{t.close}</button>
     </SettingsModal>}
   </>;
 }
@@ -3157,7 +3113,7 @@ export function ExerciseCircle({ seconds, rounds = 1, perSide, t, ...circle }) {
   const cancel = () => setEnd(null);
   return <>
     <WorkoutCircle {...circle} onClick={() => start(1)} />
-    {end && <SettingsModal title={circle.label} onClose={cancel} portal>
+    {end && <SettingsModal title={circle.label} onClose={cancel}>
       <div style={{ textAlign: 'center' }}>
         {round} / {count} {perSide && (round % 2 ? t.firstSide : t.secondSide)}
         <div role="timer" style={{ fontSize: 40, fontWeight: 800, margin: 16 }}>
@@ -3920,12 +3876,14 @@ export function SetRow({ trainingMax, allowReps = true, sequential = false, set,
   );
 }
 
-export function SettingsCard({ label, detail, onAction, tone, wide = false }) {
+export function SettingsCard({ label, detail, onAction, tone, wide = false, buttonRef }) {
   const titleId = React.useId();
   const detailId = React.useId();
   return (
     <button
       type="button"
+      ref={buttonRef}
+      aria-haspopup={buttonRef ? 'dialog' : undefined}
       className="kelani-settings-card"
       data-kelani-button-layout="selection"
       data-tone={tone}
@@ -3944,9 +3902,10 @@ export function SettingsCard({ label, detail, onAction, tone, wide = false }) {
 
 export function settingsModalPanelStyle() {
   return {
-    background: THEME.card,
-    border: `2px solid ${THEME.primary}`,
-    borderRadius: 12,
+    background: '#191817',
+    border: '1px solid #49433e',
+    borderRadius: 20,
+    boxShadow: '0 16px 48px rgb(0 0 0 / 45%)',
     padding: 'clamp(16px, 4vw, 22px)',
     maxWidth: 440,
     width: '100%',
@@ -3991,30 +3950,13 @@ export function settingsContentLayoutStyle() {
   };
 }
 
-function SettingsModal({ title, onClose, children, zIndex = 650, inactive = false, nested = false, portal = false }) {
-  const dialog = (
-    <div aria-hidden={inactive} inert={inactive} style={{
-      position: 'fixed',
-      top: 0,
-      left: 0,
-      right: 0,
-      bottom: 0,
-      background: nested ? 'rgba(0,0,0,0.45)' : 'rgba(0,0,0,0.65)',
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      zIndex,
-      padding: 'clamp(12px, 4vw, 20px)',
-      boxSizing: 'border-box',
-      overscrollBehavior: 'none',
-    }}>
-      <AdaptiveDialogPanel style={settingsModalPanelStyle()}>
-        <h3 style={{ margin: '0 0 var(--kelani-dialog-title-gap, 16px)', textAlign: 'center', overflowWrap: 'anywhere', fontSize: RESPONSIVE_SETTINGS_UI.modalTitleFontSize }}>{title}</h3>
-        {children}
-      </AdaptiveDialogPanel>
-    </div>
-  );
-  return portal ? createPortal(dialog, document.body) : dialog;
+function SettingsModal({ back, title, closeLabel, onClose, children, zIndex, inactive, nested }) {
+  return <SheetOverlay {...{ zIndex, inactive, nested }}>
+    <AdaptiveDialogPanel style={settingsModalPanelStyle()}>
+      {title && <SheetHeader back={back} title={title} closeLabel={closeLabel} onClose={onClose} />}
+      {children}
+    </AdaptiveDialogPanel>
+  </SheetOverlay>;
 }
 
 export function CalendarSettingsModal({ t, settings, onChange, onSync, syncStatus, syncing, pickerOpen, onPickerOpenChange, onClose }) {
@@ -4079,7 +4021,7 @@ export function CalendarSettingsModal({ t, settings, onChange, onSync, syncStatu
 
   if (pickerOpen) {
     return (
-      <SettingsModal title={t.calendarChoosePlaceholder} onClose={() => onPickerOpenChange(false)}>
+      <SettingsModal back closeLabel={t.back} title={t.calendarChoosePlaceholder} onClose={() => onPickerOpenChange(false)}>
         <div style={{ display: 'grid', gap: 8 }}>
           {calendars.map(calendar => (
             <button
@@ -4104,15 +4046,12 @@ export function CalendarSettingsModal({ t, settings, onChange, onSync, syncStatu
             </button>
           ))}
         </div>
-        <button type="button" onClick={() => onPickerOpenChange(false)} style={compactModalActionButtonStyle('secondary')}>
-          {t.close}
-        </button>
       </SettingsModal>
     );
   }
 
   return (
-    <SettingsModal title={t.calendarTitle} onClose={onClose}>
+    <SettingsModal closeLabel={t.close} title={t.calendarTitle} onClose={onClose}>
       <p style={{ color: THEME.text, fontSize: 13, lineHeight: 1.4, margin: '0 0 14px' }}>
         {Capacitor.getPlatform() === 'ios' ? t.calendarIosIntro : t.calendarSettingsIntro}
       </p>
@@ -4214,15 +4153,13 @@ export function CalendarSettingsModal({ t, settings, onChange, onSync, syncStatu
             {t.calendarSyncNow}
           </button>
         )}
-        <button type="button" onClick={onClose} style={{ ...compactModalActionButtonStyle('secondary', '0'), flex: '0 1 auto', minWidth: 0, whiteSpace: 'normal', overflowWrap: 'anywhere' }}>
-          {t.close}
-        </button>
       </div>
     </SettingsModal>
   );
 }
 
 export function WhatsNewModal({
+  nested = false,
   t,
   version,
   showAfterUpdates,
@@ -4230,15 +4167,15 @@ export function WhatsNewModal({
   onClose,
 }) {
   const items = [
-    t.whatsNewResumeProgressItem,
-    t.whatsNewLiftChoiceItem,
-    t.whatsNewExtraSetsItem,
-    t.whatsNewExerciseLibraryItem,
-    t.whatsNewCombinationsItem,
+    t.whatsNewProgressiveRouteItem,
+    t.whatsNewVolumeItem,
+    t.whatsNewCorrectionItem,
+    t.whatsNewMedalsItem,
+    t.whatsNewShareCardItem,
   ];
 
   return (
-    <SettingsModal title={t.whatsNewTitle} onClose={onClose}>
+    <SettingsModal back={nested} nested={nested} closeLabel={nested ? t.back : t.close} title={t.whatsNewTitle} onClose={onClose}>
       <div data-dialog-body-text="true" style={{
         color: THEME.primary,
         fontSize: 13,
@@ -4282,9 +4219,6 @@ export function WhatsNewModal({
         <span>{t.whatsNewShowAutomatically}</span>
       </label>
 
-      <button type="button" onClick={onClose} style={compactModalActionButtonStyle('primary', '0 auto')}>
-        {t.close}
-      </button>
     </SettingsModal>
   );
 }
@@ -4320,17 +4254,15 @@ export function UpdatesSettingsModal({
           : t.updateNotChecked;
 
   return (
-    <SettingsModal title={title || t.updatesTitle} onClose={onClose} inactive={inactive}>
-      <p style={{ textAlign: 'center', margin: '0 0 12px' }}>
-        {t.versionLabel} <strong>{currentVersion}</strong>
-      </p>
-      <div className="kelani-button-grid" style={{ marginBottom: 8 }}>
-        <button type="button" onClick={onOpenWhatsNew} style={modalActionButtonStyle()}>
-          {t.whatsNewView}
+    <SettingsModal closeLabel={t.close} title={title || t.updatesTitle} onClose={onClose} inactive={inactive}>
+      <div className="about-version">
+        <span>{t.versionLabel} <strong>{currentVersion}</strong></span>
+        <button type="button" data-kelani-button-size="contextual" onClick={onOpenWhatsNew}>
+          {t.whatsNewView}<span aria-hidden="true">›</span>
         </button>
       </div>
       {children}
-      <h4 style={{ color: THEME.primary, textAlign: 'center', margin: '4px 0 10px' }}>{t.updatesTitle}</h4>
+      <h4 className="about-updates">{t.updatesTitle}</h4>
       {desktop ? (
         <>
           <p style={{ textAlign: 'center', lineHeight: 1.4 }}>{t.desktopUpdateInfo}</p>
@@ -4338,16 +4270,10 @@ export function UpdatesSettingsModal({
             <button type="button" style={compactModalActionButtonStyle()} onClick={() => onOpenLink('https://github.com/mburgosfr-star/kelani-sbd-tracker/blob/main/docs/user-guide.md#support-and-desktop-downloads')}>
               {t.desktopOpenGuide}
             </button>
-            <button type="button" style={compactModalActionButtonStyle('secondary')} onClick={onClose}>{t.close}</button>
           </div>
         </>
       ) : updateChannel === 'ios' ? (
-        <>
-          <p style={{ textAlign: 'center', lineHeight: 1.4 }}>{t.updateViaApple}</p>
-          <div className="kelani-button-grid">
-            <button type="button" style={modalActionButtonStyle('secondary')} onClick={onClose}>{t.close}</button>
-          </div>
-        </>
+        <p style={{ textAlign: 'center', lineHeight: 1.4 }}>{t.updateViaApple}</p>
       ) : (
         <>
           {directUpdates && <label style={{
@@ -4403,9 +4329,6 @@ export function UpdatesSettingsModal({
               }}
             >
               {updateChannel === 'pending' || directUpdates ? t.updateCheckNow : t.updateOpenGooglePlay}
-            </button>
-            <button type="button" onClick={onClose} style={modalActionButtonStyle('secondary')}>
-              {t.close}
             </button>
           </div>
         </>
@@ -4847,7 +4770,7 @@ export function DataSection({ t, importOnly = false, triggerOnly = false, welcom
       )}
 
       {showDataManager && !importOnly && !triggerOnly && (
-        <SettingsModal
+        <SettingsModal closeLabel={t.close}
           title={t.dataManagement}
           inactive={showBackupHistory || Boolean(pendingImport)}
           onClose={() => setShowDataManager(false)}
@@ -4957,11 +4880,7 @@ export function DataSection({ t, importOnly = false, triggerOnly = false, welcom
                   onReset();
                 }} style={modalActionButtonStyle('danger')}>{t.deleteAllData}</button>
               </div>}
-              <div className="kelani-button-grid backup-actions">
-                <button type="button" onClick={() => setShowDataManager(false)} style={modalActionButtonStyle()}>
-                  {t.close}
-                </button>
-              </div>
+
             </div>
           </div>
         </SettingsModal>
@@ -5135,14 +5054,10 @@ export function MilestoneCelebrationModal({
       label: t.shareKelani,
       onClick: onShare,
     },
-    {
-      label: t.close,
-      onClick: onClose,
-    },
   ];
 
   return (
-    <SettingsModal
+    <SettingsModal closeLabel={t.close}
       title={hasLevelMilestone
         ? (t.milestoneLevelTitle)
         : (t.milestoneStrengthTitle)}
@@ -5218,6 +5133,7 @@ export function MilestoneCelebrationModal({
 }
 
 function AboutSupportModals({
+  newsOpen,
   t, onShare, shareOpen = false, currentVersion, latestVersion, checkStatus,
   checkAutomatically, onCheckAutomaticallyChange, onCheck, onOpenWhatsNew,
   onOpenUpdateLink, isOpen, onClose,
@@ -5251,7 +5167,7 @@ function AboutSupportModals({
   return (
     <>
       {isOpen && projectOpen && (
-        <SettingsModal title={t.projectAndVerification} onClose={onProjectBack} zIndex={660} nested>
+        <SettingsModal back closeLabel={t.back} title={t.projectAndVerification} onClose={onProjectBack} zIndex={660} nested>
           <div style={{ display: 'grid', gap: 14 }}>
             {desktop && <p>{t.desktopProfileInfo}</p>}
             {facts.map(([label, value]) => (
@@ -5275,9 +5191,6 @@ function AboutSupportModals({
                   {item.label}
                 </SupportActionButton>
               ))}
-              <SupportActionButton onClick={onProjectBack}>
-                {t.back}
-              </SupportActionButton>
             </div>
           </div>
         </SettingsModal>
@@ -5297,41 +5210,21 @@ function AboutSupportModals({
           onOpenWhatsNew={onOpenWhatsNew}
           onOpenLink={onOpenUpdateLink}
           onClose={onClose}
-          inactive={projectOpen || shareOpen}
+          inactive={projectOpen || shareOpen || newsOpen}
         >
-          <div className="kelani-button-grid">
+          <div className="kelani-button-grid about-actions">
+            <button type="button" data-kelani-button-size="contextual" onClick={onProjectOpen}>
+              {t.projectAndVerification}
+            </button>
             {actions.map(item => (
-              <SupportActionButton key={item.label} onClick={item.onClick}>
+              <button key={item.label} type="button" data-kelani-button-size="contextual" onClick={item.onClick}>
                 {item.label}
-              </SupportActionButton>
+              </button>
             ))}
-          </div>
-
-          <div className="kelani-button-grid" style={{ marginTop: 8 }}>
-            <button type="button" style={modalActionButtonStyle('primary')} onClick={() => openLink('https://github.com/sponsors/mburgosfr-star?frequency=one-time')}>
+            <button type="button" data-kelani-button-size="contextual" onClick={() => openLink('https://github.com/sponsors/mburgosfr-star?frequency=one-time')}>
               {t.supportKelani}
             </button>
           </div>
-          <button data-kelani-button-size="contextual" type="button" onClick={onProjectOpen} style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 6,
-              width: 'fit-content',
-              minHeight: 'var(--kelani-button-height)',
-              margin: '10px auto 12px',
-              padding: '8px 12px',
-              background: 'transparent',
-              border: 'none',
-              color: THEME.primary,
-              fontSize: responsiveFontSize(14),
-              fontWeight: 800,
-              cursor: 'pointer',
-              textAlign: 'center',
-            }}>
-              <span>{t.projectAndVerification}</span>
-              <TapInfoIcon color={THEME.primary} />
-            </button>
-
         </UpdatesSettingsModal>
       )}
     </>
@@ -5359,8 +5252,8 @@ export function WeightUnitSection({ weightUnit, setWeightUnit, weightRounding, s
       />
 
       {isEditing && (
-        <SettingsModal
-          title={t.weightsSettingsTitle}
+        <SettingsModal closeLabel={t.close}
+          inactive={editingLimits} title={t.weightsSettingsTitle}
           onClose={() => setIsEditing(false)}
         >
           <h4 style={{ margin: '0 0 10px' }}>{t.weightUnit}</h4>
@@ -5405,13 +5298,11 @@ export function WeightUnitSection({ weightUnit, setWeightUnit, weightRounding, s
           <p style={{ lineHeight: 1.4 }}>{t.weightRoundingHelp}</p>
           <div className="kelani-button-grid" style={{ marginTop: 14 }}>
             <button type="button" style={{ ...selectionModalButtonStyle(), width: '100%', minWidth: 0, boxSizing: 'border-box', margin: 0 }}
-              onClick={() => { setIsEditing(false); setEditingLimits(true); }}>{t.weightLimitsAction}</button>
-            <button type="button" onClick={() => setIsEditing(false)}
-              style={{ ...selectionModalButtonStyle(), width: '100%', minWidth: 0, boxSizing: 'border-box', margin: 0 }}>{t.close}</button>
+              onClick={() => { setEditingLimits(true); }}>{t.weightLimitsAction}</button>
           </div>
         </SettingsModal>
       )}
-      {editingLimits && <SettingsModal title={t.weightLimitsTitle} onClose={() => setEditingLimits(false)}>
+      {editingLimits && <SettingsModal nested zIndex={660}>
         <WeightLimitsEditor value={weightLimits} onSave={setWeightLimits} onClose={() => setEditingLimits(false)}
           bodyWeight={bodyWeight} weightUnit={normalizedWeightUnit} t={t} buttonStyle={compactModalActionButtonStyle} />
       </SettingsModal>}
@@ -5424,6 +5315,7 @@ export function WeightUnitSection({ weightUnit, setWeightUnit, weightRounding, s
 
 
 export function BodyDataSection({ bodyData, onSave, t, weightUnit = WEIGHT_UNITS.KG }) {
+  const inputs = useRef({});
   const previous = bodyData || {};
   const [isEditing, setIsEditing] = useState(false);
   const [saveNotice, setSaveNotice] = useState(null);
@@ -5486,6 +5378,11 @@ export function BodyDataSection({ bodyData, onSave, t, weightUnit = WEIGHT_UNITS
   }
 
   function handleSave() {
+    if (Object.values(inputs.current).some(input => input && !input.reportValidity())) return;
+    if (!Object.values(form).some(Boolean)) {
+      setIsEditing(false);
+      return;
+    }
     const bodyWeight = finalValue('bodyWeight');
     const bodyFat = finalValue('bodyFat');
     const leanMass = calculateLeanMassEstimate(bodyWeight, bodyFat) || previous.leanMass || null;
@@ -5524,40 +5421,29 @@ export function BodyDataSection({ bodyData, onSave, t, weightUnit = WEIGHT_UNITS
       {isEditing && (
         <SettingsModal
           title={t.updateBodyData}
-          onClose={() => setIsEditing(false)}
+          closeLabel={t.close}
+          onClose={handleSave}
         >
           {fields.map(field => (
-            <div
-              key={field.key}
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1.2fr)',
-                gap: 10,
-                alignItems: 'center',
-                marginBottom: 10,
-              }}
-            >
-              <label htmlFor={`body-data-${field.key}`} style={{ fontWeight: 800, lineHeight: 1.25, overflowWrap: 'anywhere' }}>
+            <div className="body-data-row" key={field.key}>
+              <label htmlFor={`body-data-${field.key}`}>
                 {field.label}
               </label>
 
               <div className="kelani-body-data-field" data-testid={`body-data-field-${field.key}`} style={{
-                ...modalInputStyle(),
                 '--kelani-field-focus-color': THEME.primary,
                 display: 'grid', gridTemplateColumns: field.unit ? 'minmax(0, 1fr) auto' : 'minmax(0, 1fr)',
                 alignItems: 'center', gap: 8, padding: '0 10px', minWidth: 0, fontSize: 'inherit',
               }}>
                 <input
                   id={`body-data-${field.key}`}
-                  type="number"
+                  ref={input => { inputs.current[field.key] = input; }}
+                  min="0.000001" max={field.unit === '%' ? 100 : undefined}
+                  type="number" inputMode="decimal" step="any"
                   aria-describedby={field.unit ? `body-data-unit-${field.key}` : undefined}
                   value={form[field.key]}
                   onChange={e => updateField(field.key, e.target.value)}
                   placeholder={placeholderValue(field.key)}
-                  style={{
-                    ...modalInputStyle(), minWidth: 0, border: 0, padding: '10px 0',
-                    minHeight: 'calc(var(--kelani-button-height) - 2px)',
-                  }}
                 />
                 {field.unit && (
                   <span id={`body-data-unit-${field.key}`} style={{
@@ -5569,16 +5455,6 @@ export function BodyDataSection({ bodyData, onSave, t, weightUnit = WEIGHT_UNITS
               </div>
             </div>
           ))}
-
-          <div className="kelani-button-grid" style={{ marginTop: 14 }}>
-            <button onClick={() => setIsEditing(false)} style={modalActionButtonStyle('secondary')}>
-              {t.cancel}
-            </button>
-
-            <button onClick={handleSave} style={modalActionButtonStyle('primary')}>
-              {t.save}
-            </button>
-          </div>
         </SettingsModal>
       )}
     </>
@@ -5589,18 +5465,18 @@ function RestDurationSection({ t, values, onChange }) {
   const [open, setOpen] = useState(false);
   return <>
     <SettingsCard label={t.restTimerSettings} onAction={() => setOpen(true)} />
-    {open && <SettingsModal title={t.restTimerSettings} onClose={() => setOpen(false)}>
+    {open && <SettingsModal closeLabel={t.close} title={t.restTimerSettings} onClose={() => setOpen(false)}>
       <h4>{t.restDurationTitle}</h4>
       {Object.keys(REST_DURATION_DEFAULTS).map(key => <label key={key} style={{display:'flex', alignItems:'center', justifyContent:'space-between', gap:8, marginBottom:6}}>
         {t['restDuration_' + key]}
-        <select value={values[key] ?? REST_DURATION_DEFAULTS[key]} onChange={event => {
+        <select className="rest-duration-select" value={values[key] ?? REST_DURATION_DEFAULTS[key]} onChange={event => {
           const value = Number(event.target.value);
           onChange(previous => normalizeRestDurations({...previous, [key]:value}));
         }}>
           {REST_DURATION_CHOICES.map(n => <option value={n} key={n}>{Math.floor(n / 60)}:{String(n % 60).padStart(2, '0')}</option>)}
         </select>
       </label>)}
-      <div className="kelani-button-grid"><RestTimeSection t={t} /><button type="button" onClick={() => setOpen(false)}>{t.close}</button></div>
+      <div className="kelani-button-grid"><RestTimeSection t={t} /></div>
     </SettingsModal>}
   </>;
 }
@@ -5652,12 +5528,11 @@ export function DesktopRestTimeSection({ t }) {
   return (
     <>
       <SettingsCard label={t.restTimerAlerts} onAction={() => setOpen(true)} />
-      {open && <SettingsModal portal zIndex={660} title={t.restTimerAlerts} onClose={() => setOpen(false)}>
+      {open && <SettingsModal back closeLabel={t.back} zIndex={660} title={t.restTimerAlerts} onClose={() => setOpen(false)}>
         <p style={{ textAlign: 'center', lineHeight: 1.4 }}>{t.desktopTimerHelp}</p>
         <p role="status" style={{ textAlign: 'center' }}>{status}</p>
         <div className="kelani-button-grid">
           <button type="button" style={{ ...compactModalActionButtonStyle('primary', '0'), flex: '0 1 auto', minWidth: 0, whiteSpace: 'normal', overflowWrap: 'anywhere' }} onClick={testAlert}>{t.desktopTestNotification}</button>
-          <button type="button" style={{ ...compactModalActionButtonStyle('secondary', '0'), flex: '0 1 auto', minWidth: 0, whiteSpace: 'normal', overflowWrap: 'anywhere' }} onClick={() => setOpen(false)}>{t.close}</button>
         </div>
       </SettingsModal>}
     </>
@@ -5782,8 +5657,8 @@ function MobileRestTimeSection({ t }) {
       />
 
       {showAlertHelp && (
-        <SettingsModal
-          portal zIndex={660}
+        <SettingsModal back closeLabel={t.back}
+          zIndex={660}
           title={t.restTimerAlerts}
           onClose={() => setShowAlertHelp(false)}
         >
@@ -5938,19 +5813,6 @@ function MobileRestTimeSection({ t }) {
               {t.check}
             </button>
 
-            <button
-              onClick={() => setShowAlertHelp(false)}
-              style={{
-                width: '100%',
-                padding: 10,
-                fontSize: 14,
-                fontWeight: 700,
-                borderRadius: 8,
-                cursor: 'pointer'
-              }}
-            >
-              {t.close}
-            </button>
           </div>
         </SettingsModal>
       )}
@@ -5994,7 +5856,7 @@ function LanguageSection({ language, setLanguage, t }) {
       />
 
       {isEditing && (
-        <SettingsModal
+        <SettingsModal closeLabel={t.close}
           title={t.changeLanguage}
           onClose={() => setIsEditing(false)}
         >
@@ -6039,7 +5901,7 @@ function ModelSection({ trainingModel, switchToSmart, switchBlocked, t }) {
       />
 
       {isEditing && (
-        <SettingsModal
+        <SettingsModal closeLabel={t.close}
           title={t.switchToSmartTitle}
           onClose={() => setIsEditing(false)}
         >
@@ -6075,16 +5937,7 @@ function ModelSection({ trainingModel, switchToSmart, switchBlocked, t }) {
 
 function NewCycleModal({ prs, onStart, t, weightUnit = WEIGHT_UNITS.KG }) {
   return (
-    <div style={{
-      position: 'fixed',
-      inset: 0,
-      background: 'rgba(0,0,0,0.5)',
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      zIndex: 200,
-      padding: 16
-    }}>
+    <SheetOverlay zIndex={200}>
       <AdaptiveDialogPanel style={{
         background: THEME.card,
         borderRadius: 12,
@@ -6141,7 +5994,7 @@ function NewCycleModal({ prs, onStart, t, weightUnit = WEIGHT_UNITS.KG }) {
           {t.startNewCycle} 🚀
         </button>
       </AdaptiveDialogPanel>
-    </div>
+    </SheetOverlay>
   );
 }
 
@@ -6691,16 +6544,7 @@ function ExerciseGuideModal({ lift, t, onClose, isMeetDay }) {
   if (!guide) return null;
 
   return (
-    <div style={{
-      position: 'fixed',
-      inset: 0,
-      background: 'rgba(0,0,0,0.68)',
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      zIndex: 950,
-      padding: 16
-    }}>
+    <SheetOverlay zIndex={950}>
       <AdaptiveDialogPanel style={{
         background: THEME.card,
         border: `2px solid ${THEME.primary}`,
@@ -6710,15 +6554,7 @@ function ExerciseGuideModal({ lift, t, onClose, isMeetDay }) {
         width: '100%',
         color: THEME.text
       }}>
-        <h3 style={{
-          margin: '0 0 10px',
-          textAlign: 'center',
-          color: getLiftThemeColor(lift),
-          fontSize: 22,
-          fontWeight: 900
-        }}>
-          {guide.title}
-        </h3>
+        <SheetHeader title={guide.title} closeLabel={t.close} onClose={onClose} />
 
         {!isMeetDay && t.setSequenceHelp && <p>{t.setSequenceHelp}</p>}
         {guide.videoSrc ? (
@@ -6786,19 +6622,8 @@ function ExerciseGuideModal({ lift, t, onClose, isMeetDay }) {
           </ul>
         </div>
 
-        <button
-          type="button"
-          onClick={onClose}
-          style={{
-            ...compactModalActionButtonStyle('secondary', '0 auto'),
-            padding: 11,
-            fontWeight: 800,
-          }}
-        >
-          {t.close}
-        </button>
       </AdaptiveDialogPanel>
-    </div>
+    </SheetOverlay>
   );
 }
 
@@ -7704,7 +7529,7 @@ function LiftLoadDialog({ workout, t, close, save }) {
     };
   }, [close]);
   const row = { display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 6 };
-  return <SettingsModal title={t.liftLoadTitle} portal onClose={close}>
+  return <SettingsModal title={t.liftLoadTitle} onClose={close}>
     {workoutHasUserProgress(workout) && <p style={{ marginTop: 0 }}>{t.remainingLoadHint}</p>}
     {openLifts.map(block => <fieldset key={block.lift} style={{ border: 0, padding: 0, margin: '0 0 16px', minWidth: 0 }}>
       <legend style={{ margin: '0 auto 6px', fontWeight: 'bold' }}>{workoutLiftBlockLabel(block, t)}</legend>
@@ -7767,7 +7592,7 @@ function RestartWorkoutButton({ t, onRestart }) {
   return <>
     <button type="button" style={compactModalActionButtonStyle('secondary', 0)}
       aria-label={t.restartWorkout} onClick={() => setConfirming(true)}><FooterIcon name="restart" /><span>{t.footerRestart}</span></button>
-    {confirming && <SettingsModal title={t.restartWorkout} portal onClose={close}>
+    {confirming && <SettingsModal title={t.restartWorkout} onClose={close}>
       <div role="alertdialog" aria-modal="true" aria-label={t.restartWorkout} aria-describedby="restart-warning">
         <p id="restart-warning">{t.restartWarning}</p>
         <div className="kelani-button-grid">
@@ -7780,7 +7605,7 @@ function RestartWorkoutButton({ t, onRestart }) {
   </>;
 }
 
-export function WorkoutActions({ workout, workoutSetup, onSaveSetup, smartModel, isReadOnly, onRestart,
+export function WorkoutActions({ correctionAction, workout, workoutSetup, onSaveSetup, smartModel, isReadOnly, onRestart,
   canChangeReturnTraining, onChooseReturnTraining, t, children }) {
   const [editing, setEditing] = useState(false);
   const legacy = workout?.smartReturnTraining && !workout.liftReductions;
@@ -7811,6 +7636,7 @@ export function WorkoutActions({ workout, workoutSetup, onSaveSetup, smartModel,
       {inline && secondary[0]}
       <div className="workout-completion-slot">
         {React.cloneElement(children, { style: { ...children.props.style, margin: 0 } })}
+        {correctionAction}
       </div>
       {inline ? secondary[1] : <>{restart}{adjust}{setup}</>}
       {canChoose && editing && <LiftLoadDialog workout={workout} t={t} close={() => setEditing(false)} save={onChooseReturnTraining} />}
@@ -7827,7 +7653,7 @@ function WorkoutWeightLimitNotice({ workout, t }) {
 }
 
 export function CurrentWorkout({
-  history = [], onNoteChange,
+  history = [], onNoteChange, correction,
   trainingModel = TRAINING_MODELS.CLASSIC, workout, currentCycle, totalWorkouts, onRestart, onSaveSetup, onTogglePrepItem, onToggleWarmup, onWarmupWeight, onExtraWarmup, onExtraSet, weightLimits, onToggleSet, onMarkSetFailed, onRestoreSetWeight, onToggleAccessorySet, onMarkAccessorySetFailed, onRestoreAccessoryWeight, onToggleCooldownItem, onToggleMeetWarmup, onToggleMeetSet, onMarkLiftBlockSetFailed, onRestoreLiftBlockSetWeight, onLiftBlockWeightChange, onWeightChange, onAccessoryWeightChange, onToggleWeightLimit, onComplete, onViewAll, onActivateWorkout, onChooseReturnTraining, daysSinceLastWorkout = null, canChangeReturnTraining = false, showNewCycle, newCyclePRs, onStartNewCycle, isReadOnly, t, weightUnit = WEIGHT_UNITS.KG, benchPressVariant = 'standard', preparationMode = 'basicFirst', workoutSetup = null, timer, setTimer, startTimer , onShowPlateCalculator, athleteLevel, eStrengthRatio, eStrengthMax, latestBodyWeight, currentE1RMs = {}, meetProjectionDateLabel = '', scheduledDateKey = '', scheduleToday = new Date(), language = 'en' }) {
   const smartModel = isSmartTrainingModel(trainingModel);
   const effectiveBenchPressVariant = workout?.type === 'meet' ? 'standard' : benchPressVariant;
@@ -7852,9 +7678,7 @@ export function CurrentWorkout({
       onChange={cards && onNoteChange ? value => onNoteChange(id, value) : null} />;
   }
   function liftNote(block) {
-    const variant = { Squat: block.squatVariant, Bench: block.benchPressVariant || effectiveBenchPressVariant,
-      Deadlift: block.deadliftVariant }[block.lift] || 'standard';
-    return noteFor(`lift:${block.lift}:${variant}`, workoutLiftBlockLabel(block, t, effectiveBenchPressVariant));
+    return noteFor(liftNoteId(block, effectiveBenchPressVariant), workoutLiftBlockLabel(block, t, effectiveBenchPressVariant));
   }
   const canChooseAccessory = cards;
   const openGroup = group => group.done?.some(done => !done);
@@ -7904,6 +7728,16 @@ export function CurrentWorkout({
     );
   }
 
+
+  function renderCorrectionAction() {
+    if (isReadOnly && workout.completed && smartModel && correction && workout.type === 'training') {
+      return <WorkoutCorrectionSheet key={currentCycle + ':' + workout.number}
+        slot={currentCycle + ':' + workout.number} {...correction} history={history} unit={weightUnit}
+        t={t} benchPressVariant={effectiveBenchPressVariant}
+        label={block => workoutLiftBlockLabel(block, t, effectiveBenchPressVariant)} />;
+    }
+    return null;
+  }
 
   function renderActivateWorkoutCard() {
     if (!isReadOnly || workout.completed || !onActivateWorkout) return null;
@@ -8622,7 +8456,7 @@ export function CurrentWorkout({
           />
         )}
 
-      <WorkoutActions workoutSetup={workoutSetup} onSaveSetup={onSaveSetup} onRestart={onRestart} workout={workout} smartModel={smartModel} isReadOnly={isReadOnly}
+      <WorkoutActions correctionAction={renderCorrectionAction()} workoutSetup={workoutSetup} onSaveSetup={onSaveSetup} onRestart={onRestart} workout={workout} smartModel={smartModel} isReadOnly={isReadOnly}
         canChangeReturnTraining={canChangeReturnTraining}
         onChooseReturnTraining={onChooseReturnTraining} t={t}>
         <WorkoutCompletionButton
@@ -8943,7 +8777,7 @@ export function CurrentWorkout({
       )}
 
 
-      <WorkoutActions workoutSetup={workoutSetup} onSaveSetup={onSaveSetup} onRestart={onRestart} workout={workout} smartModel={smartModel} isReadOnly={isReadOnly}
+      <WorkoutActions correctionAction={renderCorrectionAction()} workoutSetup={workoutSetup} onSaveSetup={onSaveSetup} onRestart={onRestart} workout={workout} smartModel={smartModel} isReadOnly={isReadOnly}
         canChangeReturnTraining={canChangeReturnTraining}
         onChooseReturnTraining={onChooseReturnTraining} t={t}>
       <WorkoutCompletionButton
@@ -9225,7 +9059,7 @@ export function meetPlanModalBackButtonStyle() {
 
 function MeetPlanModal({ meetPlan, meetTotals, t, weightUnit = WEIGHT_UNITS.KG, onClose }) {
   return (
-    <SettingsModal title={t.meetPlanner} onClose={onClose}>
+    <SettingsModal closeLabel={t.back} title={t.meetPlanner} onClose={onClose}>
       <MeetPlanContent
         meetPlan={meetPlan}
         meetTotals={meetTotals}
@@ -9233,13 +9067,6 @@ function MeetPlanModal({ meetPlan, meetTotals, t, weightUnit = WEIGHT_UNITS.KG, 
         weightUnit={weightUnit}
       />
 
-      <button
-        type="button"
-        onClick={onClose}
-        style={meetPlanModalBackButtonStyle()}
-      >
-        {t.back}
-      </button>
     </SettingsModal>
   );
 }
@@ -9325,6 +9152,12 @@ export function WorkoutSetupSection({ inWorkout = false, lifts = [], focus, work
   const [preset, setPreset] = useState('custom');
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(() => normalizeWorkoutSetup(workoutSetup));
+
+  function saveAndClose() {
+    const next = normalizeWorkoutSetup(draft);
+    if (JSON.stringify(next) !== JSON.stringify(normalizeWorkoutSetup(workoutSetup))) onSave(next);
+    setOpen(false);
+  }
 
   function openModal() {
     setGroup(null);
@@ -9505,7 +9338,7 @@ export function WorkoutSetupSection({ inWorkout = false, lifts = [], focus, work
         <SetActionButton caption={t.actionSkip} title={t.actionSkip} borderColor={FAILED_SET_COLOR}
           onClick={onSkip}><WorkoutActionIcon type="failed" /></SetActionButton>
       </div>
-      {open && <SettingsModal portal title={t.workoutSetup + ' · ' + lift} onClose={close}>
+      {open && <SettingsModal title={t.workoutSetup + ' · ' + lift} onClose={close}>
         {renderEditor({ section, lift, exercises: [template] })}
         <p>{t.openExerciseChanges}</p>
         <div className="kelani-button-grid">
@@ -9527,7 +9360,7 @@ export function WorkoutSetupSection({ inWorkout = false, lifts = [], focus, work
     {open && group === 'combined' && createPortal(
       <CombinedExercises draft={draft} lifts={lifts} t={t} onBack={() => setGroup(null)}
         onChange={next => { setPreset('custom'); setDraft(next); }} />, document.body)}
-    {open && group == null && <SettingsModal portal={inWorkout} title={t.workoutSetup} onClose={() => setOpen(false)}>
+    {open && group == null && <SettingsModal closeLabel={t.close} title={t.workoutSetup} onClose={saveAndClose}>
       {inWorkout && <p style={{ margin: '0 0 12px' }}>{t.openExerciseChanges}</p>}
       {!inWorkout && isSmartTrainingModel(trainingModel) && <MeetDayOption enabled={draft.meetDayEnabled}
         onChange={meetDayEnabled => setDraft(current => ({ ...current, meetDayEnabled }))} t={t} />}
@@ -9561,14 +9394,12 @@ export function WorkoutSetupSection({ inWorkout = false, lifts = [], focus, work
             onClick={() => setGroup('combined')}>{t.combinedExercises}</button>}
         {groups.length > 0 && <button type="button" style={compactModalActionButtonStyle('secondary')}
           onClick={() => { setExerciseQuery(''); setSelectedOnly(false); setGroup(0); }}>{t.editExercises}</button>}
-        <button type="button" onClick={() => { onSave(normalizeWorkoutSetup(draft)); setOpen(false); }}
-          style={compactModalActionButtonStyle('primary')}>{t.save}</button>
       </div>
     </SettingsModal>}
   </>;
 }
 
-function WeeklyTrainingDays({ max, value, onChange, t }) {
+function WeeklyTrainingDays({ max, value, onChange, t, eightDays = false }) {
   const selected = value && value < max ? value : max;
   return <div style={{ display: 'grid', gap: 4 }}>
     <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, fontWeight: 700 }}>
@@ -9581,70 +9412,61 @@ function WeeklyTrainingDays({ max, value, onChange, t }) {
         style={{ minHeight: 44, padding: '4px 8px', background: THEME.bg, color: THEME.primary,
           border: '2px solid currentColor', borderRadius: 6, fontSize: 16, fontWeight: 700 }}>
         {Array.from({ length: max }, (_, i) =>
-          <option key={i} value={max - i}>{max - i} / 7</option>)}
+          <option key={i} value={max - i}>{eightDays && !i ? '6 / 8' : (max - i) + ' / 7'}</option>)}
       </select>
     </label>
-    <small style={{ lineHeight: 1.3 }}>{t.weeklyTrainingHint.replace('{days}', max)}</small>
+    <small style={{ lineHeight: 1.3 }}>{eightDays ? t.progressiveRhythm : t.weeklyTrainingHint.replace('{days}', max)}</small>
   </div>;
 }
 
-function TrainingFocusSection({ weeklyTrainingDays, onWeeklyTrainingDays, trainingFocus, onChange, athleteLevel, t, trainingApproach, onChangeApproach }) {
+function TrainingFocusSection({ progression = 'off', onProgression, activeProgram, weeklyTrainingDays, onWeeklyTrainingDays, trainingFocus, onChange, athleteLevel, t, trainingApproach, onChangeApproach }) {
   const [open, setOpen] = useState(false);
-  const beginner = athleteLevel === 'beginner';
-  const normalizedFocus = normalizeSmartTrainingFocus(trainingFocus);
-  const activeFocus = !beginner && normalizedFocus === SMART_TRAINING_FOCUSES.BEGINNER_SQUAT
-    ? SMART_TRAINING_FOCUSES.STANDARD
-    : normalizedFocus;
-  const focusContent = {
-    [SMART_TRAINING_FOCUSES.STANDARD]: {
-      label: t.trainingFocusBalanced,
-      explanation: t.trainingFocusBalancedExplanation,
-    },
-    [SMART_TRAINING_FOCUSES.PRACTICAL]: {
-      label: t.trainingFocusPractical,
-      explanation: t.trainingFocusPracticalExplanation,
-    },
-    [SMART_TRAINING_FOCUSES.BEGINNER_SQUAT]: {
-      label: t.trainingFocusSquat,
-      explanation: t.trainingFocusExplanation,
-    },
-  };
-  const activeContent = focusContent[activeFocus];
-
+  const { route: activeFocus, priority } = splitFocus(trainingFocus);
+  const progressive = progression !== 'off';
+  const sessions = progressive ? progressiveSessions(athleteLevel, progression) : [];
+  const title = progressive ? t.progressiveSbd : getSmartProgramTitle(trainingFocus, t, athleteLevel);
+  const pending = activeProgram !== progression;
+  const trigger = useRef(null);
+  const panelId = React.useId();
+  const practical = activeFocus === SMART_TRAINING_FOCUSES.PRACTICAL;
   return <>
     <SettingsCard
-      label={t.trainingFocus} tone="training" wide
-      detail={trainingApproach === 'powerbuilding' ? `${activeContent.label} · ${t.powerbuildingApproach}` : activeContent.label}
+      buttonRef={trigger} label={t.trainingFocus} tone="training" wide
+      detail={pending ? title + ' · ' + t.nextBlock : !progressive && trainingApproach === 'powerbuilding' ? `${title} · ${t.powerbuildingApproach}` : title}
       onAction={() => setOpen(true)}
     />
-    {open && <SettingsModal title={t.trainingFocus} onClose={() => setOpen(false)}>
-      <p style={{ fontSize: 13, lineHeight: 1.45, color: THEME.muted }}>
-        {activeContent.explanation}
-      </p>
-      <TrainingApproachChoice value={trainingApproach} onChange={onChangeApproach} t={t} />
-      <p style={{ fontSize: 13, lineHeight: 1.35 }}>{t.trainingApproachHelp}</p>
-      <WeeklyTrainingDays max={getSmartIdealNormalTrainingDays({ athleteLevel, trainingFocus: activeFocus })}
-        value={weeklyTrainingDays} onChange={onWeeklyTrainingDays} t={t} />
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
-      {[
-        [SMART_TRAINING_FOCUSES.STANDARD, t.trainingFocusBalanced],
-        [SMART_TRAINING_FOCUSES.PRACTICAL, t.trainingFocusPractical],
-        ...(beginner ? [[SMART_TRAINING_FOCUSES.BEGINNER_SQUAT, t.trainingFocusSquat]] : []),
-      ].map(([value, label], index) => <button
-        type="button"
-        key={value}
-        aria-pressed={activeFocus === value}
-        disabled={!beginner && value === SMART_TRAINING_FOCUSES.BEGINNER_SQUAT}
-        onClick={() => { onChange(value); setOpen(false); }}
-        style={{
-          ...selectionModalButtonStyle(),
-          margin: 0,
-          ...(index === 2 ? { gridColumn: '1 / -1' } : {}),
-          opacity: !beginner && value === SMART_TRAINING_FOCUSES.BEGINNER_SQUAT ? 0.5 : 1,
-        }}
-      >{label}</button>)}
-      </div>
-    </SettingsModal>}
+    {open && <AppSheet {...{ t, trigger, panelId, setOpen }} title={t.trainingFocus} route>
+      <section>
+        <div className="route-options">
+          {[
+            [SMART_TRAINING_FOCUSES.STANDARD, t.trainingFocusBalanced],
+            [SMART_TRAINING_FOCUSES.PRACTICAL, t.trainingFocusPractical],
+          ].map(([value, label]) => <button type="button" key={value}
+            data-kelani-button-size="contextual" aria-pressed={!progressive && activeFocus === value}
+            onClick={() => {
+              if (progressive) onProgression('off');
+              onChange(combineFocus(value, priority));
+            }}>{label}</button>)}
+          <button type="button" style={{ gridColumn: '1 / -1' }} aria-pressed={progressive}
+            data-kelani-button-size="contextual"
+            onClick={() => { if (!progressive) onProgression(priority); }}>{t.progressiveSbd}</button>
+        </div>
+        <p>{progressive ? t.progressiveHelp : practical ? t.trainingFocusPracticalExplanation : t.trainingFocusBalancedExplanation}</p>
+        {pending && <p role="status">{t.programQueued}</p>}
+      </section>
+      {!progressive && <section>
+        <TrainingApproachChoice value={trainingApproach} onChange={onChangeApproach} t={t} />
+        {trainingApproach === 'powerbuilding' && <p>{t.trainingApproachHelp}</p>}
+      </section>}
+      <section>
+        <WeeklyTrainingDays eightDays={progressive && athleteLevel === 'superhuman'} max={sessions.length || getSmartIdealNormalTrainingDays({ athleteLevel, trainingFocus: activeFocus })}
+          value={weeklyTrainingDays} onChange={onWeeklyTrainingDays} t={t} />
+      </section>
+      <section>
+        <LiftPriorityChoice {...{ athleteLevel, trainingFocus, onChange, t, sessions, progression, onProgression }} />
+        {progression === 'Bench' && <p>{t.progressiveBench}</p>}
+      </section>
+    </AppSheet>}
   </>;
 }
 
@@ -10517,7 +10339,7 @@ function AthleteLevelBadge({
       </button>
 
       {showModal && (
-        <SettingsModal title={t.athleteLevelModalTitle} onClose={() => setShowModal(false)}>
+        <SettingsModal closeLabel={t.back} title={t.athleteLevelModalTitle} onClose={() => setShowModal(false)}>
           <div style={{ textAlign: 'center', marginBottom: 4 }}>
             <div style={{ color: THEME.primary, fontSize: 22, fontWeight: 900, letterSpacing: 0.3 }}>
               {levelLabel}
@@ -10596,13 +10418,6 @@ function AthleteLevelBadge({
             {t.athleteLevelExplanation}
           </div>
 
-          <button
-            type="button"
-            onClick={() => setShowModal(false)}
-            style={{ ...modalActionButtonStyle('primary'), display: 'block', width: 'min(160px, 100%)', margin: '16px auto 0' }}
-          >
-            {t.back}
-          </button>
         </SettingsModal>
       )}
     </>
@@ -10651,15 +10466,38 @@ function applyCompletedHistorySnapshotsToWorkouts(workouts = [], history = [], c
   return changed ? nextWorkouts : workouts;
 }
 
-export function getSmartProgramTitle(trainingFocus, t) {
-  const normalizedFocus = normalizeSmartTrainingFocus(trainingFocus);
-  if (normalizedFocus === SMART_TRAINING_FOCUSES.PRACTICAL) {
-    return t.trainingFocusPractical;
-  }
-  if (normalizedFocus === SMART_TRAINING_FOCUSES.BEGINNER_SQUAT) {
-    return t.trainingFocusSquat;
-  }
-  return t.trainingFocusBalanced;
+function priorityLabels(t) {
+  return { none: t.priorityEqual, Squat: t.trainingFocusSquat, Bench: t.priorityBench, Deadlift: t.priorityDeadlift };
+}
+
+function LiftPriorityChoice({ athleteLevel, trainingFocus, onChange, t, sessions = [], progression, onProgression }) {
+  const progressive = sessions.length > 0;
+  if (!progressive && athleteLevel === 'superhuman') return <p>{t.priorityMaximum}</p>;
+  const { route, priority } = splitFocus(trainingFocus);
+  const counts = progressive ? null : summarizeSmartIdealFrequency(athleteLevel, trainingFocus);
+  return <div role="group" aria-label={t.priorityTitle}>
+    <strong>{t.priorityTitle}</strong>
+    <div className="route-options">
+      {Object.entries(priorityLabels(t)).map(([key, label]) =>
+        <button type="button" key={key} aria-pressed={(progressive ? progression : priority) === key}
+          data-kelani-button-size="contextual"
+          onClick={() => progressive ? onProgression(key) : onChange(combineFocus(route, key))}>{progressive && key === 'none' ? t.progressiveDefault : label}</button>)}
+    </div>
+    <div className="route-counts" aria-live="polite" aria-atomic="true">
+      <span>{t.priorityBlock}</span>
+      {['Squat', 'Bench', 'Deadlift'].map(name => <span key={name}>
+        <b>{progressive ? sessions.filter(row => row[name]).length : counts[name].days}×</b> {t[name.toLowerCase()]}
+      </span>)}
+    </div>
+  </div>;
+}
+
+export function getSmartProgramTitle(trainingFocus, t, level) {
+  const practical = splitFocus(trainingFocus).route === 'practical';
+  const priority = activePriority(level, trainingFocus);
+  if (priority === 'none') return practical ? t.trainingFocusPractical : t.trainingFocusBalanced;
+  const label = priorityLabels(t)[priority];
+  return practical ? `${t.trainingFocusPractical} · ${label}` : label;
 }
 
 function formatCompletedAt(value, fallbackDate = null) {
@@ -10825,7 +10663,7 @@ export function AllWorkouts({ workouts, timeline = null, planningUnavailable = f
 
 
       {!smartModel && showProgramInfo && (
-        <SettingsModal
+        <SettingsModal closeLabel={t.back}
           title={getProgramProfileTitle(programProfile, t)}
           onClose={() => setShowProgramInfo(false)}
         >
@@ -10919,18 +10757,11 @@ export function AllWorkouts({ workouts, timeline = null, planningUnavailable = f
             {t.programIntensityNote}
           </div>
 
-          <button
-            type="button"
-            onClick={() => setShowProgramInfo(false)}
-            style={compactProgramActionButtonStyle(THEME.primary, '12px auto 0')}
-          >
-            {t.back}
-          </button>
         </SettingsModal>
       )}
 
       <HiddenScreenTitle title={smartModel
-        ? getSmartProgramTitle(trainingFocus, t)
+        ? (workouts[currentIndex]?.smartIdealRoute?.progression ? t.progressiveSbd : getSmartProgramTitle(trainingFocus, t, athleteLevel))
         : getProgramProfileTitle(programProfile, t)} />
 
       {planningUnavailable && <p role="alert" style={{ color: THEME.red, fontSize: responsiveFontSize(14), margin: '4px 0 12px' }}>{t.programPlanningError}</p>}
@@ -11117,12 +10948,8 @@ export function Onboarding({ onStart, t, syncEntry, onWelcome, onName }) {
       setOnboardingError(startingInputError());
       return;
     }
-    if (
-      step === 1 &&
-      profile.athleteLevel !== 'beginner' &&
-      selectedTrainingFocus === SMART_TRAINING_FOCUSES.BEGINNER_SQUAT
-    ) {
-      setSelectedTrainingFocus(SMART_TRAINING_FOCUSES.STANDARD);
+    if (step === 1 && profile.athleteLevel === 'superhuman') {
+      setSelectedTrainingFocus(splitFocus(selectedTrainingFocus).route);
     }
     setOnboardingError('');
     setStep(current => Math.min(current + 1, 3));
@@ -11157,11 +10984,7 @@ export function Onboarding({ onStart, t, syncEntry, onWelcome, onName }) {
       trainingApproach: onboardingTrainingApproach,
       ...(weeklyTrainingDays < startingProfile.trainingDays && { weeklyTrainingDays }),
       trainingModel: getNewUserTrainingModel(),
-      trainingFocus:
-        startingProfile.athleteLevel !== 'beginner' &&
-        selectedTrainingFocus === SMART_TRAINING_FOCUSES.BEGINNER_SQUAT
-          ? SMART_TRAINING_FOCUSES.STANDARD
-          : selectedTrainingFocus,
+      trainingFocus: selectedTrainingFocus,
     }, { bodyWeight: startingProfile.startingBodyWeight });
   }
 
@@ -11320,25 +11143,23 @@ export function Onboarding({ onStart, t, syncEntry, onWelcome, onName }) {
       {[
         [SMART_TRAINING_FOCUSES.STANDARD, t.onboardingGeneralStrength, t.onboardingGeneralStrengthDescription],
         [SMART_TRAINING_FOCUSES.PRACTICAL, t.trainingFocusPractical, t.onboardingPracticalRouteDescription],
-        ...(startingProfile.athleteLevel === 'beginner'
-          ? [[SMART_TRAINING_FOCUSES.BEGINNER_SQUAT, t.trainingFocusSquat, t.onboardingSquatRouteDescription]]
-          : []),
       ].map(([focus, label, description]) => {
-        const available = focus !== SMART_TRAINING_FOCUSES.BEGINNER_SQUAT || startingProfile.athleteLevel === 'beginner';
-        const selected = available && selectedTrainingFocus === focus;
+        const { route, priority } = splitFocus(selectedTrainingFocus);
+        const selected = route === focus;
         return <button
           type="button"
           key={focus}
           data-kelani-button-layout="selection"
-          disabled={!available}
           aria-pressed={selected}
-          onClick={() => setSelectedTrainingFocus(focus)}
+          onClick={() => setSelectedTrainingFocus(combineFocus(focus, priority))}
           className="onboarding-route-option"
         >
           <strong style={{ display: 'block', fontSize: 15 }}>{label}</strong>
           <span style={{ display: 'block', fontSize: 14, lineHeight: 1.3, marginTop: 2 }}>{description}</span>
         </button>;
       })}
+      <LiftPriorityChoice athleteLevel={startingProfile.athleteLevel} trainingFocus={selectedTrainingFocus}
+        onChange={setSelectedTrainingFocus} t={t} />
     </div>
   );
 
@@ -12166,12 +11987,6 @@ export default function App({ syncService = null } = {}) {
     }),
     [prs, history, bodyWeights, strengthRatioMaxes]
   );
-  useEffect(() => {
-    if (hasLoadedData && athleteLevel !== 'beginner' &&
-      trainingFocus === SMART_TRAINING_FOCUSES.BEGINNER_SQUAT) {
-      setTrainingFocus(SMART_TRAINING_FOCUSES.STANDARD);
-    }
-  }, [hasLoadedData, athleteLevel, trainingFocus]);
   const bestMaxesFromHistory = useMemo(
     () => calculateBestMaxesFromHistory(history),
     [history]
@@ -12633,7 +12448,7 @@ export default function App({ syncService = null } = {}) {
   }, [hasLoadedData, calendarHasSynced, calendarEnabled, calendarId, calendarName,
     calendarAccountName, calendarAccountType, defaultStartTime, deleteCompletedWorkouts,
     syncCalendar]);
-  const PROGRAM_VERSION = 'kelani-program-profiles-v6';
+
 
   useEffect(() => {
     let midnightTimeout = null;
@@ -12854,7 +12669,7 @@ export default function App({ syncService = null } = {}) {
         preparationMode: savedPreparationMode,
         accessoryMode: savedAccessoryMode,
       });
-      const savedTrainingFocus = normalizeSmartTrainingFocus(data.trainingFocus);
+      const savedTrainingFocus = readFocus(data);
       const savedAthleteLevel = getAthleteLevel({
         prs: restoredPrs,
         history: savedHistory,
@@ -12875,9 +12690,9 @@ export default function App({ syncService = null } = {}) {
       );
       const completedWorkoutCount = getCompletedWorkoutCount(savedHistory, savedCycle);
       const generatedWorkouts = generateWorkoutsForTrainingModel(savedTrainingModel, {
-        inProgressWorkout: data.inProgress?.currentCycle === savedCycle &&
+        inProgressWorkout: data.openWorkout?.workout ?? (data.inProgress?.currentCycle === savedCycle &&
           data.inProgress?.programVersion === PROGRAM_VERSION
-          ? data.inProgress.workouts?.[data.inProgress.currentIndex] : null,
+          ? data.inProgress.workouts?.[data.inProgress.currentIndex] : null),
         programProfile: savedProgramProfile,
         squat: generationMaxes.Squat,
         bench: generationMaxes.Bench,
@@ -12896,13 +12711,18 @@ export default function App({ syncService = null } = {}) {
         squatVariant: savedSquatVariant,
         cooldownMode: savedCooldownMode,
         history: savedHistory,
-        currentIndex: data.inProgress?.currentIndex ?? completedWorkoutCount,
+        currentIndex: data.openWorkout?.index ?? data.inProgress?.currentIndex ?? completedWorkoutCount,
         currentCycle: savedCycle,
         meetPlannerAttempts: data.meetPlannerAttempts || {},
         oneRMs: restoredOneRMs,
         idealRouteEnabled: savedIdealRouteEnabled,
       });
-      const savedInProgress = data.inProgress || null;
+      const savedInProgress = data.openWorkout ? {
+        programVersion: PROGRAM_VERSION, currentCycle: savedCycle,
+        currentIndex: data.openWorkout.index, selectedIndex: data.openWorkout.index,
+        workouts: hydrateWorkoutsWithHistory(generatedWorkouts, savedHistory, savedCycle)
+          .map((workout, index) => index === data.openWorkout.index ? data.openWorkout.workout : workout),
+      } : data.inProgress || null;
       const savedMeetPrepChecklist = data.meetPrepChecklist || {};
 
       const canRestoreInProgress =
@@ -13044,7 +12864,7 @@ export default function App({ syncService = null } = {}) {
       workoutSetup,
       weightRounding,
       weightLimits, savedLiftReductions,
-      trainingFocus,
+      ...storeFocus(trainingFocus),
       cooldownMode,
       squatVariant,
       deadliftVariant,
@@ -13115,6 +12935,7 @@ export default function App({ syncService = null } = {}) {
     };
   }, [syncService, credentialStore, syncSession]);
 
+  const syncWorkout = syncPreference.openWorkouts ? workouts[currentIndex] : null;
   const profileSyncRunning = useRef(false);
   const syncRetryAfter = useRef(0);
   const [automaticSyncBusy, setAutomaticSyncBusy] = useState(false);
@@ -13209,7 +13030,7 @@ export default function App({ syncService = null } = {}) {
       window.removeEventListener('focus', checkVisible);
       document.removeEventListener('visibilitychange', checkVisible);
     };
-  }, [syncSession, syncService, credentialStore, sharedProfile, hasLoadedData, profileSaveFailed, updatingWorkoutPlan]);
+  }, [syncSession, syncService, credentialStore, sharedProfile, syncWorkout, syncPreference.openWorkouts, hasLoadedData, profileSaveFailed, updatingWorkoutPlan]);
 
   useEffect(() => {
     if (!hasLoadedData || !hasStartingStrength(storedData.prs)) return;
@@ -13423,8 +13244,37 @@ export default function App({ syncService = null } = {}) {
   }, [pendingSetup, workoutSetup]);
 
   const previousGeneration = useRef(null);
+  const correctedHistory = useRef(null);
+  const correctionSource = useRef(null);
+  useLayoutEffect(() => {
+    correctionSource.current = { history, prs, oneRMs };
+  }, [history, prs, oneRMs]);
+  function saveWorkoutCorrection(result) {
+    const source = correctionSource.current;
+    if (source.history !== history || source.prs !== prs || source.oneRMs !== oneRMs) return false;
+    const snapshots = new Map(result.history.filter(row => getEntryCycle(row) === currentCycle &&
+      row.workoutSnapshot?.completed).map(row => [getEntryWorkoutNumber(row), row.workoutSnapshot]));
+    correctedHistory.current = result.history;
+    setHistory(result.history);
+    setPrs(result.prs);
+    setOneRMs(result.oneRMs);
+    if (result.recalculateRatios) {
+      const { strengthMax, eStrengthMax, ...policy } = recordedStrengthRatioMaxes;
+      setRecordedStrengthRatioMaxes(policy);
+    }
+    setRawWorkouts(plan => plan.map(day => snapshots.get(day.number) || day));
+    setProgramPreview(preview => {
+      if (!preview) return preview;
+      const snapshot = result.history.find(row => getEntryCycle(row) === preview.cycle &&
+        getEntryWorkoutNumber(row) === preview.workout.number)?.workoutSnapshot;
+      return snapshot ? { ...preview, workout: snapshot } : preview;
+    });
+    return true;
+  }
   const generationInputs = [hasLoadedData, trainingModel, accessoryMode, preparationMode, weightRounding, weightLimits, trainingFocus, athleteLevel, cooldownMode, squatVariant, deadliftVariant, benchPressVariant, programProfile, accessoryPRs, prs.Squat, prs.Bench, prs.Deadlift, oneRMs.Squat, oneRMs.Bench, oneRMs.Deadlift, smartIdealRouteStartCycle, history, bodyWeights, currentIndex, currentCycle, meetPlannerAttempts];
   useEffect(() => {
+    const correcting = correctedHistory.current === history;
+    correctedHistory.current = null;
     const previous = previousGeneration.current;
     const exerciseOnly = pendingSetup?.next === workoutSetup && previous &&
       previous.setup.meetDayEnabled === workoutSetup.meetDayEnabled &&
@@ -13498,6 +13348,8 @@ export default function App({ syncService = null } = {}) {
         getCompletedWorkoutNumbers(history, currentCycle),
         Number(currentIndex) + 1
       ));
+      if (correcting) return merged.map((day, i) =>
+        prev[i]?.completed || workoutHasUserProgress(prev[i]) ? prev[i] : day);
       return pendingSetup?.next === workoutSetup && isSmartTrainingModel(trainingModel)
         ? refreshSmartExercises(merged, options, getCompletedWorkoutNumbers(history, currentCycle))
         : merged;
@@ -13617,13 +13469,7 @@ export default function App({ syncService = null } = {}) {
       history: [],
       bodyWeights: initialBodyData ? [{ ...initialBodyData }] : [],
     });
-    const requestedTrainingFocus = normalizeSmartTrainingFocus(profile.trainingFocus);
-    const startingTrainingFocus =
-      startingAthleteLevel !== 'beginner' &&
-      requestedTrainingFocus === SMART_TRAINING_FOCUSES.BEGINNER_SQUAT
-        ? SMART_TRAINING_FOCUSES.STANDARD
-        : requestedTrainingFocus;
-
+    const startingTrainingFocus = normalizeSmartTrainingFocus(profile.trainingFocus);
     setWeightUnit(selectedWeightUnit);
     setWeightRounding({ ...DEFAULT_WEIGHT_ROUNDING });
     setWeightLimits({ ...EMPTY_WEIGHT_LIMITS });
@@ -15374,7 +15220,7 @@ const __kelaniSmartPreviewNextDay = (options = {}) => {
       accessoryMode: data.accessoryMode,
       accessoryPRs: data.accessoryPRs,
       preparationMode: data.preparationMode,
-      trainingFocus: data.trainingFocus,
+      trainingFocus: readFocus(data),
       athleteLevel: getAthleteLevel({
         prs: data.prs,
         history: nextHistory,
@@ -15527,7 +15373,7 @@ const __kelaniSmartPreviewRegression = () => {
         accessoryMode: data.accessoryMode,
         accessoryPRs: data.accessoryPRs,
         preparationMode: data.preparationMode,
-        trainingFocus: data.trainingFocus,
+        trainingFocus: readFocus(data),
         athleteLevel: getAthleteLevel({
           prs,
           history: previewHistory,
@@ -15827,7 +15673,7 @@ const __kelaniSmartResetToW1 = () => {
         accessoryMode: data.accessoryMode || accessoryMode,
         accessoryPRs: data.accessoryPRs || accessoryPRs || {},
         preparationMode: data.preparationMode || preparationMode,
-        trainingFocus: data.trainingFocus || trainingFocus,
+        trainingFocus: data.trainingFocus ? readFocus(data) : trainingFocus,
         athleteLevel: getAthleteLevel({
           prs: resolvedPrs,
           history: resetHistory,
@@ -16653,6 +16499,7 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
       {profileSyncEntry()}
       {screen === 'current' && (
         <CurrentWorkout
+          correction={{ prs, oneRMs, onSave: saveWorkoutCorrection }}
           history={history}
           onNoteChange={(id, text) => setWorkouts(plan => plan.map((item, index) => {
             if (index !== selectedIndex || item.completed || programPreview || index > currentIndex) return item;
@@ -17145,6 +16992,7 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
           latestBodyWeight={latestBodyWeight}
           activescreen={statsTab}
           onChangeTab={setStatsTab}
+          onShareAchievements={stats => setShareCard(buildAchievementCard({ kind: 'consistency', stats, t }))}
           HeaderComponent={HiddenScreenTitle}
           LevelBadgeComponent={AthleteLevelBadge}
         />
@@ -17191,6 +17039,9 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
       />
 
       {isSmartTrainingModel(trainingModel) && <TrainingFocusSection
+        progression={workoutSetup.progression}
+        activeProgram={workouts[currentIndex]?.smartIdealRoute?.progression ?? 'off'}
+        onProgression={progression => setWorkoutSetup(current => ({ ...current, progression }))}
         trainingFocus={trainingFocus}
         weeklyTrainingDays={workoutSetup.weeklyTrainingDays}
         onWeeklyTrainingDays={weeklyTrainingDays => setWorkoutSetup(current =>
@@ -17657,6 +17508,7 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
           ...shareContext, cycle: currentCycle, workoutNumber: workouts[currentIndex]?.number || currentIndex + 1,
           dashboard: dashboardE1RMMetrics, dashboardRecentPrEvents, weightUnit, t,
         }))}
+        newsOpen={showWhatsNew}
         shareOpen={Boolean(shareCard)}
         currentVersion={installedUpdateVersion}
         updateChannel={updateChannel}
@@ -17684,6 +17536,7 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
 
 {showWhatsNew && (
   <WhatsNewModal
+    nested={showAboutUpdates}
     t={t}
     version={LATEST_WHATS_NEW_VERSION}
     showAfterUpdates={showWhatsNewAfterUpdates}
@@ -17732,16 +17585,7 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
 )}
 
 {showWorkoutEffortPrompt && (
-  <div style={{
-    position: 'fixed',
-    inset: 0,
-    background: 'rgba(0,0,0,0.65)',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    zIndex: 650,
-    padding: 16
-  }}>
+  <SheetOverlay zIndex={650}>
     <AdaptiveDialogPanel style={{
       background: THEME.card,
       border: `2px solid ${THEME.primary}`,
@@ -17803,7 +17647,7 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
         {t.cancel}
       </button>
     </AdaptiveDialogPanel>
-  </div>
+  </SheetOverlay>
 )}
 
 {plateCalculator !== null && (
@@ -17824,16 +17668,7 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
   </React.Suspense>
 )}
 {showResetConfirm && (
-  <div style={{
-    position: 'fixed',
-    inset: 0,
-    background: 'rgba(0,0,0,0.65)',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    zIndex: 600,
-    padding: 16
-  }}>
+  <SheetOverlay zIndex={600}>
     <AdaptiveDialogPanel style={{
       background: THEME.card,
       border: `2px solid ${THEME.primary}`,
@@ -17868,7 +17703,7 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
         </button>
       </div>
     </AdaptiveDialogPanel>
-  </div>
+  </SheetOverlay>
 )}
 
       <BottomNav screen={screen} onChange={changeScreen} t={t} />

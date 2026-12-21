@@ -1,3 +1,4 @@
+import SheetHeader from './SheetHeader';
 import { beginActivity } from './AppActivity';
 import { responsiveFontSize } from './responsiveTypography';
 import React, { useEffect, useRef, useState } from 'react';
@@ -53,7 +54,7 @@ export default function BackupHistoryModal({ t, Modal, buttonStyle, getHistory, 
     } catch { if (activeRef.current) setError(t.backupHistoryReadError); }
     finally { if (activeRef.current) setReading(false); }
   }
-  return <Modal title={t.backupHistoryTitle} onClose={onClose} zIndex={740}>
+  return <Modal onClose={onClose} zIndex={740}>
     <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={t.backupHistoryTitle} tabIndex={-1}
       style={{ outline: 'none' }} onKeyDown={event => {
         if (event.key !== 'Tab') return;
@@ -62,6 +63,7 @@ export default function BackupHistoryModal({ t, Modal, buttonStyle, getHistory, 
         if (event.shiftKey && (document.activeElement === first || document.activeElement === dialogRef.current)) { event.preventDefault(); last?.focus(); }
         else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
       }}>
+    <SheetHeader title={t.backupHistoryTitle} back closeLabel={t.back} onClose={onClose} />
     <p style={{ lineHeight: 1.4, textAlign: 'center' }}>{t.backupHistoryDescription}</p>
     <label style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 12 }}>
       <strong>{t.backupHistoryRetention}</strong>
@@ -102,7 +104,6 @@ export default function BackupHistoryModal({ t, Modal, buttonStyle, getHistory, 
         onClick={() => choose(selected.name)} style={buttonStyle('secondary', '0')}>
         {t.backupHistoryRestore}
       </button>}
-      <button type="button" onClick={onClose} style={buttonStyle('secondary', '0')}>{t.close}</button>
     </div>
     </div>
   </Modal>;

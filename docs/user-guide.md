@@ -49,11 +49,11 @@ With meet day enabled, the default calendar depends on the athlete level:
 | SBD Meet Day | W28 | W27 |
 | Planned post-meet recovery | W29 | W28 |
 
-At the default frequency with meet day off and standard feedback, the fourth training period covers W22–W28 at every level. The final scheduled day completes the cycle.
+On the Balanced and Practical routes at the default frequency with meet day off and standard feedback, the fourth training period covers W22–W28 at every level. The final scheduled day completes the cycle.
 
-At the default frequency, Balanced SBD and Practical SBD schedule each lift twice per normal seven-day week for Beginner, three times for Intermediate, four for Advanced, five for Elite and six for Superhuman. At Elite, deadlift can appear on three consecutive days. A fourth consecutive deadlift day and back-to-back heavy deadlift days are blocked in adaptive planning. On the balanced Elite route, day three is a light squat-only session. Old Squat Priority profiles continue on Balanced SBD until you explicitly select a new route. Feedback can adjust the calendar as described below.
+With Equal Frequency and the default schedule, Balanced SBD and Practical SBD schedule each lift twice per normal seven-day week for Beginner, three times for Intermediate, four for Advanced, five for Elite and six for Superhuman. At Elite, deadlift can appear on three consecutive days. A fourth consecutive deadlift day and back-to-back heavy deadlift days are blocked in adaptive planning. On the balanced Elite route, day three is a light squat-only session. Existing explicit Squat Priority selections carry over. Feedback can adjust the calendar as described below.
 
-On all three Beginner routes, if rising percentages round to the same weight for three comparable five-rep top sets, Kelani can prescribe six reps on the third. The first two must be completed as planned in the same cycle, with positive or normal feedback and no intervening setbacks. Heavy singles and taper sessions stay unchanged.
+On the Balanced and Practical Beginner routes, if rising percentages round to the same weight for three comparable five-rep top sets, Kelani can prescribe six reps on the third. The first two must be completed as planned in the same cycle, with positive or normal feedback and no intervening setbacks. Heavy singles and taper sessions stay unchanged.
 
 Existing cycles keep their completed workouts and their numbering. Work already started keeps its saved prescription and set progress. The remaining plan adopts the new rhythm, so a cycle already underway can finish later than a new cycle. No history or PRs are reset.
 
@@ -73,11 +73,42 @@ Future and untouched workouts adopt updated estimates. Started workouts, started
 
 Classic retains its existing real-1RM programming and 90%, 97.5%, 102.5% meet defaults. Existing Classic users can continue their fixed programs or switch permanently to Smart using their existing history. Classic remains in maintenance mode.
 
-### Powerlifting and Powerbuilding
+### Progressive SBD Route
 
-Beginners can select **Squat Priority** during setup or in **Settings → Training route**. A normal block consists of heavy squat and light bench, heavy deadlift and light squat, then heavy bench and medium squat. With fewer than three training days a week, the same sequence takes longer. Rest days stay in place even after easy sessions. The taper has its own schedule. Completed and started workouts stay intact. Above Beginner, this choice returns to Balanced SBD.
+Choose **Settings → Training route → Progressive SBD Route** to bench on every training day. Your current cycle, level and records carry over. If a block has already started, finish it first. The plan refreshes at the next block boundary. During the closing period, taper or meet, the new choice waits until the next cycle. An open workout with edits, notes or checked sets keeps its plan. Use the same app version on synced devices. Sharing unfinished workouts is a separate setting.
 
-Choose a **Training approach** during onboarding or in **Settings → Training route**. Powerlifting is the default, including for existing installations. Both approaches work with all three routes. The route determines session placement; the approach determines regular training prescriptions. Powerbuilding preserves each lift's frequency and assigns session types from the heaviest exposure to the lightest, using calendar order within the same intensity role.
+| Level | Squat | Bench | Deadlift |
+| --- | ---: | ---: | ---: |
+| Beginner | 2 | 3 | 2 |
+| Intermediate | 3 | 4 | 2 |
+| Advanced | 3 | 5 | 2 |
+| Elite | 4 | 5 | 3 |
+| Superhuman | 5 | 6 | 4 |
+
+Counts are training sessions per standard block. Superhuman schedules three training days and one rest day twice per block. The other levels use seven days. Reduced availability or additional recovery can extend a block. Easy feedback keeps the planned rest days.
+
+Squat Priority transfers one supplementary deadlift session to squat. Deadlift Priority does the reverse. Bench Priority adds a bench volume set and removes one deadlift backoff. Each lift keeps its main session.
+
+The main top sets target five reps at 86%, three at 92.5% and two at 97.5% of the estimated max at entry. Loads follow your available increments. A missed or skipped set in the main session, or a hard workout rating, holds the affected lift at its current stage. The preview assumes successful sessions. Without a meet, a fourth block repeats the second block’s target. With a meet, the regular taper follows the third block. Records still depend on completed lifts.
+
+Supplementary sets follow the same stage as the main session for that lift. Each pair below gives the top set and backoff percentages of the starting e1RM.
+
+| Session | Block 1 | Block 2 | Block 3 |
+| --- | --- | --- | --- |
+| Volume, five reps | 80% / 75% | 82.5% / 77.5% | 85% / 80% |
+| Technique, three or four reps | 77.5% / 72.5% | 80% / 75% | 82.5% / 77.5% |
+
+From Intermediate onward, one supplementary deadlift session uses a set of four and two backoffs of four when that session remains in the schedule. The other technique sessions use one triple and one backoff triple. No extra training day is added.
+
+### Powerlifting and Powerbuilding on Balanced and Practical SBD
+
+Changes in **Settings → Training route** are saved immediately. Close the panel with **×** when finished.
+
+Choose **Lift Priority** during setup or in **Settings → Training route**. From Beginner through Elite, Squat or Bench Priority transfers one deadlift session per normal block to that lift. Deadlift Priority transfers one squat session to deadlift. Select Equal Frequency to restore the usual distribution. Superhuman keeps six sessions per lift.
+
+The priority lift gains the next level’s additional session. For example, a Beginner with Squat Priority keeps the single and five-rep squat top sets and adds a triple. Bench stays at two sessions and deadlift keeps only the five-rep top set. At Elite, the sixth session is volume work for Powerlifting and includes a six-rep top set for Powerbuilding. Fewer available days or extra recovery can extend the block. The taper has its own schedule. Completed and started workouts stay intact.
+
+Choose a **Training approach** during onboarding or in **Settings → Training route**. Powerlifting is the default, including for existing installations. Both approaches work with Balanced and Practical SBD and all their lift priorities. Progressive SBD uses its own prescriptions. The route determines session placement; the approach determines regular training prescriptions. Powerbuilding preserves each lift's frequency and assigns session types from the heaviest exposure to the lightest, using calendar order within the same intensity role.
 
 Regular training targets are percentages of e1RM, in phase 1 / 2 / 3 order.
 
@@ -102,6 +133,8 @@ The existing taper, fourth-period transition and meet-attempt rules remain share
 Started sessions and completed history are preserved. Program and Calendar show the transition period and Dashboard hides Route to Meet. The preference is saved locally and included in backups.
 
 ### Equipment Weight Limits
+
+Use the back arrow to apply valid limits and return to Weights.
 
 Open **Settings → Weights → Weight Limits** to enter an optional maximum for squat, bench and deadlift, including the barbell. Empty fields mean no limit. You can also enter a total bench capacity including body weight. Kelani subtracts the latest saved body weight and uses the lower of this result and the bench weight limit. Limits are disabled by default and included in backups.
 
@@ -176,6 +209,8 @@ The timer provides sound and Android notifications. After the final warm-up befo
 
 ## Workout Setup and Progress
 
+Closing Body Data or Workout Setup with the X saves your changes. Opening Body Data without entering a value does not record a measurement.
+
 In Smart Training, open **Workout setup → Lift combinations** to arrange all accessories for a training day together. Choose a pair or all three lifts. Use the handles or arrows to set the order. The order applies to that combination in either sequence. Shared exercises appear once per section. If targets differ, select the lift whose settings you want to use. The default is the first scheduled lift. Go back and save. This keeps individual training days unchanged.
 
 In Smart Training, you can also open **Workout setup** at the bottom of your current training session. Both entry points save the same preferences. Changes apply to remaining preparation, accessories and cooldown today and to future workouts. For example, after completing Cat-camel, you can change Bird dog from two sets of five to one set of ten per side. Logged exercises and completed, failed or skipped accessory sets keep their original targets. The set count includes sets already logged. Removing a partially completed accessory removes only its remaining sets today. Your main lifts and their loads stay in place.
@@ -189,6 +224,28 @@ After logging progress, choose **Restart workout** at the bottom of the current 
 In **Settings → Workout setup**, choose whether to include meet day, whether preparation and accessories are enabled, which exercises belong to each lift, and their sets and reps. Kelani places the selected exercises into relevant workouts and chooses their training intensity. Meet Day contains only the competition lifts.
 
 Statistics track 1RM, estimated 1RM, SBD totals, Strength, eStrength and body measurements. Completed cycles include a results review, progress since the start and a chart of the best recorded 1RM total. You can preview and share a cycle-results card from the review. Navigating to another screen continues into the next cycle automatically. Program retains the completed earlier cycles and adds the next cycle to the same timeline.
+
+### Correct a Completed Workout
+
+In **Program**, open a completed Smart training day and select **Correct Workout**. Edit the weight or reps of a successful main lift work set, or update your exercise notes. Warm-ups, failed or skipped sets, accessory loads and meet attempts cannot be changed here.
+
+Choose **Save** to update your history. Kelani recalculates affected records and uses the corrected results for upcoming training. A workout you have already started keeps its sets. Close the panel with **×** to discard your edits.
+
+With profile sync enabled, corrections to completed workouts sync with your history. If two devices change the same workout independently, review both versions and choose which to keep.
+
+### Training Achievements
+
+Open the trophy in **Statistics** to see your completed workouts, consecutive training weeks, longest streak and lift records. Each completed training session with at least one performed work set counts once across all cycles, even if you trained multiple lifts. Rest days, meets and warm-ups alone do not count.
+
+A week runs from Monday through Sunday. Your streak continues while you still have time to train this week. A full week without training resets the current streak. Earned medals and your longest streak remain. Sessions without a recorded date count toward workouts only.
+
+Choose **Share** next to the Achievements title to preview a card with your workout count and both streaks. It excludes your lift records, dates and notes.
+
+### Training Volume and Periods
+
+In **Statistics → Lifts**, choose **Volume** to see each lift per workout. Kelani adds up the weight multiplied by the repetitions actually completed for each successful work set, including extra work sets. For example, 5 reps at 100 kg and 3 at 110 kg give 830 kg. Warm-ups, accessories, meet attempts, failed and skipped sets are excluded. Workouts without recorded work sets have no volume point.
+
+Choose one, three or six months or all time. This filters points across tabs while preserving records earned earlier. Undated entries appear only in the all-time view. Tap the info icon next to the period selector for an explanation of the selected charts.
 
 ### Strength Records and Precision
 
@@ -204,7 +261,7 @@ Older backups may contain estimates rounded to 2.5 kg and ratios rounded to two 
 
 ## Optional Profile Sync
 
-On installations that offer **Kelani Account**, you can keep using Kelani locally or enable profile sync in Settings. Where registration is open, choose **Create account** and enter the code from your email. Sign in with the same account on each device and choose **Sync your profile** to transfer completed workouts, weigh-ins, records, your app language, training preferences and update preferences. With sync enabled and signed in, the profile furthest ahead uploads automatically. Kelani compares the cycle first and then the last completed workout within that cycle. Signed-in devices automatically receive newer profiles while Kelani is open. The Sync button appears in the header once sync is enabled and an account is linked on this device. It opens your account even while offline or signed out. A gray button means sync is unconfirmed. A red button reports a sync error. A green check confirms that this device synced with your Kelani account. Another device may still have changes waiting to upload. Open **Sync** to check the last confirmed cycle and workout when available. You can close the account window during a sync check and keep using Kelani. A weigh-in from an offline device appears on other devices after that device uploads it and they check the account again. Weigh-ins on different dates are kept even when the devices are on different workouts. If both devices logged different results for the same workout, open **Review differences** using the Sync indicator in the header and choose which version to keep. Kelani saves a recovery copy of the other version. An unfinished workout stays on its device until it can be synchronized safely. Calendar access, running timers and unfinished sets stay on the device. Older app versions transfer fewer settings. When you choose a device profile as the basis, Kelani keeps account preferences missing from that profile. Changes to different rest durations or lift limits can be combined when two devices sync. You can turn sync off in the account window and continue training offline.
+On installations that offer **Kelani Account**, you can keep using Kelani locally or enable profile sync in Settings. Where registration is open, choose **Create account** and enter the code from your email. Sign in with the same account on each device and choose **Sync your profile** to transfer completed workouts, weigh-ins, records, your app language, training preferences and update preferences. With sync enabled and signed in, the profile furthest ahead uploads automatically. Kelani compares the cycle first and then the last completed workout within that cycle. Signed-in devices automatically receive newer profiles while Kelani is open. The Sync button appears in the header once sync is enabled and an account is linked on this device. It opens your account even while offline or signed out. A gray button means sync is unconfirmed. A red button reports a sync error. A green check confirms that this device synced with your Kelani account. Another device may still have changes waiting to upload. Open **Sync** to check the last confirmed cycle and workout when available. You can close the account window during a sync check and keep using Kelani. A weigh-in from an offline device appears on other devices after that device uploads it and they check the account again. Weigh-ins on different dates are kept even when the devices are on different workouts. If both devices logged different results for the same workout, open **Review differences** using the Sync indicator in the header and choose which version to keep. Kelani saves a recovery copy of the other version. To continue on another device, sign in and enable **Sync unfinished workouts and notes on this device too** on both devices. This is off by default. Wait for sync to finish before switching. Only the current workout transfers, including changes made before the first set. The dashboard shows **Start workout** until you log or skip a step. Changing a weight or adding a note alone does not start the workout. If both copies change independently, review both profiles before choosing one. The other profile is saved as a recovery copy. Calendar access and running timers stay on the device. Use matching app versions because older clients do not preserve unfinished workouts in the account. Older app versions transfer fewer settings. When you choose a device profile as the basis, Kelani keeps account preferences missing from that profile. Changes to different rest durations or lift limits can be combined when two devices sync. You can turn sync off in the account window and continue training offline.
 
 On iPhone, **Stay signed in on this device** is off by default. If enabled, Kelani stores your email, account identifier, service address and renewal token in the iPhone Keychain. This entry is available only on this device while unlocked. It is excluded from Kelani backups and profile sync. Signing out, turning off sync or resetting Kelani removes it.
 

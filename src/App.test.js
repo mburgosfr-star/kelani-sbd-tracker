@@ -1574,7 +1574,7 @@ test('milestone celebration overlays the already-rendered completed screen and c
   expect(eStrengthRow.style.borderStyle).toBe('none');
 
   const modalOverlay = screen.getByRole('heading', { name: 'New level reached!' })
-    .parentElement.parentElement;
+    .closest('.sheet-overlay');
   expect(modalOverlay.style.position).toBe('fixed');
   expect(modalOverlay.style.zIndex).toBe('650');
 
@@ -1669,7 +1669,10 @@ test.each(['en', 'nl', 'ca'])('the level modal shows small workout record gains 
     .replace('{gain}', '0.01').replace('{level}', t.athleteLevelIntermediate)))
     .toBeInTheDocument();
   const back = screen.getByRole('button', { name: t.back });
-  expect(back.style.width).toBe('min(160px, 100%)');
+  const overlay = back.closest('.sheet-overlay');
+  expect(overlay.parentElement).toBe(document.body);
+  expect(Number(overlay.style.zIndex)).toBeGreaterThan(bottomNavStyle().zIndex);
+  expect(back.closest('.sheet-heading')).toBeInTheDocument();
   fireEvent.click(back);
   expect(screen.queryByText(t.athleteLevelModalTitle)).not.toBeInTheDocument();
 });
@@ -2611,7 +2614,7 @@ test('Beginner can select the practical route and revisit its settings', async (
   expect(screen.getByRole('button', { name: 'Experience level: Beginner' })).toBeInTheDocument();
   expect(screen.getByTestId('app-header')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Training route', description: 'Balanced SBD Route' }));
-  expect(screen.getByText('The standard route trains Squat, Bench and Deadlift in balance toward Meet Day.')).toBeInTheDocument();
+  expect(screen.getByText('Spread heavy sets across different workouts.')).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Squat Priority' })).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Practical SBD Route' }));
 
@@ -2621,6 +2624,11 @@ test('Beginner can select the practical route and revisit its settings', async (
     expect(saved.inProgress.workouts[2].lifts.map(block => block.lift))
       .toEqual(['Squat', 'Bench']);
   });
+  expect(screen.getByRole('button', { name: 'Practical SBD Route' })).toHaveAttribute('aria-pressed', 'true');
+  const sheet = screen.getByRole('dialog', { name: 'Training route' });
+  expect(within(sheet).getAllByRole('button', { name: 'Close' })).toHaveLength(1);
+  fireEvent.click(within(sheet).getByRole('button', { name: 'Close' }));
+  expect(sheet).not.toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Training route', description: 'Practical SBD Route' })).toBeInTheDocument();
 });
 
@@ -2761,7 +2769,7 @@ test('Smart practical route is available above beginner and immediately replaces
 
   fireEvent.click(await screen.findByRole('button', { name: 'Settings' }, { timeout: 3000 }));
   fireEvent.click(screen.getByRole('button', { name: 'Training route', description: 'Balanced SBD Route' }));
-  expect(screen.getByText(/standard route trains Squat, Bench and Deadlift in balance/)).toBeInTheDocument();
+  expect(screen.getByText(/Spread heavy sets across different workouts/)).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Practical SBD Route' }));
 
   await waitFor(() => {
@@ -2777,10 +2785,15 @@ test('Smart practical route is available above beginner and immediately replaces
     ]);
   });
 
+  expect(screen.getByRole('button', { name: 'Practical SBD Route' })).toHaveAttribute('aria-pressed', 'true');
+  const sheet = screen.getByRole('dialog', { name: 'Training route' });
+  expect(within(sheet).getAllByRole('button', { name: 'Close' })).toHaveLength(1);
+  fireEvent.click(within(sheet).getByRole('button', { name: 'Close' }));
+  expect(sheet).not.toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Training route', description: 'Practical SBD Route' })).toBeInTheDocument();
 });
 
-test('Smart squat priority is unavailable above beginner and stale focus is cleared', async () => {
+test('Smart priority is available above beginner without activating a stale focus', async () => {
   localStorage.clear();
   localStorage.setItem('kel-powerlifting-user-data-v1', JSON.stringify({
     version: 1,
@@ -2795,9 +2808,9 @@ test('Smart squat priority is unavailable above beginner and stale focus is clea
 
   fireEvent.click(await screen.findByRole('button', { name: 'Settings' }, { timeout: 3000 }));
   fireEvent.click(screen.getByRole('button', { name: 'Training route', description: 'Balanced SBD Route' }));
-  expect(screen.getByText('The standard route trains Squat, Bench and Deadlift in balance toward Meet Day.')).toBeInTheDocument();
+  expect(screen.getByText('Spread heavy sets across different workouts.')).toBeInTheDocument();
   expect(screen.queryByText('Squat priority currently applies only at beginner level. Higher levels keep the balanced route.')).not.toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: /Squat Priority/ })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /Squat Priority/ })).toHaveAttribute('aria-pressed', 'false');
   await waitFor(() => {
     expect(readProfile(localStorage).trainingFocus).toBe('standard');
   });
@@ -2842,15 +2855,14 @@ test('settings combines About and Updates in one modal', async () => {
   expect(screen.queryByRole('button', { name: 'GitHub repo' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'IzzyOnDroid (NeoStore)' })).not.toBeInTheDocument();
   const mainActionButtons = ['Share Kelani', 'Contact',
-    'Support Kelani', translations.en.whatsNewView, 'Check now', 'Close']
+    'Support Kelani', 'About Kelani']
     .map(name => screen.getByRole('button', { name }));
   expect(screen.queryByRole('button', { name: 'Feedback' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Share your experience' })).not.toBeInTheDocument();
-  expect(new Set(mainActionButtons.map(button => button.style.minHeight)))
-    .toEqual(new Set(['var(--kelani-button-height)']));
-  mainActionButtons.forEach(button => {
-    expect(button.parentElement).toHaveClass('kelani-button-grid');
-  });
+  const actions = mainActionButtons[0].parentElement;
+  expect(actions).toHaveClass('kelani-button-grid', 'about-actions');
+  expect(actions.children).toHaveLength(4);
+  mainActionButtons.forEach(button => expect(button.parentElement).toBe(actions));
   const openSpy = jest.spyOn(window, 'open').mockImplementation(() => {});
   fireEvent.click(screen.getByRole('button', { name: 'Contact' }));
   expect(openSpy).toHaveBeenCalledWith('mailto:mburgosfr@gmail.com?subject=Kelani', '_blank', 'noopener,noreferrer');
@@ -2858,24 +2870,25 @@ test('settings combines About and Updates in one modal', async () => {
   expect(openSpy).toHaveBeenCalledWith('https://github.com/sponsors/mburgosfr-star?frequency=one-time', '_blank', 'noopener,noreferrer');
 
   const projectButton = screen.getByRole('button', { name: 'About Kelani' });
-  expect(projectButton.querySelector('[aria-hidden="true"]')).toHaveTextContent('i');
   fireEvent.click(projectButton);
   expect(screen.getByRole('heading', { name: 'About Kelani' })).toBeInTheDocument();
   const backgroundModal = screen.getByRole('heading', {
     name: translations.en.appName, hidden: true,
-  }).parentElement.parentElement;
+  }).closest('.sheet-overlay');
   expect(backgroundModal).toHaveAttribute('inert');
   expect(backgroundModal.style.zIndex).toBe('650');
   expect(screen.getByRole('heading', { name: 'About Kelani' })
-    .parentElement.parentElement.style.zIndex).toBe('660');
+    .closest('.sheet-overlay').style.zIndex).toBe('660');
   expect(screen.queryByRole('button', { name: 'Support' })).not.toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'GitHub repo' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'IzzyOnDroid (NeoStore)' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Verify release' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Back' })).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Close' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Back' }).closest('.sheet-heading'))
+    .toHaveAttribute('data-back', 'true');
   expect(screen.getByRole('button', { name: 'Verify release' }).parentElement)
-    .toBe(screen.getByRole('button', { name: 'Back' }).parentElement);
+    .toBe(screen.getByRole('button', { name: 'GitHub repo' }).parentElement);
   const packageValue = screen.getByText(/com\.kelani\.sbdtracker/);
   expect(packageValue).toBeInTheDocument();
   expect(packageValue.style.overflowWrap).toBe('anywhere');
@@ -2885,7 +2898,8 @@ test('settings combines About and Updates in one modal', async () => {
 
   const projectActionButtons = [
     'Verify release',
-    'Back',
+    'GitHub repo',
+    'IzzyOnDroid (NeoStore)',
   ].map(name => screen.getByRole('button', { name }));
   expect(new Set(projectActionButtons.map(button => button.style.minHeight)))
     .toEqual(new Set(['var(--kelani-button-height)']));
@@ -2902,14 +2916,16 @@ test('settings combines About and Updates in one modal', async () => {
   expect(screen.getByLabelText('Automatically check for updates')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'GitHub repo' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'IzzyOnDroid (NeoStore)' })).not.toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Close' }).style.width)
-    .toBe(screen.getByRole('button', { name: 'Check now' }).style.width);
   const updatesRow = screen.getByRole('button', { name: translations.en.whatsNewView }).parentElement;
-  expect(updatesRow).toHaveClass('kelani-button-grid');
-  expect(updatesRow.children).toHaveLength(1);
+  expect(updatesRow).toHaveClass('about-version');
+  expect(updatesRow).toHaveTextContent(translations.en.versionLabel);
+  fireEvent.click(within(updatesRow).getByRole('button'));
+  expect(screen.queryByRole('button', { name: 'Close' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+  expect(screen.getByRole('heading', { name: translations.en.appName })).toBeInTheDocument();
   const checkRow = screen.getByRole('button', { name: 'Check now' }).parentElement;
   expect(checkRow).toHaveClass('kelani-button-grid');
-  expect(checkRow).toContainElement(screen.getByRole('button', { name: 'Close' }));
+  expect(screen.getByRole('button', { name: 'Close' }).closest('.sheet-heading')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Close' }));
   expect(screen.queryByText(/com\.kelani\.sbdtracker/)).not.toBeInTheDocument();
 });
@@ -3588,6 +3604,11 @@ test.each(['en', 'nl', 'ca'])('body data keeps units inside a separate centered 
   const onSave = vi.fn();
   render(<BodyDataSection t={t} bodyData={{ bodyWeight: 84.9, bodyFat: 17.4, bodyWater: 55.3, visceralFat: 7.5, physiqueRating: 6 }} onSave={onSave} weightUnit="kg" />);
   fireEvent.click(screen.getByRole('button', { name: t.updateBodyData }));
+  expect(screen.queryByRole('button', { name: t.cancel })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: t.save })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: t.close }));
+  expect(onSave).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: t.updateBodyData }));
   const weight = screen.getByRole('spinbutton', { name: t.bodyweight });
   const fat = screen.getByRole('spinbutton', { name: t.bodyFatPercent });
   const water = screen.getByRole('spinbutton', { name: t.bodyWaterPercent });
@@ -3601,7 +3622,7 @@ test.each(['en', 'nl', 'ca'])('body data keeps units inside a separate centered 
   }
   fireEvent.change(weight, { target: { value: '85.4' } });
   fireEvent.change(fat, { target: { value: '17.2' } });
-  fireEvent.click(screen.getByRole('button', { name: t.save }));
+  fireEvent.click(screen.getByRole('button', { name: t.close }));
   expect(onSave).toHaveBeenCalledExactlyOnceWith({ bodyWeight: 85.4, bodyFat: 17.2, bodyWater: 55.3, visceralFat: 7.5, physiqueRating: 6, leanMass: 70.7112 });
   expect(screen.queryByRole('spinbutton')).not.toBeInTheDocument();
 });
@@ -3801,3 +3822,46 @@ test('zero starting strengths survive profile storage and reload without invente
   await screen.findByTestId('app-header', {}, { timeout: 3500 });
   expect(readProfile(localStorage).prs).toEqual(zero);
 }, 12000);
+
+test('practical route retains bench priority across reload and supports explicit reset', async () => {
+  localStorage.clear();
+  localStorage.setItem('kel-powerlifting-user-data-v1', JSON.stringify({
+    version: 1, trainingModel: 'smart', trainingFocus: 'practical', currentCycle: 1,
+    prs: { Squat: 45, Bench: 35, Deadlift: 62.5 }, history: [],
+  }));
+  async function openRoute() {
+    fireEvent.click(await screen.findByRole('button', { name: 'Settings' }, { timeout: 3000 }));
+    fireEvent.click(screen.getByRole('button', { name: 'Training route' }));
+  }
+  const first = render(<App />);
+  await openRoute();
+  fireEvent.click(screen.getByRole('button', { name: 'Bench Priority' }));
+  await waitFor(() => expect(readProfile(localStorage)).toMatchObject({ trainingFocus: 'practical', liftPriority: 'Bench' }));
+  first.unmount();
+  render(<App />);
+  await openRoute();
+  expect(screen.getByRole('button', { name: 'Bench Priority' })).toHaveAttribute('aria-pressed', 'true');
+  fireEvent.click(screen.getByRole('button', { name: 'Equal Frequency' }));
+  await waitFor(() => expect(readProfile(localStorage)).toMatchObject({ trainingFocus: 'practical', liftPriority: 'none' }));
+});
+
+test('Progressive SBD Route persists independently of the original lift priority', async () => {
+  localStorage.clear();
+  localStorage.setItem('kel-powerlifting-user-data-v1', JSON.stringify({
+    version: 1, trainingModel: 'smart', trainingFocus: 'standard', currentCycle: 1,
+    prs: { Squat: 45, Bench: 35, Deadlift: 62.5 }, history: [],
+  }));
+  render(<App />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Settings' }, { timeout: 3000 }));
+  fireEvent.click(screen.getByRole('button', { name: 'Training route' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Progressive SBD Route' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Squat Priority' }));
+  await waitFor(() => {
+    const saved = readProfile(localStorage);
+    expect(saved.workoutSetup.progression).toBe('Squat');
+    expect(saved.inProgress.workouts[0].smartIdealRoute.progression).toBe('Squat');
+    expect(saved.inProgress.workouts[2].lifts.map(x => x.lift)).toEqual(['Deadlift', 'Bench', 'Squat']);
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Balanced SBD Route' }));
+  await waitFor(() => expect(readProfile(localStorage).workoutSetup.progression).toBe('off'));
+});

@@ -6,7 +6,7 @@ const colors = { Squat: '#ff5c45', Bench: '#ff8a3d', Deadlift: '#ffd166' };
 const success = set => set.done && !set.failed && !set.skipped && Number(set.weight) > 0 && Number(set.reps) > 0;
 
 // Explicit allowlist: no names, body measurements, dates, notes or backup data.
-export function buildAchievementCard({ kind = 'about', workout, celebration, history = [], cycle = 1, athleteLevel, workoutNumber, dashboard, dashboardRecentPrEvents, t, weightUnit = 'kg' }) {
+export function buildAchievementCard({ kind = 'about', stats, workout, celebration, history = [], cycle = 1, athleteLevel, workoutNumber, dashboard, dashboardRecentPrEvents, t, weightUnit = 'kg' }) {
   const label = lift => ({ Squat: t.squat, Bench: t.bench, Deadlift: t.deadlift, Total: t.total })[lift] || '';
   const weight = value => formatWeightFromKg(value, weightUnit, { recorded: true });
   const rows = [];
@@ -33,7 +33,13 @@ export function buildAchievementCard({ kind = 'about', workout, celebration, his
   let cycleSummary;
   let title = kind === 'about' ? t.appName : t.shareAboutTitle;
   let subtitle = kind === 'about' ? '' : t.shareAboutSubtitle;
-  if (kind === 'milestone') {
+  if (kind === 'consistency') {
+    title = t.trainingAchievements;
+    subtitle = '';
+    add(t.trainingCount, String(stats.count), colors.Squat);
+    add(t.trainingWeeks, String(stats.current), colors.Bench);
+    add(t.longestWeeks, String(stats.longest), colors.Deadlift);
+  } else if (kind === 'milestone') {
     title = t.milestoneStrengthTitle;
     subtitle = '';
     const addResult = (label, value, gain, color = '#ffd166') => rows.push({ label, value, gain: `+${gain}`, color });
@@ -118,7 +124,7 @@ export function buildAchievementCard({ kind = 'about', workout, celebration, his
     positiveInteger(cycle) ? `${t.cycle} ${Number(cycle)}` : null,
     kind !== 'cycle' && positiveInteger(number) ? `${t.workout} ${Number(number)}` : null,
   ].filter(Boolean);
-  return { kind, title, subtitle, context, rows, ...(dashboardSummary ? { dashboardSummary } : {}), ...(cycleSummary ? { cycleSummary } : {}), ...(kind === 'rest' || workout?.type === 'rest' ? { restSummary: { message: t.restDayCompletedSaved } } : {}), footer: t.shareCardFooter, downloadLabel: t.shareDownload, url: KELANI_DOWNLOAD_URL };
+  return { kind, title, subtitle, context: kind === 'consistency' ? [] : context, rows, ...(dashboardSummary ? { dashboardSummary } : {}), ...(cycleSummary ? { cycleSummary } : {}), ...(kind === 'rest' || workout?.type === 'rest' ? { restSummary: { message: t.restDayCompletedSaved } } : {}), footer: t.shareCardFooter, downloadLabel: t.shareDownload, url: KELANI_DOWNLOAD_URL };
 }
 
 export function achievementShareText(card) {
@@ -185,6 +191,83 @@ export async function renderAchievementCard(card) {
     }
   }
   const green = '#46e597';
+  if (card.kind === 'consistency') {
+    canvas.height = 1080;
+    const [sessions, current, longest] = card.rows;
+    const gradient = (paint, colors) => {
+      colors.forEach((color, i) => paint.addColorStop(i / (colors.length - 1), color));
+      return paint;
+    };
+    const gold = gradient(ctx.createLinearGradient(360, 250, 680, 650),
+      ['#b65b18', '#ffcf65', '#fff3ba', '#ffb333', '#a84810']);
+    const polygon = (points, paint) => {
+      ctx.beginPath();
+      points.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+      ctx.closePath();
+      ctx.fillStyle = paint;
+      ctx.fill();
+    };
+    function caption(value, x, y, size, available, color, weight = 700) {
+      ctx.font = `${weight} ${size}px sans-serif`;
+      const adjusted = Math.min(size, Math.floor(size * available / Math.max(1, ctx.measureText(value).width)));
+      ctx.font = `${weight} ${adjusted}px sans-serif`;
+      ctx.fillStyle = color;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(value, x, y);
+    }
+    ctx.fillStyle = gradient(ctx.createRadialGradient(540, 398, 65, 540, 398, 640),
+      ['#713016', '#2a1810', '#0d0c0b']);
+    ctx.fillRect(0, 0, 1080, 1080);
+    for (const radius of [276, 308, 340]) {
+      ctx.beginPath();
+      ctx.arc(540, 440, radius, 0, 2 * Math.PI);
+      ctx.strokeStyle = '#ffae4120';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+    box(52, 40, 100, 100, 24, '#23201c', '#57432f');
+    ctx.drawImage(logo, 58, 46, 88, 88);
+    caption('Kelani', 249, 91, 47, 166, ink);
+    caption(card.title, 788, 91, 48, 480, '#ffb369');
+    for (const sign of [-1, 1]) {
+      const ribbon = (a, b, color) => polygon([[a, 169], [b, 169], [b - 108, 347], [a - 108, 347]]
+        .map(([dx, y]) => [540 + sign * dx, y]), color);
+      ribbon(55, 188, '#c53721');
+      ribbon(83, 142, '#ff6839');
+      for (let i = 0; i < 3; i++) {
+        const y = 404 + i * 30;
+        const x = dx => 540 + sign * dx;
+        polygon([[x(260), y], [x(401 - i * 40), y], [x(382 - i * 40), y + 12], [x(260), y + 12]], gold);
+      }
+    }
+    function shield(r, paint) {
+      polygon([[0,-1], [1,-.56], [1,.51], [0,1.08], [-1,.51], [-1,-.56]]
+        .map(([x,y]) => [540 + x * r, 440 + y * r]), paint);
+    }
+    shield(213, gold);
+    shield(201, '#331b0e');
+    shield(191, gold);
+    shield(187, gradient(ctx.createLinearGradient(540, 244, 540, 650), ['#563114', '#1d110a', '#40230f']));
+    for (const offset of [-54, 0, 54]) {
+      const r = offset ? 15 : 23;
+      polygon(Array.from({ length: 10 }, (_, i) => {
+        const angle = Math.PI * i / 5;
+        const radius = i % 2 ? r * .46 : r;
+        return [540 + offset + radius * Math.sin(angle), 334 + (offset ? 11 : 0) - radius * Math.cos(angle)];
+      }), gold);
+    }
+    caption(sessions.value, 540, 453, 156, 335, gold, 900);
+    box(490, 562, 100, 8, 4, gold);
+    caption(sessions.label, 540, 726, 54, 968, ink);
+    [current, longest].forEach((row, i) => {
+      const x = 288 + i * 504;
+      box(x - 232, 806, 464, 218, 32, i ? '#251e12' : '#281a12', i ? '#6d5123' : '#753b20');
+      caption(row.value, x, 885, 96, 404, row.color, 900);
+      caption(row.label, x, 971, 36, 416, ink);
+    });
+    return canvas.toDataURL('image/png');
+  }
   if (card.kind === 'milestone') {
     const center = canvas.width / 2;
     const contentLeft = 84;

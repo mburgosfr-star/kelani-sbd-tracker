@@ -167,7 +167,7 @@ function StatsLineChart({
 
   return (
     <div
-      data-testid="stats-chart-frame"
+      className="stats-chart-frame" data-testid="stats-chart-frame"
       style={{
         height: '100%',
         minHeight,

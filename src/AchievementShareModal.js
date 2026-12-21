@@ -1,3 +1,4 @@
+import SheetHeader from './SheetHeader';
 import { beginActivity } from './AppActivity';
 import { responsiveFontSize } from './responsiveTypography';
 import React, { useEffect, useRef, useState } from 'react';
@@ -58,7 +59,7 @@ export default function AchievementShareModal({ card, t, onClose, Modal, buttonS
       if (err?.name !== 'AbortError' && !/cancel|dismiss/i.test(err?.message || '')) setError(t.shareError);
     } finally { setBusy(false); }
   }
-  return <Modal title={t.sharePreviewTitle} onClose={onClose} zIndex={750}>
+  return <Modal onClose={onClose} zIndex={750}>
     <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={t.sharePreviewTitle} tabIndex={-1}
       style={{ outline: 'none', textAlign: 'center' }} onKeyDown={event => {
         if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onClose(); }
@@ -69,6 +70,7 @@ export default function AchievementShareModal({ card, t, onClose, Modal, buttonS
           else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
         }
       }}>
+    <SheetHeader title={t.sharePreviewTitle} closeLabel={t.close} onClose={onClose} />
     <p style={{ fontSize: responsiveFontSize(14), lineHeight: 1.4, margin: '0 0 12px' }}>{t.sharePrivacyHint}</p>
     {image ? <div style={{ border: '2px solid #8a623f', borderRadius: 8, background: '#000', overflow: 'hidden' }}><img src={image} alt={t.sharePreviewAlt} style={{ display: 'block', width: '100%', height: 'auto' }} /></div>
       : null}
@@ -77,7 +79,6 @@ export default function AchievementShareModal({ card, t, onClose, Modal, buttonS
     {notice && <p role="status">{notice}</p>}
     <div className="kelani-button-grid">
       <button type="button" disabled={!image || busy} onClick={share} style={{ ...buttonStyle('secondary', '0'), width: '100%', minWidth: 0, maxWidth: 160 }}>{t.shareAction}</button>
-      <button type="button" onClick={onClose} style={{ ...buttonStyle('secondary', '0'), width: '100%', minWidth: 0, maxWidth: 160 }}>{t.close}</button>
     </div>
     {notice && <div style={{ marginTop: 8, display: 'flex', justifyContent: 'center' }}><button type="button" style={buttonStyle('secondary', '0')} onClick={async () => {
       try { await navigator.clipboard.writeText(achievementShareText(card)); setNotice(t.shareLinkCopied); }
