@@ -1,3 +1,4 @@
+import { vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { readProfile } from './workoutPersistence';
 import { screenContentPadding } from './appChromeLayout';
@@ -3275,7 +3276,15 @@ test.each(['smart', 'classic'])('manual %s cycle start preserves saved data and 
     weightUnit: 'lb', preparationMode: 'basicFirst',
     meetPlannerAttempts: { Squat: { opener: 95 } }, meetPrepChecklist: { packed: true },
   }));
-  const view = render(<App />);
+  // Advance only the first launch splash. Exercise the reload with real timers.
+  vi.useFakeTimers();
+  let view;
+  try {
+    view = render(<App />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(2100); });
+  } finally {
+    vi.useRealTimers();
+  }
   fireEvent.click(await screen.findByRole('button', { name: 'Settings' }, { timeout: 3000 }));
   const before = JSON.parse(localStorage.getItem(key));
   fireEvent.click(within(screen.getByTestId('new-cycle-settings-row')).getByRole('button', { name: 'New cycle' }));

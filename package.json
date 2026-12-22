@@ -16,11 +16,12 @@
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^13.5.0",
+    "lz-string": "^1.5.0",
+    "plist": "file:tools/plist-compat",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "react-is": "^19.3.0",
-    "web-vitals": "^2.1.4",
-    "lz-string": "^1.5.0"
+    "web-vitals": "^2.1.4"
   },
   "scripts": {
     "security:check": "node scripts/check-dependency-security.js",
@@ -86,6 +87,7 @@
   "overrides": {
     "glob": "14.0.6",
     "minimatch": "11.0.10",
-    "tar": "8.0.5"
+    "tar": "8.0.5",
+    "plist": "$plist"
   }
 }
