@@ -4,45 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<title>Download Kelani SBD Tracker</title>
-<meta name="description" content="Plan your squat, bench press and deadlift, log workouts and track your progress offline. Get Kelani for Android, Windows or Ubuntu.">
+<title>Download Kelani</title>
+<meta name="description" content="Plan your squat, bench press and deadlift, log workouts and track your progress offline. Get Kelani on Google Play or the Microsoft Store.">
 <link rel="icon" href="kelani.png">
-<style>
-*{box-sizing:border-box}
-body{margin:0;background:radial-gradient(ellipse at top,#2c1a0d,transparent 28rem),#090909;color:#fff7ef;font:1rem/1.5 system-ui,sans-serif}
-main{width:min(100% - 32px,620px);margin:auto;padding:clamp(22px,6vh,60px) 0}
-header{text-align:center}
-img{border-radius:23%}
-h1{font-size:clamp(1.6rem,6vw,2.1rem);letter-spacing:-.03em;margin:8px 0}
-p{color:#d8cdc3;margin:0 auto 24px;max-width:48ch}
-section{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;padding:18px;margin:12px 0;border-radius:16px;background:#1a1816;border:1px solid #433a32}
-h2{font-size:1.18rem;margin:0}
-small{display:block;color:#d8cdc3;font-size:.92rem}
-a{color:#ffb36e;text-underline-offset:4px;display:inline-flex;align-items:center;justify-content:center;min-height:46px}
-section a{padding:10px 16px;font-weight:700;text-decoration:none;background:#38302a;border-radius:10px;color:#fff5ee;min-width:172px}
-section.preferred{border-color:#ff943e;background:linear-gradient(120deg,#301e10,#191715)}
-section.preferred a{background:#ff983f;color:#180e05}
-nav{display:flex;flex-wrap:wrap;gap:0 20px;justify-content:center}
-footer{text-align:center;margin-top:24px;padding-top:20px;border-top:1px solid #423831}
-footer h2{font-size:1rem}
-a:hover{filter:brightness(1.22);text-decoration:underline}
-a:focus-visible{outline:3px solid #ffd25a;outline-offset:4px}
-@media(max-width:500px){section a{width:100%}section{padding:14px;gap:9px}}
-#windows .demo{background:none;color:#ffb36e;text-decoration:underline;padding:0;min-width:0;font-size:.92rem}
-#ubuntu > div{flex:1 1 240px;min-width:0}
-#ubuntu > a{flex-shrink:0}
-.apt-note{font-size:.92rem;margin:10px 0 0}
-#ubuntu .doc-link{display:inline;width:auto;min-width:0;background:none;color:#ffb36e;text-decoration:underline;padding:0}
-.windows-links{display:flex;flex-direction:column;gap:6px}
-.windows-links a[hidden]{display:none}
-@media(max-width:500px){.windows-links{width:100%}}
-.screens{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px auto;max-width:480px}.screens img{display:block;width:100%;height:auto;border-radius:12px}.preview{text-align:center;margin-top:24px}
-</style>
+<link rel="canonical" href="https://kelani.app/">
+<link rel="stylesheet" href="style.css">
 <meta property="og:type" content="website">
-<meta property="og:url" content="https://mburgosfr-star.github.io/kelani-sbd-tracker/">
-<meta property="og:title" content="Kelani SBD Tracker | Plan your next workout">
-<meta property="og:description" content="Plan your squat, bench press and deadlift, log sets and track progress offline. Available on Android, Windows and Ubuntu.">
-<meta property="og:image" content="https://mburgosfr-star.github.io/kelani-sbd-tracker/kelani-android.png">
+<meta property="og:url" content="https://kelani.app/">
+<meta property="og:title" content="Download Kelani">
+<meta property="og:description" content="Plan your squat, bench press and deadlift, log sets and track progress offline. Available on Google Play and the Microsoft Store.">
+<meta property="og:image" content="https://kelani.app/kelani-android.png">
 <meta property="og:image:width" content="1112">
 <meta property="og:image:height" content="488">
 <meta property="og:image:alt" content="Kelani on Android: Dashboard, Program, Workout and Statistics">
@@ -50,10 +21,13 @@ a:focus-visible{outline:3px solid #ffd25a;outline-offset:4px}
 <body>
 <main>
 <header>
-<img src="kelani.png" width="80" height="80" alt="">
-<h1>Download Kelani SBD Tracker</h1>
-<p>Plan your squat, bench press and deadlift, log workouts and track your progress offline.</p>
+<div class="brand"><img src="brand.png" alt="">Kelani</div>
+<a href="https://github.com/sponsors/mburgosfr-star?frequency=one-time">Support Kelani</a>
 </header>
+<div class="layout">
+<div class="copy">
+<h1>Download <span>Kelani</span></h1>
+<p class="lead">Plan your squat, bench press and deadlift, log workouts and track your progress offline.</p>
 <div id="stores">
 <section id="android"><div><h2>Android 7.0+</h2><small>One-time purchase</small></div>
 <a href="https://play.google.com/store/apps/details?id=com.kelani.sbdtracker&amp;referrer=utm_source%3Dkelani_download%26utm_medium%3Dreferral%26utm_campaign%3Dkelani_android">Google Play</a></section>
@@ -63,37 +37,48 @@ a:focus-visible{outline:3px solid #ffd25a;outline-offset:4px}
 <a href="https://apps.microsoft.com/detail/9P8L4HZD8BFD?cid=kelani-download">Microsoft Store</a>
 <a id="windows-store-app" href="ms-windows-store://pdp/?ProductId=9P8L4HZD8BFD&amp;cid=kelani-download-native" hidden>Open in Microsoft Store</a>
 </div></section>
-<section id="ubuntu"><div><h2>Ubuntu · amd64</h2><small>Free download · Optional contribution</small>
-<p class="apt-note"><a class="doc-link" href="https://github.com/mburgosfr-star/kelani-sbd-tracker/blob/main/docs/ubuntu-prototype.md#install-and-update-with-apt">Set up APT updates</a> to receive new Kelani versions through Ubuntu’s package manager.</p></div>
-<a href="https://kelburgos.itch.io/kelani-sbd-tracker-ubuntu">itch.io (.deb)</a></section>
+
 </div>
-<div class="preview">
-<h2>Inside Kelani for Android</h2>
-<p>Training at home with limited plates? Set a weight limit for each lift, and Kelani adjusts your planned sets to fit what you can load.</p>
-<div class="screens">
-<a href="03-workout.png"><img width="1080" height="1920" loading="lazy" src="03-workout.png" alt="Workout"></a>
-<a href="04-statistics.png"><img width="1080" height="1920" loading="lazy" src="04-statistics.png" alt="Statistics"></a>
 </div>
-<p>Buy once on <a href="https://play.google.com/store/apps/details?id=com.kelani.sbdtracker&amp;referrer=utm_source%3Dkelani_download%26utm_medium%3Dreferral%26utm_campaign%3Dandroid_preview">Google Play</a> to support development and get updates through the store. No subscription.</p>
+<aside class="preview" aria-label="Inside Kelani for Android">
+<a class="shot" href="dashboard.png"><img src="dashboard.png" width="1080" height="2340" alt="Dashboard"></a>
+<nav class="switch" aria-label="Screenshots">
+<a href="dashboard.png" aria-current="true">Dashboard</a>
+<a href="workout.png">Workout</a>
+<a href="stats.png">Statistics</a>
+</nav>
+<small>Kelani for Android · v2.4.0</small>
+</aside>
 </div>
 <footer>
-<h2>Free Android downloads</h2>
-<nav aria-label="Free Android downloads">
-<a href="https://github.com/mburgosfr-star/kelani-sbd-tracker/releases/latest">GitHub Releases</a>
-<a href="https://apt.izzysoft.de/packages/com.kelani.sbdtracker/">IzzyOnDroid</a>
-<a href="https://kelburgos.itch.io/kelani-sbd-tracker-android">itch.io · Free or pay what you want</a>
-</nav>
+<p>Training at home with limited plates? Set a weight limit for each lift, and Kelani adjusts your planned sets to fit what you can load.</p>
+
+<p>Buy once on <a href="https://play.google.com/store/apps/details?id=com.kelani.sbdtracker&amp;referrer=utm_source%3Dkelani_download%26utm_medium%3Dreferral%26utm_campaign%3Dandroid_preview">Google Play</a> to support development and get updates through the store. No subscription.</p>
+<nav class="footrow" aria-label="Project and installation">
 <a href="https://github.com/mburgosfr-star/kelani-sbd-tracker">Kelani on GitHub</a>
-<h2><a href="https://github.com/sponsors/mburgosfr-star?frequency=one-time">Support Kelani</a></h2>
-<p>Help keep Kelani free and open source with a one-time contribution of your choice.</p>
+<a href="https://github.com/mburgosfr-star/kelani-sbd-tracker/blob/main/docs/ubuntu-prototype.md#install-and-update-with-apt">Ubuntu 24.04+ · Install via APT (amd64)</a>
+</nav>
 </footer>
 </main>
 <script>
+const shot = document.querySelector('.shot');
+const image = shot.querySelector('img');
+const choices = document.querySelectorAll('.switch a');
+for (const choice of choices) {
+  choice.addEventListener('click', event => {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    for (const link of choices) link.removeAttribute('aria-current');
+    choice.setAttribute('aria-current', 'true');
+    shot.href = image.src = choice.href;
+    image.alt = choice.textContent;
+  });
+}
 const ua = navigator.userAgent;
 const platform = navigator.userAgentData?.platform || '';
 const preferred = /Android/i.test(platform || ua) ? 'android'
   : /Windows/i.test(platform || ua) ? 'windows'
-  : /Ubuntu/i.test(ua) && /x86_64|amd64/i.test(ua) ? 'ubuntu' : null;
+  : null;
 if (preferred) {
   const store = document.getElementById(preferred);
   store.classList.add("preferred");
