@@ -85,7 +85,6 @@ test('Catalan interactive-action verbs use the imperative rather than the infini
     updateCheckNow: 'Comprova ara',
     updateCheckAutomatically: 'Comprova automàticament si hi ha actualitzacions',
     updateDownloadGitHub: 'Baixa des de GitHub',
-    updateDownloadIzzy: 'Obre a IzzyOnDroid',
     updatesAction: 'Gestiona',
     verifyRelease: 'Verifica la versió',
     view: 'Consulta',

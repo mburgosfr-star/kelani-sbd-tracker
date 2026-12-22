@@ -7,7 +7,7 @@ You can train offline without an account. A Kelani Account is optional and lets 
 - Official repository: `https://github.com/mburgosfr-star/kelani-sbd-tracker`
 - Current Android package: `com.kelani.sbdtracker`
 - Official GitHub releases: `https://github.com/mburgosfr-star/kelani-sbd-tracker/releases`
-- Official IzzyOnDroid package: `https://apt.izzysoft.de/packages/com.kelani.sbdtracker`
+- Official IzzyOnDroid package: `https://apt.izzysoft.de/packages/com.kelani.sbdtracker/`
 
 A site, repository or binary using the Kelani name is not an official Kelani distribution merely because it uses the same name or is based on the open-source code.
 

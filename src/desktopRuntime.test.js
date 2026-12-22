@@ -35,7 +35,7 @@ test('desktop updates never offer the Android APK or Izzy store', () => {
   window.kelaniDesktop = { platform: 'desktop' };
   render(<UpdatesSettingsModal t={t} onClose={() => {}} onOpenLink={() => {}} />);
   expect(screen.getByText(t.desktopUpdateInfo)).toBeInTheDocument();
-  expect(screen.queryByText(t.updateDownloadIzzy)).not.toBeInTheDocument();
+  expect(screen.queryByText(/IzzyOnDroid/i)).not.toBeInTheDocument();
   expect(screen.queryByText(t.updateCheckAutomatically)).not.toBeInTheDocument();
 });
 

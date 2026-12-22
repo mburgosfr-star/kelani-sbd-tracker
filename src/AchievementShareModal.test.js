@@ -59,3 +59,15 @@ test('web sharing sends a PNG file plus a clickable download URL', async () => {
   expect(await shareAchievementImage(card, image)).toBe('shared');
   expect(navigator.share).toHaveBeenCalledWith(expect.objectContaining({ files: [expect.any(File)], text: expect.stringContaining(card.url) }));
 });
+
+test('nested sharing returns to the parent without sharing', async () => {
+  const close = vi.fn();
+  render(<AchievementShareModal nested card={card} t={translations.en} onClose={close} Modal={Modal} buttonStyle={() => ({})} />);
+  await screen.findByAltText(translations.en.sharePreviewAlt);
+  const back = screen.getByRole('button', { name: 'Back' });
+  expect(back.closest('.sheet-heading')).toHaveAttribute('data-back', 'true');
+  expect(screen.queryByRole('button', { name: 'Close' })).toBeNull();
+  fireEvent.click(back);
+  expect(close).toHaveBeenCalledOnce();
+  expect(Share.share).not.toHaveBeenCalled();
+});

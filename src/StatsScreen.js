@@ -602,22 +602,22 @@ export default function StatsScreen({ onShareAchievements, history, bodyWeights,
 
       <div data-testid="screen-scroll-content" style={statsScrollableContentStyle()}>
       <HeaderComponent title={t.stats} />
-      <div style={{ ...statsTabListStyle(), gridTemplateColumns: "repeat(4, minmax(0, 1fr)) 44px" }}>
+      <div className="stats-tabs" style={{ ...statsTabListStyle(), gridTemplateColumns: "repeat(4, minmax(0, 1fr)) 44px" }}>
         {statsTabs.map(tab => (
           <button
             key={tab.key}
-            data-kelani-button-layout="selection"
+            data-kelani-button-size="contextual"
             aria-label={tab.label}
             title={tab.label}
             aria-pressed={activescreen === tab.key}
             onClick={() => setActivescreen(tab.key)}
             style={{
               width: '100%',
-              minHeight: RESPONSIVE_STATS_UI.tabMinHeight,
-              padding: '8px clamp(3px, 1.5vw, 7px)',
+              minHeight: 44,
+              padding: '6px 1px',
               fontSize: RESPONSIVE_STATS_UI.tabFontSize,
               lineHeight: 1.2,
-              borderRadius: 8,
+
               cursor: 'pointer',
               fontWeight: activescreen === tab.key ? 800 : 700,
               textAlign: 'center',
@@ -635,13 +635,16 @@ export default function StatsScreen({ onShareAchievements, history, bodyWeights,
           estimated={bestE1RMs} onShare={onShareAchievements}/> : <>
       <div style={{ flex: 'none', whiteSpace: 'normal', marginBottom: 6 }}>
         <div className='stats-controls'>
-          {activescreen === 'lifts' && [false, true].map(showVolume => (
+          {activescreen === 'lifts' && <div className="stats-metric">
+          {[false, true].map(showVolume => (
             <button key={String(showVolume)} aria-pressed={volume === showVolume}
-              data-kelani-button-layout="selection" onClick={() => setVolume(showVolume)}
-              style={{ flex: '1 1 auto', minHeight: 44, padding: '6px 8px', borderRadius: 10, fontSize: 14 }}>
+              data-kelani-button-size="contextual" onClick={() => setVolume(showVolume)}
+            >
               {showVolume ? t.statsVolume : t.oneRME1RMHeading}
             </button>
           ))}
+          </div>}
+          <div className="stats-period">
           <select aria-label={t.statsPeriod} value={months} onChange={event => setMonths(Number(event.target.value))}
             style={{ flex: '1 1 auto', minHeight: 44, padding: '6px 8px', borderRadius: 10, fontSize: 14,
               background: THEME.card, color: THEME.text, border: '1px solid '+THEME.border }}>
@@ -654,6 +657,7 @@ export default function StatsScreen({ onShareAchievements, history, bodyWeights,
           }>
             <p>{help[activescreen]}</p>
           </HelpSheet>
+          </div>
         </div>
       </div>
       <div style={{ flex: 1, minHeight: 0 }}>

@@ -56,6 +56,14 @@ function deviceProfile(profile, storage, session, account = {}) {
   return result;
 }
 
+// Older clients omit progression even when they send the rest of workoutSetup.
+// Only an explicit "off" switches away from a progressive route.
+function keepRoute(profile, fallback) {
+  const progression = fallback.workoutSetup?.progression;
+  if (profile.workoutSetup?.progression !== undefined || progression === undefined) return profile;
+  return { ...profile, workoutSetup: { ...(profile.workoutSetup ?? fallback.workoutSetup), progression } };
+}
+
 function downloadProfile(account, storage, session) {
   return installDraft(projectProfile(account), sharesWorkout(storage, session) ? account.openWorkout : null);
 }
@@ -200,7 +208,7 @@ export async function applyInitialProfileBasis({
       [...sharedFields, ...deviceSettings].filter(key => Object.hasOwn(local, key)).map(key => [key, local[key]]),
     );
     const keepWeighings = mergedBodyWeights && !sameValue(mergedBodyWeights, account.bodyWeights);
-    replaceProfile(storage, { ...settings, ...downloadProfile(account, storage, session),
+    replaceProfile(storage, { ...settings, ...keepRoute(downloadProfile(account, storage, session), local),
       ...(keepWeighings && { bodyWeights: mergedBodyWeights }) });
     rememberBase(storage, session, account, snapshot.revision);
     return keepWeighings ? 'received-pending' : 'restored';
@@ -208,7 +216,7 @@ export async function applyInitialProfileBasis({
 
   const result = await service.replaceInitialProfile(session, {
     expected: snapshot,
-    replacement: { formatVersion: 1, profile: { ...sharedValues(account), ...deviceProfile(local, storage, session, account) } },
+    replacement: { formatVersion: 1, profile: { ...sharedValues(account), ...keepRoute(deviceProfile(local, storage, session, account), account) } },
     isLocalCurrent: () => sameValue(local, readSyncProfile(storage)),
   });
   if (result.applied && sameValue(local, readSyncProfile(storage))) {
@@ -457,7 +465,9 @@ export async function synchronizeInitialProfile({
       if (draftDiff && !base) {
         return reportConflict(remote, account, local, onConflict, true);
       }
-      if (merged.workoutSelections.length || onlyWeighingsChanged || draftDiff) {
+      const missingRoute = order === 0 && base &&
+        (device.workoutSetup?.progression === undefined) !== (account.workoutSetup?.progression === undefined);
+      if (merged.workoutSelections.length || onlyWeighingsChanged || draftDiff || missingRoute) {
         return reconcileProfiles({ storage, session, service, validateProfile, base: base ?? emptySyncBase,
           local, snapshot: remote, onMergeConflict, isActive, mergedProfile: merged });
       }
@@ -467,7 +477,7 @@ export async function synchronizeInitialProfile({
           expected: { local, snapshot: remote }, basis: 'account', mergedBodyWeights: merged.bodyWeights, onConflict, isActive });
       }
       if (order > 0 || (automatic && Number.isSafeInteger(remote.revision) && base?.revision === remote.revision)) {
-        const profile = { ...sharedValues(account), ...device, bodyWeights: merged.bodyWeights };
+        const profile = { ...sharedValues(account), ...keepRoute(device, account), bodyWeights: merged.bodyWeights };
         // A pure append keeps every account value. A duplicate recovery copy
         // would consume storage without protecting any replaced data.
         const added = profile.history.slice(account.history.length);
@@ -482,7 +492,9 @@ export async function synchronizeInitialProfile({
           history: profile.history.slice(0, account.history.length),
         });
         const receivedWeighings = !sameValue(device.bodyWeights, merged.bodyWeights);
-        const uploadCurrent = receivedWeighings ? current : sharedCurrent;
+        const receivedRoute = profile.workoutSetup?.progression !== device.workoutSetup?.progression;
+        const updateDevice = receivedWeighings || receivedRoute;
+        const uploadCurrent = updateDevice ? current : sharedCurrent;
         if (!appendOnly) {
           if (!await saveRecovery(storage, { account: session.account, side: 'account', profile: remote.profile,
             savedAt: new Date().toISOString() }, uploadCurrent, captured)) return 'changed';
@@ -490,9 +502,9 @@ export async function synchronizeInitialProfile({
         const result = await service.replaceInitialProfile(session, { expected: remote,
           replacement: { formatVersion: 1, profile }, isLocalCurrent: uploadCurrent });
         if (!result.applied || !uploadCurrent() || !sameValue(projectProfile(readSnapshot(result.snapshot, validateProfile)), profile)) return 'changed';
-        if (receivedWeighings) replaceProfile(storage, { ...local, bodyWeights: merged.bodyWeights });
+        if (updateDevice) replaceProfile(storage, { ...keepRoute(local, account), bodyWeights: merged.bodyWeights });
         rememberBase(storage, session, profile, result.snapshot.revision);
-        return receivedWeighings ? 'received' : 'uploaded';
+        return updateDevice ? 'received' : 'uploaded';
       }
       if (automatic && !base) return reportConflict(remote, account, local, onConflict);
     }

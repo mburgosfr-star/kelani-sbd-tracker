@@ -4,9 +4,6 @@ export const GITHUB_LATEST_RELEASE_API_URL =
 export const GITHUB_RELEASES_URL =
   'https://github.com/mburgosfr-star/kelani-sbd-tracker/releases/latest';
 
-export const IZZY_ON_DROID_URL =
-  'https://apt.izzysoft.de/packages/com.kelani.sbdtracker';
-
 export const UPDATE_CHECK_CACHE_KEY = 'kelani-update-check-cache-v1';
 export const UPDATE_DISMISSED_VERSION_KEY = 'kelani-update-dismissed-version';
 export const UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;

@@ -1406,6 +1406,7 @@ button.dashboard-workout-action[data-kelani-button-size] {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--card-accent) 60%, #393532);
 }
 .workout-card-head {
+  flex-wrap: wrap;
   display: flex;
   align-items: center;
   padding-inline: 5px;
@@ -1505,6 +1506,7 @@ button.dashboard-workout-action[data-kelani-button-size] {
 }
 .exercise-note-editor textarea:focus { outline: 2px solid #ff903d; }
 .exercise-note-editor + small { color: #c8bcb2; line-height: 1.4; }
+.workout-card-head .exercise-note-text { order: 1; flex-basis: 100%; margin: 0 8px 8px; }
 .exercise-note-text {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -1533,6 +1535,19 @@ button.dashboard-workout-action[data-kelani-button-size] {
   hyphens: auto;
   text-wrap: balance;
 }
+.workout-actions .workout-completion-slot > button.workout-finish[data-workout-completion-action] {
+  display: flex !important;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 9px 4px !important;
+  font-size: clamp(13px, 3.65cqi, 16px) !important;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.workout-finish svg { flex: none; }
+.workout-finish:disabled svg { color: #c49975; }
 .workout-actions > button svg { display: block; margin-inline: auto; color: #ffa45f; flex: none; }
 .workout-actions .workout-completion-slot > button[data-workout-completion-action] {
   width: 100% !important;
@@ -1941,9 +1956,49 @@ strong + .route-options { margin-top: 9px; }
   color: #ffad68;
 }
 
+.stats-tabs {
+  border-bottom: 1px solid #38322e;
+  padding-bottom: 1px;
+}
+.stats-tabs button, .stats-metric button {
+  background: transparent;
+  border: 0;
+  color: #d3c7bd;
+  font-family: inherit;
+  cursor: pointer;
+}
+.stats-tabs button[aria-pressed="true"] {
+  color: #ffa45f;
+  box-shadow: inset 0 -3px currentColor;
+}
+.stats-tabs svg { display: block; margin: auto; }
+.stats-metric, .stats-period {
+  display: flex;
+  align-items: center;
+  flex: 1 1 auto;
+}
+.stats-metric {
+  padding: 2px;
+  background: #1c1917;
+  border-radius: 13px;
+}
+.stats-metric button {
+  flex: 1 0 auto;
+  min-height: 44px;
+  border-radius: 11px;
+  font-size: clamp(13px, 3.5vw, 15px);
+  font-weight: 700;
+  padding: 4px 7px;
+}
+.stats-metric button[aria-pressed="true"] {
+  background: #453024;
+  color: #ffc18c;
+}
+.stats-period select { font-family: inherit; color-scheme: dark; }
 .stats-controls {
   display: flex;
-  gap: 4px;
+  padding-top: 4px;
+  gap: 6px;
   flex-wrap: wrap;
   align-items: center;
 }
@@ -2092,3 +2147,41 @@ strong + .route-options { margin-top: 9px; }
 .achievement-panel .achievement-line:first-child { min-height: 44px; margin-block: -6px; }
 .achievement-panel .achievement-line strong { font-size: clamp(14px, 4vw, 18px); }
 .training-achievements button.achievement-share { margin-left: auto; padding: 0 14px; font-size: 15px; font-weight: 700; min-height: 44px; border-radius: 99px; color: #261408; background: linear-gradient(115deg,#ffba6f,#ff8837); border: none; }
+
+.lift-guide-tabs, .lift-guide-records {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-bottom: 16px;
+}
+.lift-guide-tabs button {
+  min-height: 44px;
+  padding: 4px 2px;
+  font-size: clamp(14px, 3.8vw, 16px);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.lift-guide-records {
+  grid-template-columns: repeat(auto-fit, minmax(min(126px, 100%), 1fr));
+  gap: 8px;
+}
+.lift-guide-records > div, .lift-guide-recent li {
+  padding: 12px;
+  border: 1px solid #403a35;
+  border-radius: 14px;
+  background: #121110;
+  font-variant-numeric: tabular-nums;
+}
+.lift-guide-records dt, .lift-guide-recent strong { color: #ffac68; font-weight: 700; }
+.lift-guide-records dd { margin: 6px 0 0; font-size: 1.15em; font-weight: 700; }
+.lift-guide-recent { list-style: none; padding: 0; margin: 0; }
+.lift-guide-recent li { margin-top: 8px; line-height: 1.55; }
+
+.about-technical { border-top: 1px solid #403a35; }
+.about-technical summary {
+  padding: 14px 0;
+  min-height: 44px;
+  box-sizing: border-box;
+  color: #ffac68;
+  font-weight: 700;
+  cursor: pointer;
+}

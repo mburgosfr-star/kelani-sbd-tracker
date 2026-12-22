@@ -30,7 +30,7 @@ export async function shareAchievementImage(card, image) {
   return 'saved';
 }
 
-export default function AchievementShareModal({ card, t, onClose, Modal, buttonStyle }) {
+export default function AchievementShareModal({ card, t, onClose, Modal, buttonStyle, nested = false }) {
   const dialogRef = useRef(null);
   const [image, setImage] = useState('');
   const [error, setError] = useState('');
@@ -70,7 +70,7 @@ export default function AchievementShareModal({ card, t, onClose, Modal, buttonS
           else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
         }
       }}>
-    <SheetHeader title={t.sharePreviewTitle} closeLabel={t.close} onClose={onClose} />
+    <SheetHeader back={nested} title={t.sharePreviewTitle} closeLabel={nested ? t.back : t.close} onClose={onClose} />
     <p style={{ fontSize: responsiveFontSize(14), lineHeight: 1.4, margin: '0 0 12px' }}>{t.sharePrivacyHint}</p>
     {image ? <div style={{ border: '2px solid #8a623f', borderRadius: 8, background: '#000', overflow: 'hidden' }}><img src={image} alt={t.sharePreviewAlt} style={{ display: 'block', width: '100%', height: 'auto' }} /></div>
       : null}

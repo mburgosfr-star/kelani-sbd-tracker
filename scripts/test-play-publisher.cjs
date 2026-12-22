@@ -4,7 +4,7 @@ const crypto = require('node:crypto');
 const { assertion, client, digest } = require('./play-api-client.cjs');
 const { hash, assertPlan, assertApproval, assertNoPending, checkBundle, stage, submit } = require('./play-publisher.cjs');
 const bytes = Buffer.from('fictional bundle');
-const plan = { schema: 1, track: 'alpha', packageName: 'com.example.test', commit: 'commit',
+const plan = { schema: 1, track: 'beta', packageName: 'com.example.test', commit: 'commit',
   versionName: '1.2.3', versionCode: 123, bundleSha256: digest(bytes), bundleMetadataSha256: 'metadata',
   release: { name: '123 (1.2.3)', versionCodes: ['123'], status: 'completed',
     releaseNotes: ['ca', 'en-US', 'nl-NL'].map(language => ({ language, text: 'Approved text' })) }, listingChanges: [] };
@@ -13,7 +13,7 @@ const build = { expected: { packageName: plan.packageName, versionName: plan.ver
 const clone = x => JSON.parse(JSON.stringify(x));
 const published = { releases: [{ releaseLifecycleState: 'RELEASE_LIFECYCLE_STATE_PUBLISHED' }] };
 function fake() {
-  const state = { tracks: { tracks: [{ track: 'alpha', releases: [] }, { track: 'production', releases: [] }] },
+  const state = { tracks: { tracks: [{ track: 'beta', releases: [] }, { track: 'production', releases: [] }, { track: 'alpha', releases: [published] }] },
     listings: { listings: [{ language: 'en-US', title: 'Original' }] }, bundles: { bundles: [] } };
   const calls = [];
   const api = { releases: async () => clone(published), request: async (method, url, data) => {
@@ -26,9 +26,9 @@ function fake() {
   } };
   return { api, calls, state };
 }
-test('binds Alpha plan to exact candidate, notes, version and payload', () => {
+test('binds open beta plan to exact candidate, notes, version and payload', () => {
   assertPlan(plan, build);
-  for (const change of [{ track: 'production' }, { commit: 'other' }, { versionCode: 124 },
+  for (const change of [{ track: 'alpha' }, { track: 'internal' }, { track: 'production' }, { commit: 'other' }, { versionCode: 124 },
     { bundleSha256: 'other' }, { bundleMetadataSha256: 'other' }, { unexpected: true },
     { release: { ...plan.release, userFraction: 0.5 } },
     { release: { ...plan.release, releaseNotes: [] } }]) assert.throws(() => assertPlan({ ...plan, ...change }, build));
@@ -52,6 +52,7 @@ test('status is GET only and does not create or invalidate edits', async () => {
   const calls = [];
   const api = client('test-token', async (url, options) => { calls.push({ url, ...options }); return { ok: true, json: async () => published }; });
   assert.deepEqual(await api.releases(plan.packageName), published);
+  assert.ok(calls[0].url.endsWith('/tracks/beta/releases'));
   assert.equal(calls.length, 1); assert.equal(calls[0].method, 'GET'); assert.ok(!calls[0].url.includes('/edits'));
 });
 test('no redirects or raw server bodies can leak a token into diagnostics', async () => {
@@ -112,4 +113,26 @@ test('a concurrent change or ambiguous commit cannot be blindly retried', async 
   await assert.rejects(submit(second.api, uncertain, hash(plan), true, true, () => {}), /timeout/);
   assert.equal(uncertain.state, 'submission-started');
   await assert.rejects(submit(second.api, uncertain, hash(plan), true, true, () => {}), /validated/);
+});
+
+test('first open test requires a confirmed empty beta and preserves closed testing', async () => {
+  const { api, calls, state } = fake();
+  const closed = clone(state.tracks.tracks[2]);
+  api.releases = async () => ({});
+  const receipt = await stage(api, plan, bytes, hash(plan), true, () => {});
+  assert.deepEqual(state.tracks.tracks[2], closed);
+  assert.deepEqual(calls.filter(c => c.method === 'PUT').map(c => c.url.split('/').pop()), ['beta']);
+  api.releases = async () => published;
+  await assert.rejects(submit(api, receipt, hash(plan), true, true, () => {}), /changed since staging/);
+  api.releases = async () => ({});
+  await submit(api, receipt, hash(plan), true, true, () => {});
+});
+test('unknown or occupied beta stops before the first upload', async () => {
+  for (const tracks of [[], [{ track: 'beta', releases: [published] }]]) {
+    const { api, calls, state } = fake();
+    state.tracks.tracks = tracks;
+    api.releases = async () => ({});
+    await assert.rejects(stage(api, plan, bytes, hash(plan), true, () => {}), /confirm an empty/);
+    assert.ok(!calls.some(c => c.url.includes('/bundles?')));
+  }
 });

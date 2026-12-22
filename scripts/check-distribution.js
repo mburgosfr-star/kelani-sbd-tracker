@@ -404,7 +404,7 @@ async function checkDistribution({
   const tag = `v${version}`;
   const releaseApi =
     `https://api.github.com/repos/${githubRepository}/releases/tags/${tag}`;
-  const izzyPageUrl = `${izzyBaseUrl}/packages/${packageName}`;
+  const izzyPageUrl = `${izzyBaseUrl}/packages/${packageName}/`;
   const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'kelani-distribution-'));
 
   try {

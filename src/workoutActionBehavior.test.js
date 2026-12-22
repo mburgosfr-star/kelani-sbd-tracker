@@ -862,7 +862,8 @@ test.each(['en', 'nl', 'ca'])('completion is the middle action when a workout is
   view.rerender(actions(true));
   expect(row).toHaveAttribute('data-inline-completion', 'true');
   expect(within(row).getAllByRole('button').map(button => button.textContent))
-    .toEqual([t.footerRestart, t.completeWorkout, t.footerOptions]);
+    .toEqual([t.footerRestart, t.footerComplete, t.footerOptions]);
+  expect(within(row).getByRole('button', { name: t.completeWorkout }).querySelector('svg')).toBeTruthy();
 });
 
 test.each([true, false])('Smart accessories can alternate after main work (multiple lifts: %s)', multi => {
@@ -898,6 +899,7 @@ test.each([true, false])('Smart accessories can alternate after main work (multi
   fireEvent.click(circle('Row', 1));
   expect(onToggleAccessorySet).toHaveBeenLastCalledWith(0, 0);
   rerender(view(true, [false, false], true));
+  fireEvent.click(curl());
   expect(circle('Curl', 1)).toBeDisabled();
   rerender(view(true, [false, false], false, 'classic'));
   expect(circle('Curl', 1)).toBeDisabled();
@@ -1068,4 +1070,52 @@ test('switching from Deadlift to Squat follows the Squat order and logs original
   rerender(view());
   fireEvent.click(verify('Squat', 1)[1]);
   expect(onTogglePrepItem).toHaveBeenCalledWith(2, false, 'Squat');
+});
+
+test.each([true, false])('read-only training cards expand without selecting a lift (completed: %s)', completed => {
+  const handlers = renderCurrentWorkout({
+    number: 2, type: 'training', completed,
+    lifts: ['Squat', 'Bench'].map(lift => ({
+      lift, warmups: [], sets: [{ labelKey: 'topSet', weight: 60, reps: 3, done: completed }],
+    })),
+    cooldownItems: [{ labelKey: 'walking', done: completed }],
+  }, { isReadOnly: true });
+  const cards = document.querySelectorAll('section.workout-card');
+  expect(cards).toHaveLength(3);
+  for (const card of cards) {
+    const toggle = card.querySelector('.workout-card-toggle');
+    expect(toggle).not.toHaveAttribute('aria-pressed');
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  }
+  expect(handlers.onToggleMeetSet).not.toHaveBeenCalled();
+});
+
+test.each(['en', 'nl', 'ca'])('lift guide separates records and recent successful work in %s', language => {
+  const t = translations[language];
+  const set = { weight: 80, reps: 4, done: true };
+  const block = { lift: 'Bench', sets: [set], warmups: [] };
+  const entry = (number, variant = 'standard') => ({
+    cycle: 2, workoutNumber: number, lift: 'Bench',
+    workoutSnapshot: { completed: true, lifts: [{ ...block, benchPressVariant: variant,
+      sets: [set, set, ...['failed', 'skipped', 'isWarmup'].map(flag => ({ ...set, weight: 95, [flag]: true }))] }] },
+  });
+  render(<CurrentWorkout t={t} currentCycle={2} totalWorkouts={12} trainingModel="smart"
+    workout={{ type: 'training', number: 10, lifts: [block] }} isReadOnly
+    history={[entry(2), entry(8), entry(8), entry(9, 'machineAlternative')]}
+    liftRecords={{ Bench: { oneRM: 100, e1RM: 110 } }} />);
+  fireEvent.click(screen.getByRole('button', { name: new RegExp(t.exerciseGuide + '$') }));
+  expect(screen.getByText(t.howToPerform)).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: t.liftRecords }));
+  expect(screen.getByText('100 kg')).toBeVisible();
+  expect(screen.getByText('110 kg')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: t.guideRecent }));
+  expect(screen.getAllByText('2 × 4 × 80 kg')).toHaveLength(2);
+  expect(screen.getAllByRole('listitem')[0]).toHaveTextContent(t.workout + ' 8');
+  expect(screen.queryByText(/95 kg/)).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: t.exerciseGuide }));
+  expect(screen.getByText(t.howToPerform)).toBeVisible();
 });

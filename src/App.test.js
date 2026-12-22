@@ -1,3 +1,4 @@
+import { vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { readProfile } from './workoutPersistence';
 import { screenContentPadding } from './appChromeLayout';
@@ -2880,8 +2881,12 @@ test('settings combines About and Updates in one modal', async () => {
   expect(screen.getByRole('heading', { name: 'About Kelani' })
     .closest('.sheet-overlay').style.zIndex).toBe('660');
   expect(screen.queryByRole('button', { name: 'Support' })).not.toBeInTheDocument();
+  const details = screen.getByText(translations.en.aboutTechnical);
+  expect(details.closest('details').open).toBe(false);
+  fireEvent.click(details);
+  expect(details.closest('details').open).toBe(true);
   expect(screen.getByRole('button', { name: 'GitHub repo' })).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'IzzyOnDroid (NeoStore)' })).toBeInTheDocument();
+  expect(screen.queryByText('IzzyOnDroid (NeoStore)')).not.toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Verify release' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Back' })).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Close' })).not.toBeInTheDocument();
@@ -2899,7 +2904,6 @@ test('settings combines About and Updates in one modal', async () => {
   const projectActionButtons = [
     'Verify release',
     'GitHub repo',
-    'IzzyOnDroid (NeoStore)',
   ].map(name => screen.getByRole('button', { name }));
   expect(new Set(projectActionButtons.map(button => button.style.minHeight)))
     .toEqual(new Set(['var(--kelani-button-height)']));
@@ -3275,7 +3279,15 @@ test.each(['smart', 'classic'])('manual %s cycle start preserves saved data and 
     weightUnit: 'lb', preparationMode: 'basicFirst',
     meetPlannerAttempts: { Squat: { opener: 95 } }, meetPrepChecklist: { packed: true },
   }));
-  const view = render(<App />);
+  // Advance only the first launch splash. Exercise the reload with real timers.
+  vi.useFakeTimers();
+  let view;
+  try {
+    view = render(<App />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(2100); });
+  } finally {
+    vi.useRealTimers();
+  }
   fireEvent.click(await screen.findByRole('button', { name: 'Settings' }, { timeout: 3000 }));
   const before = JSON.parse(localStorage.getItem(key));
   fireEvent.click(within(screen.getByTestId('new-cycle-settings-row')).getByRole('button', { name: 'New cycle' }));

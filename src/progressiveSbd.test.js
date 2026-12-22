@@ -123,3 +123,21 @@ test('a level increase keeps the current block and applies to the next block', (
   expect(days[8].smartIdealRoute.athleteLevel).toBe('intermediate');
   expect(days[8].type).toBe('training');
 });
+
+test('a synced progressive workout at the start of block two determines the next session', () => {
+  const options = { trainingFocus: 'practical' };
+  const history = [];
+  function finish(day) {
+    const snapshot = { ...day, completed: true, lifts: day.lifts.map(lift => ({
+      ...lift, sets: lift.sets.map(set => ({ ...set, done: true })),
+    })) };
+    history.push({ cycle: 8, workoutNumber: day.number, workoutSnapshot: snapshot, restDay: day.type === 'rest' });
+  }
+  generate('intermediate', 'off', options).slice(0, 7).forEach(finish);
+  const first = generate('intermediate', 'none', { ...options, currentIndex: 7, history })[7];
+  expect(first.smartIdealRoute.progression).toBe('none');
+  finish(first);
+  const next = generate('intermediate', 'none', { ...options, currentIndex: 8, history: JSON.parse(JSON.stringify(history)) })[8];
+  expect(next.smartIdealRoute.progression).toBe('none');
+  expect(next.lifts.map(lift => lift.lift)).toEqual(['Deadlift', 'Bench']);
+});
