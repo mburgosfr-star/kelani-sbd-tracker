@@ -2,7 +2,7 @@ import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { vi } from 'vitest';
 import { UpdateAvailableModal, UpdatesSettingsModal } from './App';
-import { GITHUB_RELEASES_URL, IZZY_ON_DROID_URL } from './appUpdates';
+import { GITHUB_RELEASES_URL } from './appUpdates';
 import { translations } from './translations';
 import { GOOGLE_PLAY_URL } from './updateChannel';
 
@@ -19,7 +19,7 @@ describe('app update modals', () => {
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
     expect(screen.queryByText('9.0.0')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: t.updateDownloadGitHub })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: t.updateDownloadIzzy })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /IzzyOnDroid/i })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: t.updateOpenGooglePlay }));
     expect(onOpenLink).toHaveBeenCalledWith(GOOGLE_PLAY_URL);
     expect(onCheck).not.toHaveBeenCalled();
@@ -70,8 +70,7 @@ describe('app update modals', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Download from GitHub' }));
     expect(onOpenLink).toHaveBeenCalledWith(GITHUB_RELEASES_URL);
-    fireEvent.click(screen.getByRole('button', { name: 'Open in IzzyOnDroid' }));
-    expect(onOpenLink).toHaveBeenCalledWith(IZZY_ON_DROID_URL);
+    expect(screen.queryByRole('button', { name: /IzzyOnDroid/i })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Later' }));
     expect(onClose).toHaveBeenCalledTimes(1);
   });

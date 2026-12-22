@@ -59,7 +59,7 @@ function client(token, fetcher = fetch) {
       body: body === undefined ? undefined : upload ? body : JSON.stringify(body),
     }));
   };
-  return { request, releases: (pkg, track = 'alpha') =>
+  return { request, releases: (pkg, track = 'beta') =>
     request('GET', `/applications/${encodeURIComponent(pkg)}/tracks/${encodeURIComponent(track)}/releases`) };
 }
 module.exports = { assertion, serviceToken, client, digest };

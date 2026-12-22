@@ -8,7 +8,7 @@ function main() {
   const build = play.candidate(common.root, common);
   console.log(`Candidate: ${build.expected.versionName}/${build.expected.versionCode}`);
   console.log(`Play bundle: ${build.bundle.path}`);
-  console.log('First obtain separate approval for the closed Alpha rollout and wait until this exact version is available.');
+  console.log('Wait until this exact version is available through the approved open test.');
   console.log(`Update through Google Play: https://play.google.com/store/apps/details?id=${build.expected.packageName}`);
   console.log('Do not uninstall, downgrade or sideload. If no update appears, stop and check track availability and the installed version.');
   console.log('After the Play update and successful user test: npm run release:phone-tested -- --confirmed');

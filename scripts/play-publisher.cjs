@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Guarded closed-test publication. No production track, tester, billing or account mutations.
+// Guarded open-test publication. No production track, tester, billing or account mutations.
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
@@ -12,7 +12,7 @@ const LANGUAGES = ['ca', 'en-US', 'nl-NL'];
 const PUBLISHED = 'RELEASE_LIFECYCLE_STATE_PUBLISHED';
 
 function assertPlan(plan, build) {
-  if (plan.schema !== 1 || plan.track !== 'alpha' || plan.packageName !== build.expected.packageName ||
+  if (plan.schema !== 1 || plan.track !== 'beta' || plan.packageName !== build.expected.packageName ||
       plan.commit !== build.manifest.git.commit || plan.versionName !== build.expected.versionName ||
       plan.versionCode !== build.expected.versionCode || plan.bundleSha256 !== build.bundle.sha256 ||
       plan.bundleMetadataSha256 !== build.bundle.metadataSha256) throw new Error('Stale or unsupported Play plan.');
@@ -23,7 +23,7 @@ function assertPlan(plan, build) {
       plan.release?.status !== 'completed' ||
       !isDeepStrictEqual(plan.release.versionCodes, [String(plan.versionCode)]) ||
       Object.keys(plan.release).some(key => !['name', 'status', 'versionCodes', 'releaseNotes'].includes(key))) {
-    throw new Error('The plan must contain only the exact full Alpha rollout.');
+    throw new Error('The plan must contain only the exact full open beta rollout.');
   }
   const notes = plan.release.releaseNotes;
   if (!Array.isArray(notes) || notes.length !== LANGUAGES.length ||
@@ -43,7 +43,7 @@ function assertPlan(plan, build) {
 }
 
 function assertApproval(plan, approvedHash, confirmed) {
-  if (confirmed !== true || approvedHash !== hash(plan)) throw new Error('Separate approval of this exact Play plan is required.');
+  if (confirmed !== true || approvedHash !== hash(plan)) throw new Error('Approval of this exact Play plan is required.');
 }
 function assertNoPending(releases) {
   if (!Array.isArray(releases?.releases) || releases.releases.some(r => r.releaseLifecycleState !== PUBLISHED)) {
@@ -71,7 +71,11 @@ async function snapshot(api, base) {
 async function stage(api, plan, bytes, approvedHash, confirmed, persist) {
   assertApproval(plan, approvedHash, confirmed);
   if (digest(bytes) !== plan.bundleSha256) throw new Error('Bundle changed before upload.');
-  assertNoPending(await api.releases(plan.packageName, plan.track));
+  if (plan.track !== 'beta') throw new Error('Only open testing is supported.');
+  const status = await api.releases(plan.packageName, plan.track);
+  // Play omits the releases field on an unused track. Require independent edit evidence.
+  const firstRelease = isDeepStrictEqual(status, {});
+  if (!firstRelease) assertNoPending(status);
   const prefix = `/applications/${encodeURIComponent(plan.packageName)}/edits`;
   const edit = await api.request('POST', prefix, {});
   if (!/^[A-Za-z0-9_-]+$/.test(edit.id || '')) throw new Error('Invalid Google edit identifier.');
@@ -80,6 +84,12 @@ async function stage(api, plan, bytes, approvedHash, confirmed, persist) {
   const receipt = { schema: 1, planHash: hash(plan), editId: edit.id, state: 'staging', plan };
   persist(receipt);
   const before = await snapshot(api, base);
+  if (firstRelease) {
+    const targets = before.tracks.tracks?.filter(t => t.track === 'beta');
+    if (targets?.length !== 1 || !isDeepStrictEqual(targets[0].releases ?? [], []))
+      throw new Error('Cannot confirm an empty open testing track.');
+    receipt.firstRelease = true;
+  }
   verifyListingChanges(before.listings, plan.listingChanges);
   if (before.bundles.bundles?.some(b => String(b.versionCode) === String(plan.versionCode))) {
     throw new Error('This version code is already uploaded. Inspect the saved edit before continuing.');
@@ -89,10 +99,10 @@ async function stage(api, plan, bytes, approvedHash, confirmed, persist) {
   for (const change of plan.listingChanges) {
     await api.request('PATCH', `${base}/listings/${encodeURIComponent(change.language)}`, change.after);
   }
-  await api.request('PUT', `${base}/tracks/alpha`, { track: 'alpha', releases: [plan.release] });
+  await api.request('PUT', `${base}/tracks/beta`, { track: 'beta', releases: [plan.release] });
   await api.request('POST', `${base}:validate`);
   const expected = await snapshot(api, base);
-  const target = expected.tracks.tracks?.find(t => t.track === 'alpha');
+  const target = expected.tracks.tracks?.find(t => t.track === 'beta');
   if (!isDeepStrictEqual(target?.releases, [plan.release])) throw new Error('Google returned unexpected release content.');
   if ((expected.tracks.tracks || []).length !== (before.tracks.tracks || []).length ||
       (expected.listings.listings || []).length !== (before.listings.listings || []).length ||
@@ -102,7 +112,7 @@ async function stage(api, plan, bytes, approvedHash, confirmed, persist) {
     throw new Error('Unexpected additional track, listing or bundle change.');
   }
   for (const old of before.tracks.tracks || []) {
-    if (old.track !== 'alpha' && !isDeepStrictEqual(old, expected.tracks.tracks?.find(t => t.track === old.track))) {
+    if (old.track !== 'beta' && !isDeepStrictEqual(old, expected.tracks.tracks?.find(t => t.track === old.track))) {
       throw new Error('An unrelated track changed. Refusing submission.');
     }
   }
@@ -122,7 +132,12 @@ async function submit(api, receipt, approvedHash, confirmed, consoleReviewed, pe
       !/^[A-Za-z0-9_-]+$/.test(receipt.editId) || consoleReviewed !== true) {
     throw new Error('A validated edit and review of all pending Console changes are required.');
   }
-  assertNoPending(await api.releases(receipt.plan.packageName, 'alpha'));
+  if (receipt.plan.track !== 'beta') throw new Error('Only open testing is supported.');
+  const status = await api.releases(receipt.plan.packageName, 'beta');
+  if (receipt.firstRelease) {
+    if (!isDeepStrictEqual(status, {}) && !isDeepStrictEqual(status, { releases: [] }))
+      throw new Error('Open testing changed since staging.');
+  } else assertNoPending(status);
   const base = `/applications/${encodeURIComponent(receipt.plan.packageName)}/edits/${receipt.editId}`;
   if (!isDeepStrictEqual(await snapshot(api, base), receipt.expected)) throw new Error('Google edit changed since staging.');
   await api.request('POST', `${base}:validate`);
@@ -168,7 +183,7 @@ async function main(argv = process.argv.slice(2)) {
   const build = require('./play-release-proof.cjs').candidate(root, common);
   const planFile = privateFile(root, options['--plan']);
   if (action === 'plan') {
-    const plan = { schema: 1, track: 'alpha', packageName: build.expected.packageName,
+    const plan = { schema: 1, track: 'beta', packageName: build.expected.packageName,
       commit: build.manifest.git.commit, versionName: build.expected.versionName, versionCode: build.expected.versionCode,
       bundleSha256: build.bundle.sha256, bundleMetadataSha256: build.bundle.metadataSha256,
       release: { name: `${build.expected.versionCode} (${build.expected.versionName})`, status: 'completed',
@@ -185,7 +200,7 @@ async function main(argv = process.argv.slice(2)) {
   if (action === 'stage') {
     await stage(api, plan, fs.readFileSync(path.join(root, build.bundle.path)), options['--approved-plan'], true,
       data => write(receiptFile, data, !fs.existsSync(receiptFile)));
-    console.log('Validated Google edit saved. Nothing submitted. Separate submission approval is required.');
+    console.log('Validated Google edit saved. Nothing submitted. Verify pending Console changes before submitting the approved plan.');
   } else {
     const receipt = read(receiptFile);
     if (!isDeepStrictEqual(receipt.plan, plan)) throw new Error('Receipt and approved plan differ.');

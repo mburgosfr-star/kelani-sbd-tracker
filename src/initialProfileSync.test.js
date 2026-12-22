@@ -1539,3 +1539,62 @@ test('a scheduled program change syncs without replacing an open set or note', a
   expect(result.inProgress.workouts[1].lifts[0].sets[0]).toMatchObject({ weight: 55, done: true });
   localStorage.clear();
 }, 10000);
+
+test('progressive route survives a missing preference, completion and explicit switch back', async () => {
+  const service = { ...sharedSyncService(), progressPriority: true };
+  const web = openDevice(service, 1);
+  const phone = openDevice(service, 2);
+  const setup = { version: 1, meetDayEnabled: false, progression: 'none' };
+  web.save({ ...fixture, language: 'en', trainingFocus: 'practical', workoutSetup: setup });
+  await web.sync();
+  await phone.sync();
+  phone.save({ workoutSetup: { version: 1, meetDayEnabled: false } });
+  await phone.sync({ automatic: true });
+  expect((await service.readInitialProfile()).profile.workoutSetup.progression).toBe('none');
+  await web.sync({ automatic: true });
+  expect(web.read().workoutSetup.progression).toBe('none');
+  phone.save({ workoutSetup: setup, history: [...fixture.history, ...completedRows(2, ['Squat'])] });
+  await phone.sync({ automatic: true });
+  expect((await service.readInitialProfile()).profile.workoutSetup.progression).toBe('none');
+  await web.sync({ automatic: true });
+  expect(web.read().workoutSetup.progression).toBe('none');
+  expect(web.read().history).toHaveLength(3);
+  expect(phone.read().workoutSetup.progression).toBe('none');
+  web.save({ workoutSetup: { ...setup, progression: 'off' } });
+  await web.sync({ automatic: true });
+  await phone.sync({ automatic: true });
+  expect(phone.read().workoutSetup.progression).toBe('off');
+});
+
+test('a newer workout from a legacy client does not reset a progressive route', async () => {
+  const service = { ...sharedSyncService(), progressPriority: true };
+  const web = newDevice(service, 1);
+  const phone = newDevice(service, 2);
+  web.save({ ...fixture, trainingFocus: 'practical', workoutSetup: { progression: 'Bench' } });
+  await web.sync();
+  await phone.sync();
+  phone.save({ workoutSetup: { meetDayEnabled: true }, history: [...fixture.history, ...completedRows(2, ['Squat'])] });
+  await phone.sync({ automatic: true });
+  expect(phone.read().workoutSetup.progression).toBe('Bench');
+  expect((await service.readInitialProfile()).profile.workoutSetup).toEqual({ progression: 'Bench', meetDayEnabled: true });
+  await web.sync({ automatic: true });
+  expect(web.read().workoutSetup.progression).toBe('Bench');
+  expect(web.read().history).toHaveLength(3);
+});
+
+test('downloading later history preserves a local route omitted by an old phone', async () => {
+  const service = { ...sharedSyncService(), progressPriority: true };
+  const web = newDevice(service, 1);
+  const phone = newDevice(service, 2);
+  phone.save({ ...fixture, trainingFocus: 'practical', workoutSetup: { version: 1 } });
+  await phone.sync();
+  await web.sync();
+  web.save({ workoutSetup: { version: 1, progression: 'none' } });
+  phone.save({ history: [...fixture.history, ...completedRows(2, ['Squat'])] });
+  await phone.sync({ automatic: true });
+  await web.sync({ automatic: true });
+  expect(web.read().history).toHaveLength(3);
+  expect(web.read().workoutSetup.progression).toBe('none');
+  await web.sync({ automatic: true });
+  expect((await service.readInitialProfile()).profile.workoutSetup.progression).toBe('none');
+});

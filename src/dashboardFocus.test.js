@@ -1,3 +1,4 @@
+import { generateWorkoutsForTrainingModel } from './smartTrainingEngine';
 import { readProfile } from './workoutPersistence';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import App, { CurrentWorkout, DashboardFocus, DashboardWorkoutAction, Onboarding } from './App';
@@ -216,4 +217,22 @@ test('completed notes are read-only and the latest matching note stays separate 
   expect(input).toHaveValue('');
   fireEvent.change(input, { target: { value: 'New' } });
   expect(onNoteChange).toHaveBeenCalledWith('lift:Squat:standard', 'New');
+});
+
+test.each(['en', 'nl', 'ca'])('progressive focus follows the planned lifts in %s', language => {
+  const t = translations[language];
+  const days = generateWorkoutsForTrainingModel('smart', {
+    programProfile: 'kelaniSbd', athleteLevel: 'intermediate', currentCycle: 1, currentIndex: 0,
+    history: [], idealRouteEnabled: true, squat: 150, bench: 100, deadlift: 180,
+    workoutSetup: { progression: 'none', meetDayEnabled: false },
+  });
+  const { unmount } = render(<DashboardFocus workout={days[8]} t={t} />);
+  fireEvent.click(screen.getByRole('button'));
+  expect(screen.queryByText(t.dashboardFocusGeneral)).toBeNull();
+  expect(screen.getByText(t.dashboardFocusMain).closest('section').textContent).toContain('3 ×');
+  expect(screen.getByText(t.dashboardFocusTechnique)).toBeTruthy();
+  unmount();
+  render(<DashboardFocus workout={days[7]} t={t} />);
+  fireEvent.click(screen.getByRole('button'));
+  expect(screen.getByText(t.dashboardFocusVolume)).toBeTruthy();
 });

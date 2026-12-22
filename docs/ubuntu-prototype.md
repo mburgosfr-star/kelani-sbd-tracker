@@ -53,21 +53,7 @@ PREFERENCES
 
 Open **Kelani SBD Tracker** from the applications menu. The package keeps its original internal name so Ubuntu can update existing installations.
 
-If you prefer manual installation, [download the official Ubuntu .deb from itch.io](https://kelburgos.itch.io/kelani-sbd-tracker-ubuntu). To update a manual installation, close Kelani and install the new .deb over the existing one. Keep an independent JSON backup of your training data.
-
-## Install and Update
-
-[Download the official Ubuntu package on itch.io](https://kelburgos.itch.io/kelani-sbd-tracker-ubuntu). The download is free, with an optional contribution.
-
-Open the downloaded `.deb` with your Ubuntu software installer. If the installer cannot install or update the package, open a terminal in the download folder and specify the downloaded file:
-
-```sh
-sudo apt install ./Kelani-Ubuntu-2.0.98-amd64.deb
-```
-
-Open Kelani from the applications menu. Version 2.0.98 may still appear as **Kelani SBD Tracker Prototype** there.
-
-Before updating, export a JSON backup. Close Kelani and install the newer `.deb` over the existing installation. Keep your existing application data.
+Before updating, export a JSON backup and close Kelani. Open Kelani from the applications menu after installation.
 
 On GNOME, pinning the app to the dock can hide it from the applications grid.
 It remains installed and can be opened from the dock or application search.

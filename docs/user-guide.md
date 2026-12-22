@@ -6,13 +6,13 @@ Kelani helps you plan Squat, Bench Press and Deadlift workouts and track strengt
 
 **Windows x64.** Install [Kelani from the Microsoft Store](https://apps.microsoft.com/detail/9P8L4HZD8BFD?cid=kelani-github). To move your training history, export a JSON backup from your old installation and import it into the Windows app. Importing replaces any training data already in the Windows app.
 
-**Android 7.0 or later.** You can buy Kelani on [Google Play](https://play.google.com/store/apps/details?id=com.kelani.sbdtracker). For a free installation, download the APK from [official GitHub Releases](https://github.com/mburgosfr-star/kelani-sbd-tracker/releases/latest), or install through [IzzyOnDroid](https://apt.izzysoft.de/packages/com.kelani.sbdtracker) using a compatible F-Droid client such as Neo Store. Open the APK and follow Android’s installation prompts. The official package is `com.kelani.sbdtracker`; [verify the download and publisher](../VERIFY.md).
+Install Kelani from [Google Play](https://play.google.com/store/apps/details?id=com.kelani.sbdtracker&referrer=utm_source%3Dgithub_guide%26utm_medium%3Dreferral%26utm_campaign%3Dkelani_android) on Android 7.0 or later. The official package is `com.kelani.sbdtracker`; [verify the download and publisher](../VERIFY.md).
 
 On a new device, choose **Get started** to train offline. Enter a first name or nickname, or choose **Skip**. On the starting strength screen, tap **Unsure About Your Starting Weight?** to see how Kelani estimates your one-rep max (e1RM) from a set. For a new lift, you can enter a light set, for example with an empty bar. Kelani keeps the weight and reps you entered and uses the estimated maximum for planning. If you have no set to enter, use zero for weight and leave reps at one. Enter your starting strength, choose a training route and review the plan. **Start training** opens the dashboard.
 
 To restore an existing profile, choose **Import backup** on the welcome screen or, where available, **Sign in** with your Kelani Account. An existing local profile opens directly without repeating setup.
 
-Export an independent JSON backup before updating. Existing 2.x users can update a compatible installation normally. Do not uninstall the app to bypass an installation error. Installations delivered by Play open Google Play for updates and do not check GitHub for newer APKs. GitHub and IzzyOnDroid remain free secondary download options: GitHub APK updates are installed manually; a compatible F-Droid client can manage IzzyOnDroid updates. Their optional GitHub update checks are disabled by default. Kelani never installs updates itself. If the installation source cannot be determined, it offers Google Play rather than falling back to an APK. During the Play test, pause Obtainium or other APK updates for Kelani so they do not replace the Play-delivered version.
+Export an independent JSON backup before updating. Existing 2.x users can update a compatible installation normally. Do not uninstall the app to bypass an installation error. Installations delivered by Play open Google Play for updates and do not check GitHub for newer APKs. For existing direct installations, use your original update channel. Optional GitHub update checks are disabled by default. Kelani never installs updates itself. If the installation source cannot be determined, it offers Google Play rather than falling back to an APK. During the Play test, pause Obtainium or other APK updates for Kelani so they do not replace the Play-delivered version.
 
 Kelani 1.x and 2.x have different Android identities and can coexist. To migrate, export a JSON backup from 1.x, import it into 2.x and verify your data before removing the older app.
 
@@ -37,6 +37,8 @@ These are practical relative-strength bands with equally spaced thresholds. They
 Your level uses lifetime eStrength Max. Protection against a precision correction lowering an already attained level under these bands is saved with your records and backups. No strength record is inflated, and completed or started workouts are preserved. Future prescriptions use the resulting level.
 
 ### Training Calendar
+
+**What if I miss a day?** Open Dashboard to see the next unfinished workout or rest day. A new calendar week does not reset your cycle. If you have not completed a session today, the next day in your plan is scheduled for today. Later dates move with it.
 
 New users start with Smart Training. Choose **Training days per week** during setup or in the training focus settings. The default follows your level and route. A lower setting limits training sessions, including meet day, in any seven consecutive days of the plan. Kelani adds rest days and keeps the sessions in order. The cycle takes longer. A workout already underway stays in place. Select the route’s default again to remove the extra limit.
 
@@ -162,6 +164,10 @@ On Android, history is stored below `Kelani SBD Tracker/Automatic Backups/Histor
 
 ## Warm-ups and Work Sets
 
+**How do I review a lift?** In Program, open a completed or upcoming Smart workout. Expand a card to inspect the sets without logging anything. For a standard squat, bench press or deadlift, tap the information icon on the lift card. **Guide** shows the video and technique steps. **Records** shows your current 1RM and e1RM, even when viewing an older workout. **Recent** lists up to five sessions with successful work sets for that lift, newest first. Each line shows sets × reps × weight. Warm-ups, missed sets and skipped sets are excluded.
+
+On the Progressive SBD Route, open **Training Focus** on Dashboard to see which lifts drive progression and which provide extra practice or volume.
+
 Warm-ups prepare for the first work set or opening meet attempt. Automatically planned warm-ups use multiples of 10 kg and only 1, 3 or 5 repetitions. The final warm-up aims for about 85% of that weight and never exceeds 90%. From 40 kg onward, the final warm-up leaves at least 10 kg to the work set. Kelani skips an extra warm-up before sets of four or more repetitions if the 70 kg warm-up already leaves a final jump of at most 25 kg. Before a single, three warm-ups use 5/3/1 repetitions and four use 5/5/3/1, consistently across lifts and loads. Longer ladders distribute sets across the 5/3/1 groups, with extra sets assigned to the earlier groups. Before doubles or triples, two warm-ups use 5/3, three use 5/5/3 and four use 5/5/3/3. Longer ladders distribute sets evenly across the 5/3 groups, assigning any extra set to the group of five. Before sets of four or more reps, warm-ups retain their repetition floor. Recorded warm-ups and completed workouts keep their saved weights and repetitions.
 
 Before logging the first work set of a lift in your current Smart workout, choose **Add warm-up** on its card. Choose a weight in 10 kg steps from 20 kg up to the equipment limit and below the first work weight. Enter the reps and save. Kelani inserts the extra circle before the next heavier warm-up, leaving logged sets in place. Use **−** to remove the most recently added unfinished warm-up. Restarting clears added warm-ups. They apply only to this workout.
@@ -275,14 +281,14 @@ The header logo and version open **About & Updates** over the current screen. Cl
 
 **Share Kelani** is available after completing a meet or cycle, on strength-milestone dialogs, and in About & Updates. Review the image and download text before choosing **Share**. From About & Updates, the card shows your Dashboard’s 1RM and e1RM lift records and total, including any recent improvements shown for those records. Cycle cards include the cycle review and progress chart. Result cards use successful recorded sets and achievements, not planned or failed weights. Estimated records remain labeled e1RM. Meet totals require a successful result for all three lifts. Cards include your level, cycle and workout number and follow your interface language and weight unit. They exclude names, body measurements, notes and full training backups.
 
-On Android, choose an app and recipient in the system share sheet. The download address is shared as separate text with a clickable link, outside the image. The [download page](https://mburgosfr-star.github.io/kelani-sbd-tracker/) highlights a store when it recognizes the recipient’s platform. All download options stay visible. The receiving app decides how image and text appear. Canceling does not change your saved workout. In browsers that do not support image sharing, download the image and use **Copy download link** to include the text when you send it.
+On Android, choose an app and recipient in the system share sheet. The download address is shared as separate text with a clickable link, outside the image. The [download page](https://kelani.app/) highlights a store when it recognizes the recipient’s platform. All download options stay visible. The receiving app decides how image and text appear. Canceling does not change your saved workout. In browsers that do not support image sharing, download the image and use **Copy download link** to include the text when you send it.
 
-In **About & Updates**, select **What's new?** for the release highlights or **Contact** to open an email draft. **About Kelani** contains the GitHub project link. Direct Android installations also offer IzzyOnDroid there. Update options depend on your installation channel. **Support Kelani** remains a separate, optional GitHub Sponsors action. Completing training or reaching a milestone no longer prompts you to email feedback.
+In **About & Updates**, select **What's new?** for the release highlights or **Contact** to open an email draft. **About Kelani → Technical Information** contains the project link and, on Android, release verification details. Update options depend on your installation channel. **Support Kelani** remains a separate, optional GitHub Sponsors action. Completing training or reaching a milestone no longer prompts you to email feedback.
 
 ## Support and Desktop Downloads
 
 Report bugs and suggestions through [GitHub Issues](https://github.com/mburgosfr-star/kelani-sbd-tracker/issues). Do not attach personal training backups publicly.
 
-You can [support development through GitHub Sponsors](https://github.com/sponsors/mburgosfr-star?frequency=one-time). Contributions are optional, require GitHub sign-in and unlock no additional training features. GitHub and IzzyOnDroid downloads remain free.
+You can [support development through GitHub Sponsors](https://github.com/sponsors/mburgosfr-star?frequency=one-time). Contributions are optional, require GitHub sign-in and unlock no additional training features.
 
-Download Kelani for [Ubuntu](https://kelburgos.itch.io/kelani-sbd-tracker-ubuntu) or [Windows](https://apps.microsoft.com/detail/9P8L4HZD8BFD).
+Download Kelani for [Ubuntu](ubuntu-prototype.md#install-and-update-with-apt) or [Windows](https://apps.microsoft.com/detail/9P8L4HZD8BFD).

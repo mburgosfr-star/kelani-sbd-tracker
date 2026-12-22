@@ -115,9 +115,10 @@ test('VERIFY.md and README point at the real official download locations', () =>
   // "a github.com link", but the exact expected paths.
   expect(verify).toContain(`https://github.com/${REPO_SLUG}\``);
   expect(verify).toContain(`https://github.com/${REPO_SLUG}/releases\``);
-  expect(verify).toContain(`https://apt.izzysoft.de/packages/${packageName}\``);
-  expect(readme).toContain(`https://github.com/${REPO_SLUG}/releases/latest`);
-  expect(readme).toContain(`https://apt.izzysoft.de/packages/${packageName}`);
+  expect(verify).toContain(`https://apt.izzysoft.de/packages/${packageName}/\``);
+  expect(readme).toContain('https://kelani.app/');
+  expect(readme).toContain(`https://play.google.com/store/apps/details?id=${packageName}&`);
+  expect(readme).not.toMatch(/izzysoft|itch\.io|releases\/latest/i);
 
   const izzyPackages = new Set([
     ...findAllGroups(verify, IZZY_PACKAGE_PATTERN),

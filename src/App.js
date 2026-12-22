@@ -207,7 +207,6 @@ import {
 } from './whatsNew';
 import {
   GITHUB_RELEASES_URL,
-  IZZY_ON_DROID_URL,
   UPDATE_CHECK_CACHE_KEY,
   UPDATE_DISMISSED_VERSION_KEY,
   isFreshUpdateCheck,
@@ -1928,7 +1927,7 @@ export function DashboardWorkoutAction({ workout, t, onOpen, preview = false }) 
   );
 }
 
-export function DashboardFocus({ workout, t, benchPressVariant, dateLabel }) {
+export function DashboardFocus({ workout, t, weightUnit, benchPressVariant, dateLabel }) {
   if (!workout || workout.type === 'meet' || workout.completed) return null;
 
   const route = workout.smartIdealRoute;
@@ -1942,7 +1941,7 @@ export function DashboardFocus({ workout, t, benchPressVariant, dateLabel }) {
     else note = t.dashboardFocusRest;
   } else if (route?.stage === 'taper') {
     note = t.dashboardFocusTaper;
-  } else if (!roles.length) {
+  } else if (!roles.length && !(route?.progression && blocks.length)) {
     note = t.dashboardFocusGeneral;
   }
   const workSets = blocks.length ? blocks.flatMap(block => block.sets || []) : workout.sets || [];
@@ -1953,7 +1952,25 @@ export function DashboardFocus({ workout, t, benchPressVariant, dateLabel }) {
     <HelpSheet t={t} title={t.dashboardFocusTitle} moreLabel={t.dashboardFocusReadMore}>
       {dateLabel && <div className="focus-date">{dateLabel}</div>}
       {inProgress && workout.type !== 'rest' && <p>{t.dashboardFocusProgress}</p>}
-      {note ? <p>{note}</p> : roles.map(role => (
+      {note ? <p>{note}</p> : route?.progression ? blocks.map(block => {
+        const first = block.sets?.[0];
+        const main = block.smartPrescription?.progressionStage != null;
+        const cue = main ? t.dashboardFocusMain
+          : first?.reps >= 5 ? t.dashboardFocusVolume : t.dashboardFocusTechnique;
+        return (
+          <section key={block.lift}>
+            <h3>
+              <span style={{ color: getLiftThemeColor(block.lift) }}>
+                {workoutLiftBlockLabel(block, t, benchPressVariant)}
+              </span>
+              {first?.weight > 0 && first.reps > 0 && !first.weightLimitUnavailable &&
+                <span>{first.reps} × {formatWorkoutWeightFromKg(first.weight, weightUnit, t,
+                  block.lift, block.benchPressVariant || benchPressVariant)}</span>}
+            </h3>
+            <p>{cue}</p>
+          </section>
+        );
+      }) : roles.map(role => (
         <section key={role}>
           <h3>{blocks.filter(block => block.intensityRole === role).map(block => (
             <span key={block.lift} style={{ color: getLiftThemeColor(block.lift) }}>
@@ -3432,7 +3449,7 @@ function CooldownBlock({ cards, note, items = [], onToggleItem = () => {}, t, is
   const firstIncompleteIndex = cooldownItems.findIndex(item => !item.done);
 
   return (
-    <WorkoutCard enabled={cards} note={note} title={t.cooldownTitle} active={activeEnabled && firstIncompleteIndex >= 0}
+    <WorkoutCard enabled={cards} note={note} title={t.cooldownTitle} active={!isReadOnly && activeEnabled && firstIncompleteIndex >= 0}
       progress={cooldownItems.map(item => item.done)}
       summary={cooldownItems.map(item => t[item.labelKey] || item.name).filter(Boolean).join(' · ')}>
     <div style={{
@@ -4163,11 +4180,11 @@ export function WhatsNewModal({
   onClose,
 }) {
   const items = [
-    t.whatsNewProgressiveRouteItem,
-    t.whatsNewVolumeItem,
-    t.whatsNewCorrectionItem,
-    t.whatsNewMedalsItem,
-    t.whatsNewShareCardItem,
+    t.whatsNewRouteSyncItem,
+    t.whatsNewLiftGuideItem,
+    t.whatsNewWorkoutCardsItem,
+    t.whatsNewFocusItem,
+    t.whatsNewDownloadItem,
   ];
 
   return (
@@ -4306,9 +4323,6 @@ export function UpdatesSettingsModal({
               <button type="button" onClick={() => onOpenLink(GITHUB_RELEASES_URL)} style={modalActionButtonStyle()}>
                 {t.updateDownloadGitHub}
               </button>
-              <button type="button" onClick={() => onOpenLink(IZZY_ON_DROID_URL)} style={modalActionButtonStyle()}>
-                {t.updateDownloadIzzy}
-              </button>
             </div>
           )}
 
@@ -4390,9 +4404,6 @@ export function UpdateAvailableModal({
       <div className="kelani-button-grid" style={{ marginTop: 14 }}>
         <button type="button" onClick={() => onOpenLink(GITHUB_RELEASES_URL)} style={modalActionButtonStyle('primary')}>
           {t.updateDownloadGitHub}
-        </button>
-        <button type="button" onClick={() => onOpenLink(IZZY_ON_DROID_URL)} style={modalActionButtonStyle()}>
-          {t.updateDownloadIzzy}
         </button>
         <button type="button" onClick={onClose} style={compactModalActionButtonStyle('secondary', '0')}>
           {t.later}
@@ -5147,9 +5158,6 @@ function AboutSupportModals({
   ];
   const projectLinks = [
     { label: t.githubRepository, onClick: () => openLink('https://github.com/mburgosfr-star/kelani-sbd-tracker') },
-    !desktop && canCheckGitHubUpdates(updateChannel)
-      ? { label: t.izzyOnDroid, onClick: () => openLink(IZZY_ON_DROID_URL) }
-      : null,
     !desktop && {
       label: t.verifyRelease,
       onClick: () => openLink('https://github.com/mburgosfr-star/kelani-sbd-tracker/blob/main/VERIFY.md'),
@@ -5161,29 +5169,35 @@ function AboutSupportModals({
       {isOpen && projectOpen && (
         <SettingsModal back closeLabel={t.back} title={t.projectAndVerification} onClose={onProjectBack} zIndex={660} nested>
           <div style={{ display: 'grid', gap: 14 }}>
-            {desktop && <p>{t.desktopProfileInfo}</p>}
-            {facts.map(([label, value]) => (
-              <div key={label}>
-                <div style={{ color: THEME.muted, fontSize: responsiveFontSize(11), fontWeight: 800, textTransform: 'uppercase' }}>
-                  {label}
+            <p style={{ margin: 0 }}>{t.shareCardFooter}</p>
+            <p style={{ margin: 0, color: THEME.muted }}>{t.desktopProfileInfo}</p>
+            <details className="about-technical">
+              <summary>{t.aboutTechnical}</summary>
+              <div style={{ display: 'grid', gap: 14 }}>
+                {facts.map(([label, value]) => (
+                  <div key={label}>
+                    <div style={{ color: THEME.muted, fontSize: responsiveFontSize(11), fontWeight: 800, textTransform: 'uppercase' }}>
+                      {label}
+                    </div>
+                    <div style={{
+                      color: THEME.text,
+                      fontSize: responsiveFontSize(12),
+                      fontWeight: 700,
+                      lineHeight: 1.4,
+                      overflowWrap: 'anywhere',
+                      marginTop: 3,
+                    }}>{value}</div>
+                  </div>
+                ))}
+                <div className="kelani-button-grid">
+                  {projectLinks.map(item => (
+                    <SupportActionButton key={item.label} onClick={item.onClick}>
+                      {item.label}
+                    </SupportActionButton>
+                  ))}
                 </div>
-                <div style={{
-                  color: THEME.text,
-                  fontSize: responsiveFontSize(12),
-                  fontWeight: 700,
-                  lineHeight: 1.4,
-                  overflowWrap: 'anywhere',
-                  marginTop: 3,
-                }}>{value}</div>
               </div>
-            ))}
-            <div className="kelani-button-grid">
-              {projectLinks.map(item => (
-                <SupportActionButton key={item.label} onClick={item.onClick}>
-                  {item.label}
-                </SupportActionButton>
-              ))}
-            </div>
+            </details>
           </div>
         </SettingsModal>
       )}
@@ -6502,7 +6516,33 @@ function isExerciseGuideAvailableForLiftBlock(liftBlock, benchPressVariant = 'st
   return true;
 }
 
-function ExerciseGuideModal({ lift, t, onClose, isMeetDay }) {
+function recentGuideSessions(history, lift) {
+  const sessions = new Map();
+  for (const entry of history) {
+    if (entry?.lift !== lift || !isCompletedHistoryEntry(entry) || entry.manualMax ||
+        entry.seedMax || entry.completionOnly || entry.restDay) continue;
+    const snapshot = entry.workoutSnapshot || entry;
+    if (snapshot.completed === false) continue;
+    const block = snapshot.lifts?.find(item => item.lift === lift) ||
+      (!snapshot.lifts?.length && snapshot.lift === lift ? snapshot : null);
+    if (!isExerciseGuideAvailableForLiftBlock(block, snapshot.benchPressVariant || entry.benchPressVariant)) continue;
+    const groups = [];
+    for (const set of block.sets || []) {
+      if (!set?.done || set.failed || set.skipped || set.isWarmup || set.warmup ||
+          !(set.weight > 0 && set.reps > 0)) continue;
+      const previous = groups.at(-1);
+      if (previous?.weight === set.weight && previous.reps === set.reps) previous.count++;
+      else groups.push({ weight: set.weight, reps: set.reps, count: 1 });
+    }
+    const index = getAbsoluteWorkoutIndex(entry);
+    if (groups.length) sessions.set(index, { entry, groups, index });
+  }
+  return [...sessions.values()].sort((a, b) => b.index - a.index).slice(0, 5);
+}
+
+function ExerciseGuideModal({ lift, t, onClose, isMeetDay, history, records, weightUnit }) {
+  const [page, setPage] = useState('guide');
+  const recent = useMemo(() => page === 'recent' ? recentGuideSessions(history, lift) : [], [page, history, lift]);
   const guide = getExerciseGuide(lift, t);
   if (!guide) return null;
 
@@ -6519,6 +6559,31 @@ function ExerciseGuideModal({ lift, t, onClose, isMeetDay }) {
       }}>
         <SheetHeader title={guide.title} closeLabel={t.close} onClose={onClose} />
 
+        <div className="stats-tabs lift-guide-tabs">
+          {[['guide', t.exerciseGuide], ['records', t.liftRecords], ['recent', t.guideRecent]].map(([key, label]) => (
+            <button type="button" key={key} data-kelani-button-size="contextual"
+              aria-pressed={page === key} onClick={() => setPage(key)}>{label}</button>
+          ))}
+        </div>
+        {page === 'records' && <dl className="lift-guide-records">
+          {['oneRM', 'e1RM'].map(key => (
+            <div key={key}>
+              <dt>{t[key]}</dt>
+              <dd>{records?.[key] > 0 ? formatEstimatedWeightFromKg(records[key], weightUnit) : '−'}</dd>
+            </div>
+          ))}
+        </dl>}
+        {page === 'recent' && (recent.length ? <ol className="lift-guide-recent">
+          {recent.map(({ entry, groups, index }) => (
+            <li key={index}>
+              <strong>{t.cycle} {getEntryCycle(entry)} · {t.workout} {getEntryWorkoutNumber(entry)}</strong>
+              {groups.map((group, i) => <div key={i}>
+                {group.count} × {group.reps} × {formatWeightFromKg(group.weight, weightUnit)}
+              </div>)}
+            </li>
+          ))}
+        </ol> : <p>{t.guideNoSets}</p>)}
+        {page === 'guide' && <>
         {!isMeetDay && t.setSequenceHelp && <p>{t.setSequenceHelp}</p>}
         {guide.videoSrc ? (
           <div style={{
@@ -6585,6 +6650,7 @@ function ExerciseGuideModal({ lift, t, onClose, isMeetDay }) {
           </ul>
         </div>
 
+        </>}
       </AdaptiveDialogPanel>
     </SheetOverlay>
   );
@@ -7528,6 +7594,7 @@ function reducedLoadSummary(workout, t) {
 function FooterIcon({ name }) {
   const paths = {
     restart: 'M3 4v6h6 M3 10a9 9 0 1 1 2 8',
+    complete: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M8 12l3 3 5-6',
     load: 'M2 12h20 M3 9v6 M6 6v12 M18 6v12 M21 9v6',
     setup: 'M3 7h3m4 0h11M3 17h11m4 0h3 M10 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M18 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
   };
@@ -7589,6 +7656,7 @@ export function WorkoutActions({ correctionAction, workout, workoutSetup, onSave
     ? <WorkoutSetupSection inWorkout lifts={workout.lifts?.map(block => block.lift)} workoutSetup={workoutSetup} onSave={onSaveSetup} t={t} /> : null;
   const secondary = [restart, adjust, setup].filter(Boolean);
   const inline = secondary.length === 2;
+  const compactCompletion = inline && !isReadOnly && children.props.children === t.completeWorkout;
   return (
     <div className="kelani-button-grid workout-actions" data-testid="workout-actions" data-inline-completion={inline} style={{
       display: 'flex', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'stretch',
@@ -7598,7 +7666,14 @@ export function WorkoutActions({ correctionAction, workout, workoutSetup, onSave
     }}>
       {inline && secondary[0]}
       <div className="workout-completion-slot">
-        {React.cloneElement(children, { style: { ...children.props.style, margin: 0 } })}
+        {React.cloneElement(children, {
+          style: { ...children.props.style, margin: 0 },
+          ...(compactCompletion && {
+            'aria-label': t.completeWorkout,
+            className: 'workout-finish',
+            children: <><FooterIcon name="complete" /><span>{t.footerComplete}</span></>,
+          }),
+        })}
         {correctionAction}
       </div>
       {inline ? secondary[1] : <>{restart}{adjust}{setup}</>}
@@ -7616,7 +7691,7 @@ function WorkoutWeightLimitNotice({ workout, t }) {
 }
 
 export function CurrentWorkout({
-  history = [], onNoteChange, correction,
+  history = [], onNoteChange, correction, liftRecords,
   trainingModel = TRAINING_MODELS.CLASSIC, workout, currentCycle, totalWorkouts, onRestart, onSaveSetup, onTogglePrepItem, onToggleWarmup, onWarmupWeight, onExtraWarmup, onExtraSet, weightLimits, onToggleSet, onMarkSetFailed, onRestoreSetWeight, onToggleAccessorySet, onMarkAccessorySetFailed, onRestoreAccessoryWeight, onToggleCooldownItem, onToggleMeetWarmup, onToggleMeetSet, onMarkLiftBlockSetFailed, onRestoreLiftBlockSetWeight, onLiftBlockWeightChange, onWeightChange, onAccessoryWeightChange, onToggleWeightLimit, onComplete, onViewAll, onActivateWorkout, onChooseReturnTraining, daysSinceLastWorkout = null, canChangeReturnTraining = false, showNewCycle, newCyclePRs, onStartNewCycle, isReadOnly, t, weightUnit = WEIGHT_UNITS.KG, benchPressVariant = 'standard', preparationMode = 'basicFirst', workoutSetup = null, timer, setTimer, startTimer , onShowPlateCalculator, athleteLevel, eStrengthRatio, eStrengthMax, latestBodyWeight, currentE1RMs = {}, meetProjectionDateLabel = '', scheduledDateKey = '', scheduleToday = new Date(), language = 'en' }) {
   const smartModel = isSmartTrainingModel(trainingModel);
   const effectiveBenchPressVariant = workout?.type === 'meet' ? 'standard' : benchPressVariant;
@@ -7626,8 +7701,9 @@ export function CurrentWorkout({
   const [selectedMainLift, setSelectedMainLift] = useState(null);
   const [selectedAccessory, setSelectedAccessory] = useState(null);
   const groups = workout?.accessories || [];
-  const cards = smartModel && workout?.type === 'training' && !isReadOnly;
-  const openLifts = cards ? (workout.lifts || []).filter(block =>
+  const cards = smartModel && workout?.type === 'training';
+  const editableCards = cards && !isReadOnly;
+  const openLifts = editableCards ? (workout.lifts || []).filter(block =>
     block.warmups?.some(set => !set.done) || block.sets?.some(set => !set.done)) : [];
   const preferredLift = selectedMainLift && selectedMainLift.cycle === currentCycle && selectedMainLift?.number === workout?.number &&
     openLifts.some(block => block.lift === selectedMainLift.lift) ? selectedMainLift.lift : null;
@@ -7636,14 +7712,14 @@ export function CurrentWorkout({
   function noteFor(id, title) {
     if (!smartModel || workout.type !== 'training') return null;
     const text = exerciseNoteText(workout, id);
-    if ((!cards || !onNoteChange) && !text.trim()) return null;
+    if ((!editableCards || !onNoteChange) && !text.trim()) return null;
     return <ExerciseNote t={t} title={title} text={text} previous={previousNotes.get(id)}
-      onChange={cards && onNoteChange ? value => onNoteChange(id, value) : null} />;
+      onChange={editableCards && onNoteChange ? value => onNoteChange(id, value) : null} />;
   }
   function liftNote(block) {
     return noteFor(liftNoteId(block, effectiveBenchPressVariant), workoutLiftBlockLabel(block, t, effectiveBenchPressVariant));
   }
-  const canChooseAccessory = cards;
+  const canChooseAccessory = editableCards;
   const openGroup = group => group.done?.some(done => !done);
   const groupId = (group, index) => JSON.stringify([currentCycle, workout.number, group.key ?? index]);
   const selectedIndex = canChooseAccessory
@@ -7663,7 +7739,7 @@ export function CurrentWorkout({
   }
 
   function isTimerFor(placement) {
-    if (!timer || !timer.placement) return false;
+    if (isReadOnly || !timer || !timer.placement) return false;
     if (timer.placement.workoutNumber !== workout.number) return false;
 
     return Object.keys(placement).every(key => {
@@ -7909,12 +7985,12 @@ export function CurrentWorkout({
     const scheduledLifts = workout.lifts.map(block => block.lift);
     function logPreparation(index, skip) {
       const key = workoutPrepItems[index].labelKey;
-      const shared = cards && scheduledLifts.filter(lift =>
+      const shared = editableCards && scheduledLifts.filter(lift =>
         workoutSetup?.preparation?.byLift?.[lift]?.some(item => item.key === key)).length > 1;
       if (shared) return onTogglePrepItem(index, Boolean(skip), owners[index]);
       return skip ? onTogglePrepItem(index, true) : onTogglePrepItem(index);
     }
-    const activeStep = getActiveMultiLiftStep(workout, cards ? workoutSetup : null, preparationMode, owners, preferredLift);
+    const activeStep = getActiveMultiLiftStep(workout, editableCards ? workoutSetup : null, preparationMode, owners, preferredLift);
     const allPrepDone = workoutPrepItems.every(item => item.done);
     const allWarmupsDone = (workout.lifts || []).every(liftBlock =>
       (liftBlock.warmups || []).every(warmup => warmup.done)
@@ -7937,6 +8013,9 @@ export function CurrentWorkout({
           <ExerciseGuideModal
             isMeetDay={isMeetDay}
             lift={selectedExerciseGuideLift}
+            history={history}
+            records={liftRecords?.[selectedExerciseGuideLift]}
+            weightUnit={weightUnit}
             t={t}
             onClose={() => setSelectedExerciseGuideLift(null)}
           />
@@ -7977,7 +8056,7 @@ export function CurrentWorkout({
           ? meetWorkoutLiftCollectionStyle()
           : { display: 'flex', flexDirection: 'column' }}>
           {(workout.lifts || []).map((liftBlock, li) => {
-          const prepIndices = preparationIndices(workout, cards ? workoutSetup : null, owners, liftBlock.lift);
+          const prepIndices = preparationIndices(workout, editableCards ? workoutSetup : null, owners, liftBlock.lift);
           const firstIncompleteWarmup = (liftBlock.warmups || []).findIndex(w => !w.done);
           const firstIncompleteSet = (liftBlock.sets || []).findIndex(s => !s.done);
           const allWarmupsDone = (liftBlock.warmups || []).every(w => w.done);
@@ -8031,7 +8110,7 @@ export function CurrentWorkout({
                 ? meetWorkoutLiftBlockStyle()
                 : activeWorkoutLiftBlockStyle()}
             >
-              <WorkoutCard enabled={cards} note={liftNote(liftBlock)} active={activeStep?.liftIndex === li}
+              <WorkoutCard enabled={cards} note={liftNote(liftBlock)} active={!isReadOnly && activeStep?.liftIndex === li}
                 {...(cards && liftCardProps(workout, liftBlock, t, weightUnit, effectiveBenchPressVariant,
                   prepIndices.map(index => workoutPrepItems[index])))}
                 onSelect={openLifts.length > 1 && openLifts.includes(liftBlock)
@@ -8352,7 +8431,7 @@ export function CurrentWorkout({
                   onSkip={() => handleToggle(() => logPreparation(activeStep.index, true))} />
               )}
               </WorkoutLiftGrid>
-              {cards && !workout.completed && <ExtraSetControls block={liftBlock} t={t} weightUnit={weightUnit}
+              {editableCards && !workout.completed && <ExtraSetControls block={liftBlock} t={t} weightUnit={weightUnit}
                 benchPressVariant={effectiveBenchPressVariant}
                 maximum={getLiftWeightLimit(liftBlock.lift, weightLimits, latestBodyWeight)}
                 onWarmup={onExtraWarmup && (entry => onExtraWarmup(li, entry))}
@@ -8493,7 +8572,7 @@ export function CurrentWorkout({
       {renderActivateWorkoutCard()}
       <WorkoutWeightLimitNotice workout={workout} t={t} />
 
-      <WorkoutCard enabled={cards} note={liftNote(workout)} active={!allDone}
+      <WorkoutCard enabled={cards} note={liftNote(workout)} active={!isReadOnly && !allDone}
         {...(cards && liftCardProps(workout, workout, t, weightUnit, effectiveBenchPressVariant, workout.prepItems || []))}
         timerVisible={isTimerFor({ type: 'warmup' }) || isTimerFor({ type: 'main' })}>
       {(workout.prepItems || []).length > 0 && (
@@ -16405,11 +16484,12 @@ const dashboardUsesExpandedLayout = shouldUseExpandedDashboardLayout({
   meetState: dashboardMeetState,
   compact: dashboardUsesCompactLayout,
 });
-const dashboardSuggestedMeetPlan = buildSuggestedMeetPlan({
+const liftRecords = {
   Squat: { oneRM: best1RMs.Squat, e1RM: bestE1RMs.Squat },
   Bench: { oneRM: best1RMs.Bench, e1RM: bestE1RMs.Bench },
   Deadlift: { oneRM: best1RMs.Deadlift, e1RM: bestE1RMs.Deadlift },
-}, { trainingModel, weightRounding, manualAttempts: meetPlannerAttempts, startedMeet: dashboardCurrentWorkout });
+};
+const dashboardSuggestedMeetPlan = buildSuggestedMeetPlan(liftRecords, { trainingModel, weightRounding, manualAttempts: meetPlannerAttempts, startedMeet: dashboardCurrentWorkout });
 const displayedWorkoutNumber = dashboardPreview ? dashboardDay.number : programPreview ? programPreview.workout.number : screen === 'current'
   ? (workouts[selectedIndex]?.number || currentIndex + 1)
   : screen === 'completed' ? (completedWorkout?.number || currentIndex + 1)
@@ -16458,6 +16538,7 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
       {profileSyncEntry()}
       {screen === 'current' && (
         <CurrentWorkout
+          liftRecords={liftRecords}
           correction={{ prs, oneRMs, onSave: saveWorkoutCorrection }}
           history={history}
           onNoteChange={(id, text) => setWorkouts(plan => plan.map((item, index) => {
@@ -16573,7 +16654,7 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
 
     {isSmartTrainingModel(trainingModel) && !dashboardMeetState.isMeetDay && (
       <div style={{ minHeight: 44 }}>
-        <DashboardFocus key={`${currentCycle}-${currentIndex}-${dayOffset}`} workout={dashboardDay}
+        <DashboardFocus key={`${currentCycle}-${currentIndex}-${dayOffset}`} workout={dashboardDay} weightUnit={weightUnit}
           dateLabel={dashboardScheduleDateLabel} t={t} benchPressVariant={benchPressVariant} />
       </div>
     )}
@@ -17489,7 +17570,7 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
       />
 
 {shareCard && (
-  <AchievementShareModal card={shareCard} t={t} onClose={() => setShareCard(null)}
+  <AchievementShareModal nested={showAboutUpdates || Boolean(activeMilestoneCelebration)} card={shareCard} t={t} onClose={() => setShareCard(null)}
     Modal={SettingsModal} buttonStyle={compactModalActionButtonStyle} />
 )}
 

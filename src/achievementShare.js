@@ -1,7 +1,7 @@
 import { buildCycleReview, cycleHighlights } from './cycleReview';
 import { formatWeightFromKg, formatEstimatedWeightFromKg, formatDecimalDisplay } from './workoutUnits';
 
-export const KELANI_DOWNLOAD_URL = 'https://mburgosfr-star.github.io/kelani-sbd-tracker/';
+export const KELANI_DOWNLOAD_URL = 'https://kelani.app/';
 const colors = { Squat: '#ff5c45', Bench: '#ff8a3d', Deadlift: '#ffd166' };
 const success = set => set.done && !set.failed && !set.skipped && Number(set.weight) > 0 && Number(set.reps) > 0;
 

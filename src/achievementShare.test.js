@@ -34,7 +34,7 @@ test.each(['en', 'nl', 'ca'])('milestone and generic cards use localized copy in
   expect(card.rows[0].gain).toMatch(/^\+.* kg$/);
   expect(card.rows[1].label).toBe(`${t.total} e1RM`);
   expect(card.rows[2].value).toBe(t.athleteLevelIntermediate);
-  expect(achievementShareText(card)).toContain('https://mburgosfr-star.github.io/kelani-sbd-tracker/');
+  expect(achievementShareText(card)).toContain('https://kelani.app/');
   expect(buildAchievementCard({ t }).footer).toBe(t.shareCardFooter);
   expect(buildAchievementCard({ t, kind: 'rest' }).rows).toEqual([]);
 });

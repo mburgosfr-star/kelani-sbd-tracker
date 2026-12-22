@@ -2881,8 +2881,12 @@ test('settings combines About and Updates in one modal', async () => {
   expect(screen.getByRole('heading', { name: 'About Kelani' })
     .closest('.sheet-overlay').style.zIndex).toBe('660');
   expect(screen.queryByRole('button', { name: 'Support' })).not.toBeInTheDocument();
+  const details = screen.getByText(translations.en.aboutTechnical);
+  expect(details.closest('details').open).toBe(false);
+  fireEvent.click(details);
+  expect(details.closest('details').open).toBe(true);
   expect(screen.getByRole('button', { name: 'GitHub repo' })).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'IzzyOnDroid (NeoStore)' })).toBeInTheDocument();
+  expect(screen.queryByText('IzzyOnDroid (NeoStore)')).not.toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Verify release' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Back' })).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Close' })).not.toBeInTheDocument();
@@ -2900,7 +2904,6 @@ test('settings combines About and Updates in one modal', async () => {
   const projectActionButtons = [
     'Verify release',
     'GitHub repo',
-    'IzzyOnDroid (NeoStore)',
   ].map(name => screen.getByRole('button', { name }));
   expect(new Set(projectActionButtons.map(button => button.style.minHeight)))
     .toEqual(new Set(['var(--kelani-button-height)']));
