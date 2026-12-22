@@ -3043,7 +3043,9 @@ test('Program opens the whole timeline around the current workout and lets the u
       currentIndex={currentIndex} trainingModel="smart" t={translations.en} />;
     const view = render(program(4));
     const list = screen.getByTestId('screen-scroll-content');
-    expect(list.previousElementSibling).toBe(screen.getByRole('heading', { level: 1 }));
+    const calendar = screen.getByRole('group', { name: translations.en.programCalendar });
+    expect(calendar.previousElementSibling).toBe(screen.getByRole('heading', { level: 1 }));
+    expect(list.previousElementSibling).toBe(calendar);
     expect(within(list).getAllByRole('button')).toHaveLength(12);
     expect(screen.queryByRole('button', { name: /Show (all|fewer) workouts/i })).not.toBeInTheDocument();
 

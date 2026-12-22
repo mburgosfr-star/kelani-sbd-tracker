@@ -1,6 +1,7 @@
 import { progressiveSessions, validProgression } from './progressiveSbd';
 import WorkoutCorrectionSheet, { liftNoteId } from './WorkoutCorrectionSheet';
 import HelpSheet, { AppSheet } from './HelpSheet';
+import ProgramCalendar from './ProgramCalendar';
 import SheetHeader, { SheetOverlay } from './SheetHeader';
 import { splitFocus, combineFocus, readFocus, storeFocus, activePriority } from './smartLiftPriority';
 import { PROGRAM_VERSION, checkDraft } from './openWorkoutSync';
@@ -14,7 +15,7 @@ import { createPortal } from 'react-dom';
 import restDayImage from './assets/rest-day.webp';
 import WeightLimitsEditor from './WeightLimitsEditor';
 import { applyWorkoutWeightLimits, createWorkoutWeightLimiter, EMPTY_WEIGHT_LIMITS, latestLimitBodyWeight,
-  getLiftWeightLimit, normalizeWeightLimits, isValidWeightLimits, setWorkoutWeightLimitDisabled } from './weightLimits';
+  estimateCompensatedReps, getLiftWeightLimit, normalizeWeightLimits, isValidWeightLimits, setWorkoutWeightLimitDisabled } from './weightLimits';
 import { createProgramForecast } from './programForecast';
 import { buildProgramTimeline, getProgramForecastWindow } from './programTimeline';
 import AdaptiveDialogPanel from './AdaptiveDialogPanel';
@@ -29,7 +30,7 @@ import { PROFILE_SYNC_PREFERENCE_KEY, readProfileSyncPreference, restoreProfileS
 import { getProfileSyncErrorKey, PROFILE_SYNC_RECOVERY_KEY, synchronizeInitialProfile } from './initialProfileSync';
 import { responsiveFontSize } from './responsiveTypography';
 import { getDesktopBridge, isDesktopRuntime, DESKTOP_AUTOMATIC_BACKUP_PATH } from './desktopRuntime';
-import { BOTTOM_NAV_SPACE, APP_HEADER_SPACE, NAV_DIVIDER_INSET, screenContentPadding } from './appChromeLayout';
+import { BOTTOM_NAV_SPACE, APP_HEADER_SPACE, NAV_DIVIDER_INSET, SCREEN_HORIZONTAL_INSET, SCREEN_VERTICAL_INSET, screenContentPadding } from './appChromeLayout';
 import { WORKOUT_GRID_COLUMNS } from './workoutGridPolicy';
 import CycleCompletedScreen from './CycleCompletedScreen';
 import AchievementShareModal from './AchievementShareModal';
@@ -2049,6 +2050,9 @@ export function programScreenStyle() {
   // Reset the old viewport-sized minimum as well as the height. Otherwise the
   // inherited minimum pushes the last rows beneath the fixed navigation.
   return fixedChromeScreenStyle({
+    '--program-divider': SUBTLE_DIVIDER,
+    '--program-gutter': SCREEN_HORIZONTAL_INSET,
+    '--program-inset': SCREEN_VERTICAL_INSET,
     ...responsiveContentScreenStyle(),
   });
 }
@@ -6011,6 +6015,15 @@ function getPlateCalculatorWeightLimitNote(set, t, weightUnit) {
   const targetReps = set.plannedReps ?? set.reps;
   if (!(original.reps > 0 && targetReps > original.reps) || set.failed || set.skipped) return weightChange;
 
+  if (set.weightLimitRepCapped && set.weight > 0) {
+    const estimate = estimateCompensatedReps(original, set.weight);
+    if (estimate > targetReps) {
+      return weightChange + ' ' + t.plateCalculatorRepCap
+        .replace('{original}', original.reps)
+        .replace('{estimate}', estimate)
+        .replace('{limit}', targetReps);
+    }
+  }
   const repsChange = t.plateCalculatorLimitRepsChange
     .replace('{original}', original.reps)
     .replace('{adjusted}', targetReps);
@@ -7684,9 +7697,13 @@ export function WorkoutActions({ correctionAction, workout, workoutSetup, onSave
 
 function WorkoutWeightLimitNotice({ workout, t }) {
   const sets = (workout.lifts?.length ? workout.lifts : [workout]).flatMap(block => block.sets || []);
-  if (!sets.some(set => set.weightLimitUnavailable)) return null;
+  const unavailable = sets.some(set => set.weightLimitUnavailable);
+  const capped = sets.some(set => set.weightLimitRepCapped && set.weightLimitPrescription && !set.weightLimitDisabled);
+  if (!unavailable && !capped) return null;
   return <p style={{ textAlign: 'center', margin: '8px 0', fontSize: 'inherit' }}>
-    {t.weightLimitUnavailable}
+    {unavailable && t.weightLimitUnavailable}
+    {unavailable && capped && <br />}
+    {capped && t.weightLimitRepCapped}
   </p>;
 }
 
@@ -10700,6 +10717,23 @@ export function AllWorkouts({ workouts, timeline = null, planningUnavailable = f
     return () => window.removeEventListener('resize', centerCurrentWorkout);
   }, [currentCard]);
 
+  const describeEntry = entry => {
+    const { workout, idx } = entry;
+    const entryCycle = entry.cycle || currentCycle;
+    const isFuture = Boolean(entry.projected) || (smartModel && idx > currentIndex);
+    return {
+      entryCycle, isFuture, code: `C${entryCycle}W${workout.number}`,
+      isSelectable: isFuture || entryCycle !== currentCycle || !smartModel || workout.smartSelectable !== false,
+      isDone: (entryCycle === currentCycle && completedWorkoutNumberSet.has(Number(workout.number))) || Boolean(workout.completed),
+    };
+  };
+  const selectEntry = entry => {
+    if (!describeEntry(entry).isSelectable) return;
+    if (timeline) onSelect(entry.idx, entry);
+    else onSelect(entry.idx);
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  };
+
   return (
     <div style={programScreenStyle()}>
 
@@ -10806,6 +10840,13 @@ export function AllWorkouts({ workouts, timeline = null, planningUnavailable = f
         ? (workouts[currentIndex]?.smartIdealRoute?.progression ? t.progressiveSbd : getSmartProgramTitle(trainingFocus, t, athleteLevel))
         : getProgramProfileTitle(programProfile, t)} />
 
+      {smartModel && <ProgramCalendar Panel={SettingsModal} t={t} language={language}
+        today={typeof scheduleToday === 'string' ? scheduleToday : localDateKey(scheduleToday)}
+        choose={selectEntry} renderTitle={workout => <ProgramWorkoutTitleRows {...{ workout, t, benchPressVariant }} />}
+        entries={() => workoutEntries.flatMap(entry => {
+          const { code, isDone, isSelectable } = describeEntry(entry);
+          return isSelectable ? [{ entry, code, done: isDone, dateKey: scheduleDateKeys[entry.idx] }] : [];
+        })} />}
       {planningUnavailable && <p role="alert" style={{ color: THEME.red, fontSize: responsiveFontSize(14), margin: '4px 0 12px' }}>{t.programPlanningError}</p>}
       <div ref={programListRef} data-testid="screen-scroll-content" className="kelani-program-list" style={windowed ? { overflowAnchor: 'auto' } : undefined}>
         <div ref={programEntriesRef} className="kelani-program-entries">
@@ -10818,17 +10859,10 @@ export function AllWorkouts({ workouts, timeline = null, planningUnavailable = f
 
           {workoutEntries.map((entry, position) => {
             const { workout, idx } = entry;
-            const entryCycle = entry.cycle || currentCycle;
-            const code = `C${entryCycle}W${workout.number}`;
+            const { entryCycle, code, isFuture, isSelectable, isDone } = describeEntry(entry);
             const deferred = windowed && Math.abs(position - activePosition) > 4 &&
               !nearby.has(code) && focusedCode !== code;
             const isCurrent = entryCycle === currentCycle && idx === currentIndex;
-            const isFuture = Boolean(entry.projected) || (smartModel && idx > currentIndex);
-            // Future plans can be inspected without activating their training slot.
-            const isSelectable = entry.projected || entryCycle !== currentCycle || !smartModel || (
-              isFuture || workout.smartSelectable !== false
-            );
-            const isDone = (entryCycle === currentCycle && completedWorkoutNumberSet.has(Number(workout.number))) || Boolean(workout.completed);
             return (
               <div
                 key={entry.key || code}
@@ -10842,16 +10876,9 @@ export function AllWorkouts({ workouts, timeline = null, planningUnavailable = f
                 onKeyDown={event => {
                   if (!isSelectable || !['Enter', ' '].includes(event.key)) return;
                   event.preventDefault();
-                  if (timeline) onSelect(idx, entry);
-                  else onSelect(idx);
-                  window.scrollTo({ top: 0, behavior: 'auto' });
+                  selectEntry(entry);
                 }}
-                onClick={() => {
-                  if (!isSelectable) return;
-                  if (timeline) onSelect(idx, entry);
-                  else onSelect(idx);
-                  window.scrollTo({ top: 0, behavior: 'auto' });
-                }}
+                onClick={() => selectEntry(entry)}
                 className="kelani-program-card"
                 data-future={isFuture || undefined}
                 data-workout-code={code}

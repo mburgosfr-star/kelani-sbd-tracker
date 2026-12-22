@@ -1,0 +1,74 @@
+.program-month button {
+  font: inherit;
+  font-weight: 700;
+  min-height: 44px !important;
+  border-radius: 12px;
+  color: #fff4e8;
+  background: #282421;
+  border: 1px solid #49403a;
+  padding: 0;
+  cursor: pointer;
+}
+.program-week {
+  display: grid;
+  grid-template-columns: minmax(44px, 1.3fr) repeat(7, minmax(0, 1fr));
+  flex: none;
+  padding-bottom: 8px;
+  margin-bottom: var(--program-inset);
+  margin-inline: calc(0px - var(--program-gutter));
+  padding-inline: var(--program-gutter);
+  border-bottom: var(--program-divider);
+}
+.program-week button[data-kelani-button-size] {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  min-height: 50px;
+  border: none;
+  border-radius: 10px;
+  padding: 0;
+  background: transparent;
+  color: #fff4e8;
+  line-height: 1.1;
+  font-family: inherit;
+  font-size: 16px;
+  cursor: pointer;
+}
+.program-week button.week-month {
+  color: #ffa65d;
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: capitalize;
+  border-right: 1px solid #39332e;
+  border-radius: 0;
+  margin-right: 3px;
+}
+.program-week small { font-size: 11px; color: #cabbaf; text-transform: uppercase; }
+.program-week button:disabled { opacity: .48; cursor: default; }
+.program-week button[aria-current] { background: #392519; color: #ffad68; box-shadow: inset 0 0 0 1px #ff913e; opacity: 1; }
+.program-week button[aria-current] small { color: inherit; }
+.program-week button:enabled:active { background: #493328; }
+.week-marks { display:flex; gap:3px; height:5px; }
+.week-marks i { width:5px; border-radius:50%; background:#ffa65d; }
+.week-marks .finished { background:#81dfb5; }
+.week-marks .recovery { background:#99ccff; width:8px; height:2px; margin-top:2px; border-radius:2px; }
+.program-month { width:100%; min-width:0; }
+.month-nav,.month-key {display:flex;align-items:center;justify-content:space-between;gap:6px}
+.month-nav button,.program-month .month-today {min-width:44px;color:#ffa65d;font-size:26px}
+.month-nav strong,.month-today {text-transform:capitalize}
+.month-grid {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:12px 0}
+.month-grid small {text-align:center;color:#c5bab1;padding-bottom:5px}
+.month-grid button {font-size:16px;line-height:20px;min-width:0}
+.month-grid button div {font-size:12px;line-height:12px;height:12px}
+.month-grid button:disabled {background:transparent;color:#968e86;border-color:transparent;cursor:default}
+.month-grid button[aria-current],.month-grid button[aria-expanded=true] {border:2px solid #ff993f;color:#ffb36b}
+.program-month .finished {color:#81dfb5}
+.program-month .recovery {color:#99ccff}
+.program-month .planned {color:#ffa65d}
+.month-key {flex-wrap:wrap;font-size:14px;color:#e3d8cd;justify-content:space-evenly}
+.month-key span {white-space:nowrap}
+.month-choices {display:grid;gap:6px;margin-top:12px}
+.program-month .month-today {display:block;margin:10px auto 0;font-size:16px;padding:0 16px}

@@ -7,6 +7,7 @@ export const APP_HEADER_SPACE = BOTTOM_NAV_SPACE;
 export const NAV_DIVIDER_INSET = 'clamp(4px, 0.7dvh, 6px)';
 export const SCREEN_VERTICAL_INSET = 'clamp(10px, 1.8dvh, 18px)';
 export const SCREEN_BOTTOM_INSET = `calc(${SCREEN_VERTICAL_INSET} - ${NAV_DIVIDER_INSET})`;
-export function screenContentPadding(horizontal = 'clamp(14px, 4vw, 20px)') {
+export const SCREEN_HORIZONTAL_INSET = 'clamp(14px, 4vw, 20px)';
+export function screenContentPadding(horizontal = SCREEN_HORIZONTAL_INSET) {
   return `${SCREEN_VERTICAL_INSET} ${horizontal} ${SCREEN_BOTTOM_INSET}`;
 }
