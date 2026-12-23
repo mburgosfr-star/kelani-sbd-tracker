@@ -2521,7 +2521,15 @@ const RESPONSIVE_WORKOUT_UI = Object.freeze({
 
 
 
-function RestTimer({ seconds, endTime, onDismiss, t }) {
+export function adjustRestTimer(timer, delta, now = Date.now()) {
+  if (!timer || ![10, -10].includes(delta) || timer.endTime <= now) return timer;
+  const endTime = timer.endTime + delta * 1000;
+  const seconds = timer.seconds + delta;
+  if (endTime <= now || seconds <= 0) return timer;
+  return { ...timer, endTime, seconds };
+}
+
+export function RestTimer({ seconds, endTime, onAdjust, t }) {
   const [remaining, setRemaining] = useState(() => Math.max(0, Math.ceil(((endTime || Date.now() + seconds * 1000) - Date.now()) / 1000)));
   const intervalRef = useRef(null);
   const timeoutRef = useRef(null);
@@ -2606,16 +2614,19 @@ function RestTimer({ seconds, endTime, onDismiss, t }) {
     );
   }
 
+  function adjustment(delta, label) {
+    return (
+      <button type="button" className="rest-adjust" data-kelani-button-size="contextual"
+        aria-label={label} disabled={remaining + delta <= 0}
+        onClick={() => onAdjust(delta)}>
+        {delta < 0 ? '−10' : '+10'} s
+      </button>
+    );
+  }
+
   return (
-    <div style={{
-      background: 'transparent',
-      padding: '12px 16px',
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: 14,
-      color: '#ffffff'
-    }}>
+    <div className="rest-countdown">
+      {adjustment(-10, t.shortenRest)}
       <svg width="54" height="54" style={{ transform: 'rotate(-90deg)' }}>
         <circle cx="27" cy="27" r="24" fill="none" stroke={THEME.border} strokeWidth="5" />
         <circle
@@ -2647,6 +2658,7 @@ function RestTimer({ seconds, endTime, onDismiss, t }) {
           {t.restTime}
         </div>
       </div>
+      {adjustment(10, t.extendRest)}
     </div>
   );
 }
@@ -7709,7 +7721,7 @@ function WorkoutWeightLimitNotice({ workout, t }) {
 
 export function CurrentWorkout({
   history = [], onNoteChange, correction, liftRecords,
-  trainingModel = TRAINING_MODELS.CLASSIC, workout, currentCycle, totalWorkouts, onRestart, onSaveSetup, onTogglePrepItem, onToggleWarmup, onWarmupWeight, onExtraWarmup, onExtraSet, weightLimits, onToggleSet, onMarkSetFailed, onRestoreSetWeight, onToggleAccessorySet, onMarkAccessorySetFailed, onRestoreAccessoryWeight, onToggleCooldownItem, onToggleMeetWarmup, onToggleMeetSet, onMarkLiftBlockSetFailed, onRestoreLiftBlockSetWeight, onLiftBlockWeightChange, onWeightChange, onAccessoryWeightChange, onToggleWeightLimit, onComplete, onViewAll, onActivateWorkout, onChooseReturnTraining, daysSinceLastWorkout = null, canChangeReturnTraining = false, showNewCycle, newCyclePRs, onStartNewCycle, isReadOnly, t, weightUnit = WEIGHT_UNITS.KG, benchPressVariant = 'standard', preparationMode = 'basicFirst', workoutSetup = null, timer, setTimer, startTimer , onShowPlateCalculator, athleteLevel, eStrengthRatio, eStrengthMax, latestBodyWeight, currentE1RMs = {}, meetProjectionDateLabel = '', scheduledDateKey = '', scheduleToday = new Date(), language = 'en' }) {
+  trainingModel = TRAINING_MODELS.CLASSIC, workout, currentCycle, totalWorkouts, onRestart, onSaveSetup, onTogglePrepItem, onToggleWarmup, onWarmupWeight, onExtraWarmup, onExtraSet, weightLimits, onToggleSet, onMarkSetFailed, onRestoreSetWeight, onToggleAccessorySet, onMarkAccessorySetFailed, onRestoreAccessoryWeight, onToggleCooldownItem, onToggleMeetWarmup, onToggleMeetSet, onMarkLiftBlockSetFailed, onRestoreLiftBlockSetWeight, onLiftBlockWeightChange, onWeightChange, onAccessoryWeightChange, onToggleWeightLimit, onComplete, onViewAll, onActivateWorkout, onChooseReturnTraining, daysSinceLastWorkout = null, canChangeReturnTraining = false, showNewCycle, newCyclePRs, onStartNewCycle, isReadOnly, t, weightUnit = WEIGHT_UNITS.KG, benchPressVariant = 'standard', preparationMode = 'basicFirst', workoutSetup = null, timer, onAdjustTimer, onShowPlateCalculator, athleteLevel, eStrengthRatio, eStrengthMax, latestBodyWeight, currentE1RMs = {}, meetProjectionDateLabel = '', scheduledDateKey = '', scheduleToday = new Date(), language = 'en' }) {
   const smartModel = isSmartTrainingModel(trainingModel);
   const effectiveBenchPressVariant = workout?.type === 'meet' ? 'standard' : benchPressVariant;
   const [showActivateConfirm, setShowActivateConfirm] = useState(false);
@@ -7775,10 +7787,7 @@ export function CurrentWorkout({
         key={timer.id}
         seconds={timer.seconds}
         endTime={timer.endTime}
-        onDismiss={() => {
-          cancelRestTimerNotification();
-          setTimer(null);
-        }}
+        onAdjust={onAdjustTimer}
         t={t}
       />
     );
@@ -10951,6 +10960,8 @@ export function Onboarding({ onStart, t, syncEntry, onWelcome, onName }) {
   }, [personal, step, onWelcome, starting]);
   const [onboardingError, setOnboardingError] = useState('');
   const [weeklyTrainingDays, setWeeklyTrainingDays] = useState();
+  const [progression, setProgression] = useState('off');
+  const progressive = progression !== 'off';
   const [selectedTrainingFocus, setSelectedTrainingFocus] = useState(SMART_TRAINING_FOCUSES.STANDARD);
   const [onboardingMeetDayEnabled, setOnboardingMeetDayEnabled] = useState(false);
   const [onboardingTrainingApproach, setOnboardingTrainingApproach] = useState('powerlifting');
@@ -11003,7 +11014,7 @@ export function Onboarding({ onStart, t, syncEntry, onWelcome, onName }) {
       history: [],
       bodyWeights: [{ bodyWeight: startingBodyWeight }],
     });
-    const trainingDays = getSmartIdealNormalTrainingDays({
+    const trainingDays = progressive ? progressiveSessions(athleteLevel, progression).length : getSmartIdealNormalTrainingDays({
       athleteLevel,
       trainingFocus: selectedTrainingFocus,
     });
@@ -11050,7 +11061,8 @@ export function Onboarding({ onStart, t, syncEntry, onWelcome, onName }) {
       startingSets: startingProfile.startingSets,
       weightUnit: startingProfile.selectedWeightUnit,
       meetDayEnabled: onboardingMeetDayEnabled,
-      trainingApproach: onboardingTrainingApproach,
+      trainingApproach: progressive ? 'powerlifting' : onboardingTrainingApproach,
+      ...(progressive && { progression }),
       ...(weeklyTrainingDays < startingProfile.trainingDays && { weeklyTrainingDays }),
       trainingModel: getNewUserTrainingModel(),
       trainingFocus: selectedTrainingFocus,
@@ -11209,26 +11221,32 @@ export function Onboarding({ onStart, t, syncEntry, onWelcome, onName }) {
 
   const routeChoices = step === 2 && (
     <div role="group" aria-label={t.onboardingGoalLabel} style={{ display: 'grid', gap: 8 }}>
-      {[
-        [SMART_TRAINING_FOCUSES.STANDARD, t.onboardingGeneralStrength, t.onboardingGeneralStrengthDescription],
-        [SMART_TRAINING_FOCUSES.PRACTICAL, t.trainingFocusPractical, t.onboardingPracticalRouteDescription],
-      ].map(([focus, label, description]) => {
-        const { route, priority } = splitFocus(selectedTrainingFocus);
-        const selected = route === focus;
-        return <button
-          type="button"
-          key={focus}
-          data-kelani-button-layout="selection"
-          aria-pressed={selected}
-          onClick={() => setSelectedTrainingFocus(combineFocus(focus, priority))}
-          className="onboarding-route-option"
-        >
-          <strong style={{ display: 'block', fontSize: 15 }}>{label}</strong>
-          <span style={{ display: 'block', fontSize: 14, lineHeight: 1.3, marginTop: 2 }}>{description}</span>
-        </button>;
-      })}
+      <div className="route-options">
+        {[
+          [SMART_TRAINING_FOCUSES.STANDARD, t.onboardingGeneralStrength],
+          [SMART_TRAINING_FOCUSES.PRACTICAL, t.trainingFocusPractical],
+        ].map(([focus, label]) => {
+          const { route, priority } = splitFocus(selectedTrainingFocus);
+          return <button type="button" key={focus} data-kelani-button-size="contextual"
+            aria-pressed={!progressive && route === focus}
+            onClick={() => {
+              const nextPriority = startingProfile.athleteLevel === 'superhuman' ? 'none' : progressive ? progression : priority;
+              setProgression('off');
+              setSelectedTrainingFocus(combineFocus(focus, nextPriority));
+            }}>{label}</button>;
+        })}
+        <button type="button" style={{ gridColumn: '1 / -1' }} data-kelani-button-size="contextual"
+          aria-pressed={progressive} onClick={() => {
+            if (!progressive) setProgression(splitFocus(selectedTrainingFocus).priority);
+          }}>{t.progressiveSbd}</button>
+      </div>
+      {!personal && <small>{progressive ? t.progressiveHelp : splitFocus(selectedTrainingFocus).route === 'practical'
+        ? t.onboardingPracticalRouteDescription : t.onboardingGeneralStrengthDescription}</small>}
       <LiftPriorityChoice athleteLevel={startingProfile.athleteLevel} trainingFocus={selectedTrainingFocus}
+        progression={progression} onProgression={setProgression}
+        sessions={progressive ? progressiveSessions(startingProfile.athleteLevel, progression) : []}
         onChange={setSelectedTrainingFocus} t={t} />
+      {progression === 'Bench' && <small>{t.progressiveBench}</small>}
     </div>
   );
 
@@ -11269,13 +11287,17 @@ export function Onboarding({ onStart, t, syncEntry, onWelcome, onName }) {
         {step === 3 && startingProfile ? <>
           <h1>{t.planSummaryTitle}</h1>
           <section className="plan-summary" aria-label={t.onboardingGoalLabel}>
-            <strong>{selectedTrainingFocus === SMART_TRAINING_FOCUSES.STANDARD
+            <strong>{progressive ? t.progressiveSbd : selectedTrainingFocus === SMART_TRAINING_FOCUSES.STANDARD
               ? t.onboardingGeneralStrength : getSmartProgramTitle(selectedTrainingFocus, t)}</strong>
             <dl>
-              <div><dt>{t.trainingApproach}</dt><dd>{onboardingTrainingApproach === 'powerbuilding'
-                ? t.powerbuildingApproach : t.powerliftingApproach}</dd></div>
+              {progressive ? <div><dt>{t.priorityTitle}</dt><dd>{progression === 'none' ? t.progressiveDefault : priorityLabels(t)[progression]}</dd></div>
+                : <div><dt>{t.trainingApproach}</dt><dd>{onboardingTrainingApproach === 'powerbuilding'
+                ? t.powerbuildingApproach : t.powerliftingApproach}</dd></div>}
               <div><dt>{t.onboardingCalculatedLevel}</dt><dd>{t[`athleteLevel${startingProfile.athleteLevel[0].toUpperCase()}${startingProfile.athleteLevel.slice(1)}`]}</dd></div>
-              <div><dt>{t.onboardingPlannedDays}</dt><dd>{Math.min(weeklyTrainingDays ?? startingProfile.trainingDays, startingProfile.trainingDays)}</dd></div>
+              <div><dt>{t.onboardingPlannedDays}</dt><dd>
+                {progressive && startingProfile.athleteLevel === 'superhuman' && !(weeklyTrainingDays < startingProfile.trainingDays)
+                  ? '6 / 8' : Math.min(weeklyTrainingDays ?? startingProfile.trainingDays, startingProfile.trainingDays)}
+              </dd></div>
               <div><dt>{t.meetDay}</dt><dd>{onboardingMeetDayEnabled ? t.planIncluded : t.planExcluded}</dd></div>
             </dl>
           </section>
@@ -11291,22 +11313,33 @@ export function Onboarding({ onStart, t, syncEntry, onWelcome, onName }) {
             </button>
           </div>
         </> : step === 2 && startingProfile ? <>
-          <h1>{t.onboardingGoalTitle}</h1>
+          <div className="route-heading">
+            <h1>{t.onboardingGoalTitle}</h1>
+            <HelpSheet t={t} title={t.onboardingGoalTitle} icon={<TapInfoIcon size={20} />}>
+              <h3>{t.onboardingGeneralStrength}</h3><p>{t.onboardingGeneralStrengthDescription}</p>
+              <h3>{t.trainingFocusPractical}</h3><p>{t.onboardingPracticalRouteDescription}</p>
+              <h3>{t.progressiveSbd}</h3><p>{t.progressiveHelp}</p>
+            </HelpSheet>
+          </div>
           <div className="route-level">
             <span>{t.onboardingCalculatedLevel}</span>
             <strong>{t[`athleteLevel${startingProfile.athleteLevel[0].toUpperCase()}${startingProfile.athleteLevel.slice(1)}`]}</strong>
           </div>
-          <div className="route-fields">
-            <TrainingApproachChoice value={onboardingTrainingApproach} onChange={setOnboardingTrainingApproach} t={t} />
+          <div className="route-fields" tabIndex={0}>
+            {!progressive && <TrainingApproachChoice value={onboardingTrainingApproach} onChange={setOnboardingTrainingApproach} t={t} />}
             {routeChoices}
-            <WeeklyTrainingDays max={startingProfile.trainingDays} value={weeklyTrainingDays}
+            <WeeklyTrainingDays eightDays={progressive && startingProfile.athleteLevel === 'superhuman'} max={startingProfile.trainingDays} value={weeklyTrainingDays}
               onChange={setWeeklyTrainingDays} t={t} />
-            <label className="auth-remember">
-              <input type="checkbox" checked={onboardingMeetDayEnabled} aria-describedby="route-meet-help"
-                onChange={event => setOnboardingMeetDayEnabled(event.target.checked)} />
-              {t.includeMeetDay}
-            </label>
-            <small id="route-meet-help">{onboardingMeetDayEnabled ? t.meetDayOnHelp : t.meetDayOffHelp}</small>
+            <div className="route-heading">
+              <label className="auth-remember">
+                <input type="checkbox" checked={onboardingMeetDayEnabled}
+                  onChange={event => setOnboardingMeetDayEnabled(event.target.checked)} />
+                {t.includeMeetDay}
+              </label>
+              <HelpSheet t={t} title={t.includeMeetDay} icon={<TapInfoIcon size={18} />}>
+                <p>{t.meetDayOffHelp}</p><p>{t.meetDayOnHelp}</p>
+              </HelpSheet>
+            </div>
           </div>
           <div className="auth-footer"><button type="submit" className="welcome-start">{t.onboardingNext}</button></div>
         </> : step === 1 ? <>
@@ -11460,7 +11493,7 @@ export function Onboarding({ onStart, t, syncEntry, onWelcome, onName }) {
         {strengthFields}
 
         {step === 2 && startingProfile && <section style={{ width: '100%', maxWidth: 400, margin: '0 auto', display: 'grid', alignContent: 'space-evenly', rowGap: 6 }}>
-          <TrainingApproachChoice value={onboardingTrainingApproach} onChange={setOnboardingTrainingApproach} t={t} />
+          {!progressive && <TrainingApproachChoice value={onboardingTrainingApproach} onChange={setOnboardingTrainingApproach} t={t} />}
           {routeChoices}
           <MeetDayOption enabled={onboardingMeetDayEnabled} onChange={setOnboardingMeetDayEnabled} t={t} />
           <dl className="onboarding-route-summary">
@@ -11471,7 +11504,7 @@ export function Onboarding({ onStart, t, syncEntry, onWelcome, onName }) {
               </dd>
             </div>
           </dl>
-          <WeeklyTrainingDays max={startingProfile.trainingDays} value={weeklyTrainingDays}
+          <WeeklyTrainingDays eightDays={progressive && startingProfile.athleteLevel === 'superhuman'} max={startingProfile.trainingDays} value={weeklyTrainingDays}
             onChange={setWeeklyTrainingDays} t={t} />
         </section>}
 
@@ -11908,16 +11941,18 @@ export default function App({ syncService = null } = {}) {
       durations: restDurations,
     });
     const endTime = Date.now() + effectiveSeconds * 1000;
+    applyRestTimer({ id: Date.now(), seconds: effectiveSeconds, endTime, placement });
+  }
+
+  function changeRestTime(delta) {
+    const nextTimer = adjustRestTimer(timer, delta);
+    if (nextTimer !== timer) applyRestTimer(nextTimer);
+  }
+
+  function applyRestTimer(nextTimer) {
     const currentTranslations = translations[language] || translations.en || {};
     const doneTitle = currentTranslations.restTimerDone;
     const doneMessage = currentTranslations.restTimerDoneMessage;
-
-    const nextTimer = {
-      id: Date.now(),
-      seconds: effectiveSeconds,
-      endTime,
-      placement,
-    };
 
     persistRestTimerState(nextTimer);
     setTimer(nextTimer);
@@ -13557,6 +13592,7 @@ export default function App({ syncService = null } = {}) {
     const defaultWorkoutSetup = createWorkoutSetup({
       meetDayEnabled: profile.meetDayEnabled === true,
       trainingApproach: profile.trainingApproach,
+      progression: profile.progression,
       weeklyTrainingDays: profile.weeklyTrainingDays,
       preparationMode: defaultPreparationMode,
       accessoryMode: defaultAccessoryMode,
@@ -16628,7 +16664,7 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
           t={t}
           weightUnit={weightUnit}
           timer={timer}
-          setTimer={stopTimer}
+          onAdjustTimer={changeRestTime}
           onToggleMeetWarmup={toggleMeetWarmup}
           onToggleMeetSet={toggleMeetSet}
           onMarkLiftBlockSetFailed={markLiftBlockSetFailed}

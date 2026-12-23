@@ -2185,3 +2185,39 @@ strong + .route-options { margin-top: 9px; }
   font-weight: 700;
   cursor: pointer;
 }
+
+.rest-countdown {
+  container-type: inline-size;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 0;
+  text-align: center;
+  color: white;
+}
+
+.rest-countdown .rest-adjust {
+  min-height: 46px;
+  min-width: 52px;
+  padding: 0 6px;
+  border: 1px solid #98633c;
+  border-radius: 24px;
+  background: #291d14;
+  color: #ffad68;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  white-space: nowrap;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+
+.rest-adjust:disabled {
+  opacity: .48;
+  cursor: default;
+}
+
+@container (max-width: 289px) {
+  .rest-countdown > svg { display: none; }
+}

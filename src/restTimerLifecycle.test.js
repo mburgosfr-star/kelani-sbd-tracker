@@ -1,4 +1,8 @@
+import { useState } from "react";
+import { vi } from "vitest";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import {
+  RestTimer, adjustRestTimer,
   classifyRestTimerTestStatus,
   createRestTimerNotificationQueue,
   getRestTimerNotificationChannelStatus,
@@ -426,4 +430,41 @@ test('notification scheduling and cancellation cannot overtake each other', asyn
   await Promise.all([scheduling, cancelling]);
 
   expect(events).toEqual(['schedule-start', 'schedule-finish', 'cancel']);
+});
+
+test('adjusting a break preserves elapsed time, placement and the restored deadline', () => {
+  const timer = { id: 8, endTime: 61000, seconds: 60, placement: { index: 2 } };
+  const changed = adjustRestTimer(timer, 10, 34567);
+  expect(changed).toEqual({ ...timer, seconds: 70, endTime: 71000 });
+  expect(normalizePersistedRestTimerState(JSON.stringify(changed), 62000)).toEqual(changed);
+  expect(adjustRestTimer(changed, -10, 35000)).toEqual(timer);
+  expect(adjustRestTimer(timer, -10, 51000)).toBe(timer);
+  expect(adjustRestTimer(timer, 10, 61000)).toBe(timer);
+});
+
+test.each(['nl', 'en', 'ca'])('inline rest controls handle repeated taps and expiry in %s', language => {
+  vi.useFakeTimers();
+  const t = translations[language];
+  function Break() {
+    const [timer, update] = useState({ seconds: 30, endTime: Date.now() + 30000 });
+    return <RestTimer {...timer} t={t} onAdjust={delta => update(adjustRestTimer(timer, delta))} />;
+  }
+  try {
+    render(<Break />);
+    const add = screen.getByRole('button', { name: t.extendRest });
+    const subtract = screen.getByRole('button', { name: t.shortenRest });
+    act(() => vi.advanceTimersByTime(20000));
+    expect(subtract.disabled).toBe(true);
+    fireEvent.click(add);
+    fireEvent.click(add);
+    expect(screen.getByText('0:30')).toBeTruthy();
+    fireEvent.click(subtract);
+    act(() => vi.advanceTimersByTime(10000));
+    expect(screen.getByText('0:10')).toBeTruthy();
+    act(() => vi.advanceTimersByTime(10000));
+    expect(screen.getByText(t.readyNextSet)).toBeTruthy();
+    expect(screen.queryByRole('button')).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
 });

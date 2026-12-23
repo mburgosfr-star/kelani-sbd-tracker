@@ -38,7 +38,7 @@ Your level uses lifetime eStrength Max. Protection against a precision correctio
 
 ### Training Calendar
 
-In Smart Training, open **Program** and tap a date in the seven-day strip around today, or tap the month on the left to open the full training calendar. A check marks a completed training session, a dash a rest day and a dot a planned session. Select a day to open the workout. If several sessions share a date, choose one from the list. Future workouts open as previews. This calendar works without Android calendar access.
+In Smart Training, open **Program** and tap a date in the seven-day strip around today, or tap the month on the left to open the full training calendar. In the week strip, a green dot marks a completed workout, an orange dot a planned workout and a blue dash a rest day. The full calendar uses a check mark for completed workouts. Select a day to open the workout. If several sessions share a date, choose one from the list. Future workouts open as previews. This calendar works without Android calendar access.
 
 **What if I miss a day?** Open Dashboard to see the next unfinished workout or rest day. A new calendar week does not reset your cycle. If you have not completed a session today, the next day in your plan is scheduled for today. Later dates move with it.
 
@@ -79,7 +79,7 @@ Classic retains its existing real-1RM programming and 90%, 97.5%, 102.5% meet de
 
 ### Progressive SBD Route
 
-Choose **Settings → Training route → Progressive SBD Route** to bench on every training day. Your current cycle, level and records carry over. If a block has already started, finish it first. The plan refreshes at the next block boundary. During the closing period, taper or meet, the new choice waits until the next cycle. An open workout with edits, notes or checked sets keeps its plan. Use the same app version on synced devices. Sharing unfinished workouts is a separate setting.
+Choose **Progressive SBD Route** during setup or under **Settings → Training route** to bench on every training day. This route has its own set and rep scheme, so the Powerlifting and Powerbuilding selector is hidden. Your current cycle, level and records carry over. If a block has already started, finish it first. The plan refreshes at the next block boundary. During the closing period, taper or meet, the new choice waits until the next cycle. An open workout with edits, notes or checked sets keeps its plan. Use the same app version on synced devices. Sharing unfinished workouts is a separate setting.
 
 | Level | Squat | Bench | Deadlift |
 | --- | ---: | ---: | ---: |
@@ -202,6 +202,8 @@ In Smart Training, once the main lifts are complete, you can do accessories in a
 Tap a top set, work set, backoff or rep-based accessory circle to record all planned reps. Each additional tap records one fewer rep. For bodyweight exercises such as Dead bug, tapping twice on a set of eight logs seven per side. Other sets and future targets stay unchanged. The text above the circle turns orange when you adjust the weight or reps, or when a weight limit changes the set. Arrows show the direction of weight changes. If you log fewer reps than planned, the orange circle shows the completed reps in black with a down arrow. A set with at least one completed rep remains successful, and records use the reps performed. Zero marks the set as failed. Tap once more to reset it to the planned reps. Use × to mark a missed or skipped set directly, including timed accessories. Missed or skipped work sets and accessories indicate Too hard. Automatic equipment limits count as planned. Preparation and cooldown remain optional. Meet attempts retain their own controls.
 
 ## Rest Timer
+
+Tap **−10 s** or **+10 s** beside the countdown to adjust just this break. The reminder moves with the timer. With 10 seconds or less left, you can only add time. Your next break uses your usual settings.
 
 In Settings, **Rest Timer** lets you override each recovery interval independently, from 30 seconds to 15 minutes. Each selector shows its duration in minutes and seconds. Defaults are 5:00 after the final warm-up, a top set or a failed work set, 3:00 after ordinary work, 1:30 after accessory work and 8:00 for meet attempts. No timer starts between warm-ups. Meet or attempt rest takes priority. Changes apply to the next timer and are included in profile sync.
 

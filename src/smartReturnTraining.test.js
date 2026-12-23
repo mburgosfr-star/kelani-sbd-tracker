@@ -16,7 +16,7 @@ import { mergeGeneratedWorkoutStructure } from './workoutStateMerge';
 import { warmupLoadJumpsNeverIncrease } from './warmupAndPrepGeneration';
 import { formatSetPercentDisplay } from './workoutHistoryStats';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { applyWorkoutWeightLimits, setWorkoutWeightLimitDisabled } from './weightLimits';
+import { applyWorkoutWeightLimits, estimateCompensatedReps, setWorkoutWeightLimitDisabled } from './weightLimits';
 import App, { CurrentWorkout, resolveWorkoutEffortForCompletion } from './App';
 import { translations } from './translations';
 
@@ -461,10 +461,11 @@ describe('equipment limits combined with remaining load adjustments', () => {
     expect(next.warmups).toEqual(expected.warmups);
     const tighter = cap(reload(next), 100);
     expect(tighter.sets).toEqual(reduce(cap(plan(), 100)).sets);
-    expect(tighter.sets[0]).toMatchObject({ weight: 80, reps: 23, pct: 0.4 });
+    expect(estimateCompensatedReps(tighter.sets[0].weightLimitPrescription, 100)).toBe(23);
+    expect(tighter.sets[0]).toMatchObject({ weight: 80, reps: 12, pct: 0.4, weightLimitRepCapped: true });
     expect(cap(tighter, 100)).toBe(tighter);
     expect(cap(tighter, null).sets[0]).toMatchObject({ weight: 127.5, reps: 3, pct: 0.6375 });
-    expect(reduce(tighter, 0).sets[0]).toMatchObject({ weight: 100, reps: 23, pct: 0.5 });
+    expect(reduce(tighter, 0).sets[0]).toMatchObject({ weight: 100, reps: 12, pct: 0.5, weightLimitRepCapped: true });
   });
 
   test('reopening a legacy reduced workout restores the missing limit without changing its loads', () => {
@@ -511,7 +512,8 @@ describe('equipment limits combined with remaining load adjustments', () => {
     first.sets[0].done = true;
     const changed = cap(reload(first), 100);
     expect(changed.sets[0]).toEqual(first.sets[0]);
-    expect(changed.sets[1]).toMatchObject({ weight: 80, reps: 21 });
+    expect(estimateCompensatedReps(changed.sets[1].weightLimitPrescription, 100)).toBe(21);
+    expect(changed.sets[1]).toMatchObject({ weight: 80, reps: 12, weightLimitRepCapped: true });
   });
 
   test('changing a cap after the top set preserves logged work and keeps equipment changes neutral', () => {
