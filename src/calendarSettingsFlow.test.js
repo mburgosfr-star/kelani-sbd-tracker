@@ -153,8 +153,9 @@ test.each(['success', 'error'])('closing Calendar clears the %s message on reope
   if (result === 'error') calendarMocks.permission.mockResolvedValueOnce('denied');
   fireEvent.click(screen.getByRole('button', { name: 'Sync now' }));
   const message = result === 'success'
-    ? 'Calendar updated.' : 'Sync failed. Check the calendar and try again.';
+    ? translations.en.calendarClassicResult : 'Sync failed. Check the calendar and try again.';
   expect(await screen.findByText(message)).toBeInTheDocument();
+  expect(screen.queryByText(translations.en.calendarSyncSuccess)).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Close' }));
   fireEvent.click(screen.getByRole('button', { name: 'Calendar' }));
   await screen.findByLabelText('Default start time');
@@ -171,6 +172,7 @@ test.each(['granted', 'denied'])('a late sync result (%s) cannot appear in a reo
   await screen.findByLabelText('Default start time');
   await act(async () => { finishPermission(permission); });
   await waitFor(() => expect(screen.getByRole('button', { name: 'Sync now' })).not.toBeDisabled());
+  expect(screen.queryByText(translations.en.calendarClassicResult)).not.toBeInTheDocument();
   expect(screen.queryByText('Calendar updated.')).not.toBeInTheDocument();
   expect(screen.queryByText('Sync failed. Check the calendar and try again.')).not.toBeInTheDocument();
 }, 10000);
@@ -188,4 +190,20 @@ test('restoring missing appointments is an explicit one-time sync option', async
   fireEvent.click(screen.getByRole('button', { name: t.calendarSyncNow }));
   expect(onSync).toHaveBeenCalledExactlyOnceWith(true);
   expect(restore).not.toBeChecked();
+});
+
+test('a saved calendar does not appear disabled while the device loads calendars', async () => {
+  let finish;
+  calendarMocks.calendars.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  const t = translations.en;
+  render(<CalendarSettingsModal t={t} settings={{ enabled: true, calendarId: '7',
+    calendarName: 'Training', calendarAccountName: 'local' }} onChange={vi.fn()}
+    onSync={vi.fn()} onPickerOpenChange={vi.fn()} onClose={vi.fn()} />);
+  await waitFor(() => expect(finish).toBeDefined());
+  expect(screen.getByText(t.calendarLoading)).toBeInTheDocument();
+  expect(screen.queryByLabelText(t.calendarEnable)).not.toBeInTheDocument();
+  expect(screen.queryByText(t.calendarSavedUnavailable)).not.toBeInTheDocument();
+  await act(async () => finish([{ id: '7', name: 'Training', accountName: 'local' }]));
+  expect(screen.getByLabelText(t.calendarEnable)).toBeChecked();
+  expect(screen.queryByText(t.calendarLoading)).not.toBeInTheDocument();
 });

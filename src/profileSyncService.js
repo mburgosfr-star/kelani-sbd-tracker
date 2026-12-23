@@ -30,7 +30,10 @@ export function createProfileSyncService(origin, publicKey, fetcher = (...args) 
     const data = response.status === 204 ? null : await response.json();
     if (!response.ok) {
       throw Object.assign(new Error('Profile sync request failed'), {
-        status: response.status, code: data?.error_code ?? data?.code,
+        status: response.status,
+        code: payload?.create_user === true && response.status === 403 &&
+          (data?.msg ?? data?.message) === 'Registration is closed.'
+          ? 'signup_disabled' : data?.error_code ?? data?.code,
       });
     }
     return data;

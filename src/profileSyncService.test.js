@@ -73,3 +73,15 @@ test('an unchanged revision reuses the downloaded profile and a newer revision r
   });
   expect(JSON.parse(fetcher.mock.calls[1][1].body).p_since).toBe(1);
 });
+
+test('only the closed registration response maps to signup_disabled', async () => {
+  const fetcher = vi.fn(async () => ({
+    ok: false, status: 403,
+    json: async () => ({ error_code: 'unknown', msg: 'Registration is closed.' }),
+  }));
+  const service = createProfileSyncService(origin, key, fetcher);
+  await expect(service.requestRegistrationCode('new@example.test')).rejects.toMatchObject({ code: 'signup_disabled' });
+  await expect(service.requestCode('existing@example.test')).rejects.toMatchObject({ code: 'unknown' });
+  fetcher.mockResolvedValueOnce({ ok: false, status: 403, json: async () => ({ error_code: 'forbidden' }) });
+  await expect(service.requestRegistrationCode('new@example.test')).rejects.toMatchObject({ code: 'forbidden' });
+});

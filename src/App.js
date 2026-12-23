@@ -3988,7 +3988,7 @@ function SettingsModal({ back, title, closeLabel, onClose, children, zIndex, ina
   </SheetOverlay>;
 }
 
-export function CalendarSettingsModal({ t, settings, onChange, onSync, syncStatus, syncing, pickerOpen, onPickerOpenChange, onClose }) {
+export function CalendarSettingsModal({ t, classic = false, settings, onChange, onSync, syncStatus, syncing, pickerOpen, onPickerOpenChange, onClose }) {
   const [permission, setPermission] = useState('checking');
   const [calendars, setCalendars] = useState([]);
   const [error, setError] = useState(false);
@@ -4008,13 +4008,16 @@ export function CalendarSettingsModal({ t, settings, onChange, onSync, syncStatu
       try {
         const state = await getCalendarPermissionState();
         if (!active) return;
-        setPermission(state);
         if (state === 'granted') {
           const available = await getWritableDeviceCalendars();
           if (active) setCalendars(available);
         }
+        if (active) setPermission(state);
       } catch (cause) {
-        if (active) setError(true);
+        if (active) {
+          setPermission('error');
+          setError(true);
+        }
       }
     }
     loadCalendars();
@@ -4026,10 +4029,10 @@ export function CalendarSettingsModal({ t, settings, onChange, onSync, syncStatu
     setError(false);
     try {
       const state = await requestCalendarPermission();
-      setPermission(state);
       if (state === 'granted') {
         setCalendars(await getWritableDeviceCalendars());
       }
+      setPermission(state);
     } catch (cause) {
       setError(true);
     } finally {
@@ -4079,22 +4082,28 @@ export function CalendarSettingsModal({ t, settings, onChange, onSync, syncStatu
     );
   }
 
+  const disclosure = (
+    <div style={{ color: THEME.text, fontSize: 13, lineHeight: 1.4, marginBottom: 12 }}>
+      {[t.calendarSettingsIntro, t.calendarSyncPrivacy, t.calendarLocalPrivacy].map(text => (
+        <p key={text} style={{ margin: '0 0 8px' }}>{text}</p>
+      ))}
+    </div>
+  );
+
   return (
     <SettingsModal closeLabel={t.close} title={t.calendarTitle} onClose={onClose}>
-      <p style={{ color: THEME.text, fontSize: 13, lineHeight: 1.4, margin: '0 0 14px' }}>
-        {t.calendarSettingsIntro}
-      </p>
-      <p style={{ color: THEME.text, fontSize: 13, lineHeight: 1.4, margin: '0 0 14px' }}>
-        {t.calendarSyncPrivacy}
-      </p>
-      <p style={{ color: THEME.text, fontSize: 13, lineHeight: 1.4, margin: '0 0 14px' }}>
-        {t.calendarLocalPrivacy}
-      </p>
+      {permission === 'granted' ? (
+        <details style={{ marginBottom: 8 }}>
+          <summary style={{ cursor: 'pointer', lineHeight: '44px', color: THEME.text }}>{t.calendarPrivacyTitle}</summary>
+          {disclosure}
+        </details>
+      ) : disclosure}
       {!nativeAvailable ? (
         <p style={{ color: THEME.muted, fontSize: 13 }}>{t.calendarAndroidOnly}</p>
       ) : (
         <>
-          {permission !== 'granted' && (
+          {permission === 'checking' && <p role="status">{t.calendarLoading}</p>}
+          {permission !== 'checking' && permission !== 'granted' && (
             <button type="button" onClick={allowCalendarAccess} disabled={busy} style={compactModalActionButtonStyle('primary', '0 auto 14px')}>
               {t.calendarAllowAccess}
             </button>
@@ -4139,18 +4148,18 @@ export function CalendarSettingsModal({ t, settings, onChange, onSync, syncStatu
                 />
                 {t.calendarDeleteCompleted}
               </label>
-              <label style={{ display: 'grid', gap: 6, color: THEME.text, fontSize: 13, fontWeight: 800 }}>
+              <label style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 6, color: THEME.text, fontSize: 13, fontWeight: 800 }}>
                 {t.calendarStartTime}
                 <input
                   type="time"
                   value={normalized.defaultStartTime}
                   disabled={syncing}
                   onChange={event => onChange({ ...normalized, defaultStartTime: event.target.value })}
-                  style={modalInputStyle()}
+                  style={{ ...modalInputStyle(), width: 'auto', minWidth: 0, justifySelf: 'stretch', WebkitAppearance: 'none', appearance: 'none' }}
                 />
               </label>
               <p style={{ color: THEME.muted, fontSize: 12, lineHeight: 1.35, margin: '14px 0 8px' }}>
-                {t.calendarSyncHint}
+                {classic ? t.calendarClassicHint : t.calendarSyncHint}
               </p>
               {normalized.eventMappings.some(mapping => mapping.deletedExternally) && (
                 <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
@@ -4159,6 +4168,7 @@ export function CalendarSettingsModal({ t, settings, onChange, onSync, syncStatu
                   {t.calendarRestoreMissingEvents}
                 </label>
               )}
+              {syncStatus === 'classic' && <p role="status" style={{ color: THEME.text, fontSize: 13, textAlign: 'center' }}>{t.calendarClassicResult}</p>}
               {syncStatus === 'success' && <p role="status" style={{ color: THEME.green, fontSize: 13, textAlign: 'center' }}>{t.calendarSyncSuccess}</p>}
               {syncStatus === 'error' && <p role="alert" style={{ color: THEME.red, fontSize: 13, textAlign: 'center' }}>{t.calendarSyncError}</p>}
             </>
@@ -4196,11 +4206,10 @@ export function WhatsNewModal({
   onClose,
 }) {
   const items = [
-    t.whatsNewRouteSyncItem,
-    t.whatsNewLiftGuideItem,
-    t.whatsNewWorkoutCardsItem,
-    t.whatsNewFocusItem,
-    t.whatsNewDownloadItem,
+    t.whatsNewCalendarItem,
+    t.whatsNewRestTimerItem,
+    t.whatsNewOnboardingItem,
+    t.whatsNewWeightLimitItem,
   ];
 
   return (
@@ -12517,7 +12526,8 @@ export default function App({ syncService = null } = {}) {
         if (!automatic && settings.enabled) {
           localStorage.setItem(CALENDAR_SYNC_CONSENT_KEY, '1');
         }
-        reportStatus('success');
+        reportStatus(settings.enabled && !isSmartTrainingModel(trainingModel) && !desiredEvents.length
+          ? 'classic' : 'success');
       } catch (error) {
         console.warn('Could not synchronize workout calendar', error);
         if (error?.code === 'EVENT_NOT_FOUND') {
@@ -12537,7 +12547,7 @@ export default function App({ syncService = null } = {}) {
       calendarSyncPendingRef.current = null;
       if (pendingSync) void pendingSync.run();
     }
-  }, [buildTimeline, forecast, history, scheduleToday, t]);
+  }, [buildTimeline, forecast, history, scheduleToday, t, trainingModel]);
 
   // Event mappings are output from calendar sync. Updating them must not
   // schedule another automatic sync while the current one is still running.
@@ -17651,6 +17661,7 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
 {showCalendarSettings && (
   <CalendarSettingsModal
     t={t}
+    classic={!isSmartTrainingModel(trainingModel)}
     settings={calendarIntegration}
     onChange={value => {
       calendarFeedbackSessionRef.current = calendarModalSessionRef.current;
