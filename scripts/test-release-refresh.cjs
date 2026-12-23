@@ -49,6 +49,24 @@ test('a packaging fix preserves the web test but requires proof tied to the exac
     write(prepPath, JSON.stringify({ ...proof, packagingRefresh: { initialReleaseCommit, commit: packagingCommit } }));
     assert.equal(assertReleasePreparationProof(root).webProof.commit, sourceCommit);
 
+    const retest = { schema: 1, generatedBy: 'scripts/mark-web-tested.js', branch: 'main',
+      packageName: 'com.kelani.sbdtracker', confirmedAt: '2026-01-02T00:00:00Z',
+      confirmedByUser: true, visibleWebTestPassed: true, commit: initialReleaseCommit,
+      versionName: '2.3.0', versionCode: 203 };
+    const prepareRetest = overrides => {
+      write(webPath, JSON.stringify({ ...retest, ...overrides }));
+      write(prepPath, JSON.stringify({ ...proof, confirmedAt: '2026-01-01T00:00:00Z',
+        retestedReleaseCommit: initialReleaseCommit, webTestCommit: initialReleaseCommit,
+        webTestProofSha256: sha256File(path.join(root, webPath)),
+        packagingRefresh: { initialReleaseCommit, commit: packagingCommit } }));
+    };
+    for (const invalid of [{ confirmedAt: '2025-12-31' }, { commit: sourceCommit },
+      { versionCode: 202 }, { confirmedByUser: false }, { branch: 'other' }]) {
+      prepareRetest(invalid);
+      assert.throws(() => assertReleasePreparationProof(root));
+    }
+    prepareRetest({});
+    assert.equal(assertReleasePreparationProof(root).webProof.commit, initialReleaseCommit);
     write('src/App.js', '// changed web app');
     const changedAppCommit = commit('Change app');
     assert.throws(() => assertReleasePreparationProof(root), /does not match the candidate/);

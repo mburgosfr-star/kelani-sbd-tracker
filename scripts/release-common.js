@@ -811,9 +811,9 @@ function assertPackagingOnlyRefresh(base, initialReleaseCommit, refreshedCommit)
   }
 }
 
-function assertReleasePreparationProof(base = root, releaseCommit = getHeadCommit(base)) {
+function assertReleasePreparationProof(base = root, releaseCommit = getHeadCommit(base), proofDir = path.join(base, "release")) {
   const current = readVersionInfo(base);
-  const releaseDir = path.join(base, 'release');
+  const releaseDir = proofDir;
 
   const webProofPath = path.join(
     releaseDir,
@@ -862,13 +862,26 @@ function assertReleasePreparationProof(base = root, releaseCommit = getHeadCommi
     );
   }
 
+  const retest = preparationProof.retestedReleaseCommit;
+  if (retest && preparationProof.packagingRefresh && preparationProof.packagingRefresh.commit !== releaseCommit) {
+    fail("Packaging refresh proof does not match the candidate commit.");
+  }
+  if (retest) {
+    const initial = preparationProof.packagingRefresh?.initialReleaseCommit ?? releaseCommit;
+    if (retest !== initial) assertPackagingOnlyRefresh(base, initial, retest);
+    if (retest !== releaseCommit) assertPackagingOnlyRefresh(base, retest, releaseCommit);
+    if (webProof.branch !== 'main' || webProof.packageName !== current.packageName ||
+        !(Date.parse(webProof.confirmedAt) > Date.parse(preparationProof.confirmedAt))) {
+      fail('A new confirmed web test after preparation is required.');
+    }
+  }
   if (
     preparationProof.webTestProofSha256 !==
       sha256File(webProofPath) ||
-    preparationProof.sourceCommit !== webProof.commit ||
+    (retest || preparationProof.sourceCommit) !== webProof.commit ||
     preparationProof.webTestCommit !== webProof.commit ||
-    preparationProof.sourceVersion !== webProof.versionName ||
-    preparationProof.sourceVersionCode !== webProof.versionCode
+    (retest ? current.versionName : preparationProof.sourceVersion) !== webProof.versionName ||
+    (retest ? current.versionCode : preparationProof.sourceVersionCode) !== webProof.versionCode
   ) {
     fail(
       'Release preparation does not match the confirmed visible web test.'
