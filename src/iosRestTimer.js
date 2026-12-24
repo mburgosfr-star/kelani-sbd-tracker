@@ -3,8 +3,11 @@ export function createIosRestTimer(notifications, id) {
   const cancel = () => notifications.cancel({ notifications: [{ id }] });
   return {
     cancel,
-    async schedule({ at, title, body }) {
-      const { display } = await notifications.checkPermissions();
+    async schedule({ at, title, body, userStarted = false }) {
+      let { display } = await notifications.checkPermissions();
+      if (userStarted && at > Date.now() && (display === 'prompt' || display === 'prompt-with-rationale')) {
+        ({ display } = await notifications.requestPermissions());
+      }
       if (display !== 'granted' || at <= Date.now()) {
         await cancel();
         return { scheduled: false, id, at, reason: display !== 'granted' ? display : 'expired' };

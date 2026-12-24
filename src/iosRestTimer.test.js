@@ -53,3 +53,33 @@ test('only taps on timer notifications open the workout', () => {
   handler({ notification: { id: String(id) } });
   expect(taps).toEqual([{ id }]);
 });
+
+test.each(['granted', 'denied'])('first user-started timer respects %s permission', async display => {
+  const { timer, api, pending } = setup('prompt');
+  let prompts = 0;
+  api.requestPermissions = async () => {
+    prompts++;
+    api.checkPermissions = async () => ({ display });
+    return { display };
+  };
+  await timer.schedule({ ...request, userStarted: true, at: Date.now() - 1 });
+  expect(prompts).toBe(0);
+  for (let i = 0; i < 2; i++) {
+    const result = await timer.schedule({ ...request, userStarted: true });
+    expect(result.scheduled).toBe(display === 'granted');
+    expect(pending.has(id)).toBe(display === 'granted');
+  }
+  expect(prompts).toBe(1);
+});
+
+test('does not send a late notification after the permission dialog', async () => {
+  const { timer, api } = setup('prompt');
+  let at = Date.now() + 10000;
+  api.requestPermissions = async () => ({ display: 'granted' });
+  const now = vi.spyOn(Date, 'now').mockReturnValueOnce(at - 1).mockReturnValue(at);
+  try {
+    expect(await timer.schedule({ ...request, at, userStarted: true })).toMatchObject({ reason: 'expired' });
+  } finally {
+    now.mockRestore();
+  }
+});

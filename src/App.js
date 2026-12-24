@@ -1067,7 +1067,8 @@ async function checkRestTimerAlertReadiness(t = translations.en) {
 async function scheduleRestTimerNotification(
   endTime,
   doneTitle,
-  doneText
+  doneText,
+  userStarted = false
 ) {
   if (isDesktopRuntime()) {
     if (!endTime || Number(endTime) <= Date.now()) return false;
@@ -1089,6 +1090,7 @@ async function scheduleRestTimerNotification(
       at: Number(endTime),
       title: doneTitle,
       body: doneText,
+      ...(userStarted && Capacitor.getPlatform?.() === 'ios' ? { userStarted } : {}),
     };
     const result = await scheduleNativeRestTimerAlarmWithPermissions({
       nativeRequest,
@@ -12031,7 +12033,7 @@ export default function App({ syncService = null } = {}) {
       durations: restDurations,
     });
     const endTime = Date.now() + effectiveSeconds * 1000;
-    applyRestTimer({ id: Date.now(), seconds: effectiveSeconds, endTime, placement });
+    applyRestTimer({ id: Date.now(), seconds: effectiveSeconds, endTime, placement }, true);
   }
 
   function changeRestTime(delta) {
@@ -12039,7 +12041,7 @@ export default function App({ syncService = null } = {}) {
     if (nextTimer !== timer) applyRestTimer(nextTimer);
   }
 
-  function applyRestTimer(nextTimer) {
+  function applyRestTimer(nextTimer, userStarted = false) {
     const currentTranslations = translations[language] || translations.en || {};
     const doneTitle = currentTranslations.restTimerDone;
     const doneMessage = currentTranslations.restTimerDoneMessage;
@@ -12051,7 +12053,8 @@ export default function App({ syncService = null } = {}) {
       const scheduled = await scheduleRestTimerNotification(
         nextTimer.endTime,
         doneTitle,
-        doneMessage
+        doneMessage,
+        userStarted
       );
 
       if (!scheduled) return false;
