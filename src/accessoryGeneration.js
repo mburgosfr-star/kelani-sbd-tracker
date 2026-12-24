@@ -503,6 +503,10 @@ export function applyAccessoryPlanToWorkouts(
     const generated = generatedWorkouts[index];
     if (completedWorkoutNumbers.has(Number(generated?.number || workout.number))) return workout;
     if (!generated) return workout;
+    // A replacement keeps the planned lift key. Matching that key alone would
+    // attribute its checked sets to the main lift and discard the original plan.
+    if (Number(workout.number) === Number(activeWorkoutNumber) &&
+        workout.lifts?.some(block => block.originalBlock)) return workout;
     // A partially logged session keeps its original dose, including failed
     // backoffs that would fall beyond the end of the shorter prescription.
     if (workoutHasUserProgress(workout) && generated.lifts?.some((block, i) =>

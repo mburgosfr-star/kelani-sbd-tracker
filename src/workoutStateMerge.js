@@ -101,7 +101,7 @@ export function workoutHasUserProgress(workout) {
     : [workout];
 
   return liftBlocks.some(block =>
-    block?.extraSets?.length ||
+    block?.originalBlock || block?.extraSets?.length ||
     (block?.sets || []).some(setHasUserState) ||
     (block?.prepItems || []).some(item => item?.done) ||
     (block?.warmups || []).some(setHasUserState)
@@ -178,7 +178,7 @@ export function mergeGeneratedWorkoutStructure(workouts, generatedWorkouts, hist
       entry.workoutSnapshot?.completed
     )?.workoutSnapshot;
     if (completedSnapshot) return completedSnapshot;
-    if (workout.completed) return workout;
+    if (workout.completed || workout.lifts?.some(block => block.originalBlock)) return workout;
     // Convert draft log entries to pending circles, never to successful lifts.
     if (workout.type === 'training' && workout.lifts?.some(block => block.extraSets?.length)) {
       const blocks = workout.lifts;

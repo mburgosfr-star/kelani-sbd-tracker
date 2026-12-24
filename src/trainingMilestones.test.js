@@ -21,6 +21,12 @@ test('one session per slot across cycles, Monday boundary and full missed week',
   expect(medalTargets(true,52).at(-1)).toBe(78);
 });
 
+test('two workouts on the same day add one week, even with multiple lift records', () => {
+  const date = '2026-03-07';
+  const sessions = [row(1, date), row(1, date, { lift: 'Bench' }), row(2, date)];
+  expect(trainingMilestones(sessions, new Date(2026, 2, 7))).toEqual({ count: 2, current: 1, longest: 1 });
+});
+
 test('excluded days and duplicate lifts never unlock a medal', () => {
   const snapshot = row(1).workoutSnapshot;
   const rows = [{seedMax:true},{manualMax:true},{restDay:true}, ...[{type:'rest'},{type:'meet'},{completed:false},
@@ -40,6 +46,8 @@ test.each(['nl','en','ca'])('achievements and sharing in %s', language => {
   view.rerender(<StatsScreen {...props} activescreen="achievements"/>);
   const bars = screen.getAllByRole('progressbar');
   expect(bars.map(bar => bar.max)).toEqual([10,4]);
+  expect(screen.getAllByRole('img', { name: new RegExp(t.nextMedal + '$') })).toHaveLength(2);
+  expect(screen.getByRole('img', { name: '25 · ' + t.medalLocked })).toBeVisible();
   expect(bars[0].value).toBe(4);
   expect(screen.getByRole('table')).toHaveTextContent(t.squat);
   fireEvent.click(screen.getByRole('button', { name: t.trainingAchievements, expanded: false }));

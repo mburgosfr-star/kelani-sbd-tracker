@@ -209,7 +209,7 @@ test('mini-dashboard renderer has four colored quadrants and no advertising pane
   } finally { context.mockRestore(); data.mockRestore(); vi.unstubAllGlobals(); }
 });
 
-test.each(['en', 'nl', 'ca'])('all seven share types stay inside their image with long localized lb results (%s)', async language => {
+test.each(['en', 'nl', 'ca'])('all ten share types stay inside their image with long localized lb results (%s)', async language => {
   const drawings = [];
   const ctx = { ...milestoneShapes(), font: '', textAlign: '', drawImage: vi.fn(), fillRect: vi.fn(),
     measureText(value) { return { width: String(value).length * parseFloat(this.font.split(' ')[1]) * 0.58 }; },
@@ -221,9 +221,13 @@ test.each(['en', 'nl', 'ca'])('all seven share types stay inside their image wit
   try {
     const t = translations[language];
     const lifts = ['Squat', 'Bench', 'Deadlift'];
-    for (const kind of ['about', 'workout', 'meet', 'cycle', 'milestone', 'rest', 'consistency']) {
+    for (const kind of ['about', 'workout', 'meet', 'cycle', 'milestone', 'rest', 'consistency', 'volume', 'medal', 'plan']) {
       drawings.length = 0; ctx.fillRect.mockClear();
-      const card = buildAchievementCard({ t, kind, stats: { count: 12500, current: 34, longest: 1024 }, weightUnit: 'lb', athleteLevel: 'intermediate', cycle: 12, workoutNumber: 28,
+      const card = buildAchievementCard({ t, kind, plan: {
+        dateLabel: 'donderdag 24 december 2026',
+        groups: [{ lift: 'Squat', label: t.squat, lines: ['1×3×350.25 lb (92.5%)', '2×4×300.75 lb (79.9%)'] }],
+        accessories: [{ label: t.sidePlank + ' ' + t.perSide, value: '2×30s' }],
+      }, stats: { target: 1200, session: { total: 25000, accessories: 5000, lifts: 20000 }, month: { total: 1250000, accessories: 250000, lifts: 1000000 }, count: 12500, current: 34, longest: 1024 }, weightUnit: 'lb', athleteLevel: 'intermediate', cycle: 12, workoutNumber: 28,
         dashboard: { lifts: Object.fromEntries(lifts.map(lift => [lift, { oneRM: 225, e1RM: 227.3333 }])), total: { oneRM: 675, e1RM: 681.9999 } },
         dashboardRecentPrEvents: { total: { oneRMGain: 10, e1RMGain: 11.25 } },
         workout: { lifts: lifts.map(lift => ({ lift, sets: [set(225, 1), set(200, 3), set(200, 3)] })) },
@@ -245,10 +249,19 @@ test.each(['en', 'nl', 'ca'])('all seven share types stay inside their image wit
         expect(left + item.width, `${kind}: ${item.value}`).toBeLessThanOrEqual(1048);
         expect(item.y + item.size, `${kind}: ${item.value}`).toBeLessThanOrEqual(height);
       }
-      if (kind !== 'milestone' && kind !== 'about') expect(drawings.every(item => item.align === 'center')).toBe(true);
+      if (kind !== 'milestone' && kind !== 'about' && kind !== 'plan') expect(drawings.every(item => item.align === 'center')).toBe(true);
       expect(drawings.some(item => item.value === t.dashboard)).toBe(false);
       expect(drawings.some(item => /github[.](com|io)/.test(item.value))).toBe(false);
       if (kind === 'workout') expect(drawings.some(item => item.value.includes(' · ') && item.value.includes('lb'))).toBe(false);
     }
   } finally { context.mockRestore(); data.mockRestore(); vi.unstubAllGlobals(); }
+});
+
+test.each(['en','nl','ca'])('medal card uses the earned streak only (%s)', language => {
+  const t = translations[language];
+  const card = buildAchievementCard({ kind: 'medal', stats: { weeks: true, target: 26, current: 3, name: 'PRIVATE' },
+    cycle: 15, workoutNumber: 8, athleteLevel: 'advanced', t });
+  expect(card.context).toEqual([]);
+  expect(card.rows).toEqual([{ label: t.trainingWeeks, value: '26', color: '#ffd166' }]);
+  expect(JSON.stringify(card)).not.toContain('PRIVATE');
 });

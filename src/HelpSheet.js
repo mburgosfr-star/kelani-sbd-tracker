@@ -9,8 +9,10 @@ export function StatsInfoIcon() {
   </svg>;
 }
 
-export default function HelpSheet({ t, title, children, moreLabel, icon, triggerLabel }) {
+export default function HelpSheet({ t, title, children, moreLabel, icon, triggerLabel, subpanel }) {
   const [open, setOpen] = useState(false);
+  const [nested, setNested] = useState(false);
+  const dismiss = React.useCallback(() => setNested(false), []);
   const panelId = React.useId();
   const trigger = useRef(null);
   return (
@@ -21,12 +23,29 @@ export default function HelpSheet({ t, title, children, moreLabel, icon, trigger
         {icon || <strong>{title}</strong>}
         {moreLabel && <span>{moreLabel}</span>}
       </button>
-      {open && <AppSheet {...{ t, title, trigger, panelId, setOpen }}>{children}</AppSheet>}
+      {open && <AppSheet {...{ t, trigger, panelId }} back={nested} closeLabel={nested ? t.back : t.close}
+        title={nested ? t.variantOpen : title} setOpen={nested ? dismiss : setOpen}>
+        {nested ? subpanel?.(() => { setNested(false); setOpen(false); }) : <>
+          {children}
+          {subpanel && <button type="button" className="variant-open" data-kelani-button-size="contextual"
+            onClick={() => setNested(true)}>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+              strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M4 8h16l-4-4M20 16H4l4 4" />
+            </svg>
+            <span>{t.variantOpen}</span>
+            <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor"
+              strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="m7 5 5 5-5 5" />
+            </svg>
+          </button>}
+        </>}
+      </AppSheet>}
     </>
   );
 }
 
-export function AppSheet({ t, closeLabel = t.close, title, trigger, panelId, setOpen, children, route = false }) {
+export function AppSheet({ t, closeLabel = t.close, title, trigger, panelId, setOpen, children, back = false, route = false }) {
   const dialog = useRef(null);
   useLayoutEffect(() => {
     if (!dialog.current) return;
@@ -56,7 +75,7 @@ export function AppSheet({ t, closeLabel = t.close, title, trigger, panelId, set
         const rect = event.currentTarget.getBoundingClientRect();
         if (event.clientY < rect.top || event.clientY > rect.bottom || event.clientX < rect.left || event.clientX > rect.right) setOpen(false);
       }}>
-      <SheetHeader heading="h2" headingId={panelId + '-heading'} title={title}
+      <SheetHeader back={back} heading="h2" headingId={panelId + '-heading'} title={title}
         closeLabel={closeLabel} onClose={() => setOpen(false)} />
       <div className="focus-content">
         {children}

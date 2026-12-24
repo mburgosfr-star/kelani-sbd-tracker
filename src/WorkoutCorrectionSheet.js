@@ -5,6 +5,7 @@ import { displayWeightToKg, kgToDisplayWeight } from './workoutUnits';
 import { workoutSyncKey } from './profileSyncRecords';
 
 export function liftNoteId(block, benchPressVariant) {
+  if (block.plannedLift) return 'lift:' + block.plannedLift + ':standard';
   const variant = { Squat: block.squatVariant, Bench: block.benchPressVariant || benchPressVariant,
     Deadlift: block.deadliftVariant }[block.lift] || 'standard';
   return 'lift:' + block.lift + ':' + variant;

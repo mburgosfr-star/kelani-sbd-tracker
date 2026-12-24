@@ -1,3 +1,7 @@
+import CompletionVolume, { WorkoutShareButton } from './CompletionVolume';
+import { finishVariants } from './variantSnapshot';
+import VariantPicker from './VariantPicker';
+import { canReplaceLift, replaceLift } from './variantLoads';
 import { progressiveSessions, validProgression } from './progressiveSbd';
 import WorkoutCorrectionSheet, { liftNoteId } from './WorkoutCorrectionSheet';
 import HelpSheet, { AppSheet } from './HelpSheet';
@@ -219,6 +223,8 @@ import { usePlayReview } from './usePlayReview';
 import { GOOGLE_PLAY_URL, initialUpdateChannel, resolveUpdateChannel, canCheckGitHubUpdates, fetchChannelReleaseVersion } from './updateChannel';
 import {
   addLocalDays,
+  parseWorkoutDateKey,
+  workoutScheduleLocale,
   buildWorkoutScheduleDateKeys,
   formatWorkoutScheduleDateRange,
   formatWorkoutScheduleDate,
@@ -3390,11 +3396,11 @@ function previousExerciseNotes(history) {
   return notes;
 }
 
-function ExerciseNote({ title, text, previous, onChange, t }) {
+function ExerciseNote({ subpanel, title, text, previous, onChange, t }) {
   if (!onChange) return text.trim() ? <p className="exercise-note-text">{text}</p> : null;
   const hasText = Boolean(text.trim());
   return (
-    <HelpSheet t={t} title={`${title} · ${t.exerciseNote}`} icon={
+    <HelpSheet t={t} subpanel={subpanel} title={`${title} · ${t.exerciseNote}`} icon={
       <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor"
         strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"
         className={hasText || previous ? 'has-note' : undefined}>
@@ -3407,7 +3413,7 @@ function ExerciseNote({ title, text, previous, onChange, t }) {
         <p className="exercise-note-text">{previous.text}</p>
       </>}
       <div className="exercise-note-editor">
-        <textarea aria-label={t.exerciseNote} rows={4} maxLength={500} value={text} onChange={event => onChange(event.target.value)} />
+        <textarea aria-label={t.exerciseNote} placeholder={t.exerciseNotePlaceholder} rows={3} maxLength={500} value={text} onChange={event => onChange(event.target.value)} />
       </div>
       <small>{t.exerciseNoteStorage}</small>
     </HelpSheet>
@@ -3453,7 +3459,7 @@ function WorkoutCard({ enabled, active, title, accent = THEME.primary, summary, 
 function liftCardProps(workout, block, t, weightUnit, variant, preparation) {
   return {
     title: workoutLiftBlockLabel(block, t, variant),
-    accent: getLiftThemeColor(block.lift),
+    accent: getLiftThemeColor(block.plannedLift || block.lift),
     progress: liftCircleProgress(block, preparation),
     summary: getWorkoutPlanLines({ ...workout, lifts: [block] }, t, weightUnit, variant)
       .map((line, i) => <span key={i}>{line}</span>),
@@ -4206,10 +4212,10 @@ export function WhatsNewModal({
   onClose,
 }) {
   const items = [
-    t.whatsNewCalendarItem,
-    t.whatsNewRestTimerItem,
-    t.whatsNewOnboardingItem,
-    t.whatsNewWeightLimitItem,
+    t.whatsNewVariantsItem,
+    t.whatsNewVolumeItem,
+    t.whatsNewMedalsItem,
+    t.whatsNewPlanItem,
   ];
 
   return (
@@ -6538,6 +6544,7 @@ function getExerciseGuide(lift, t) {
 }
 
 function isExerciseGuideAvailableForLiftBlock(liftBlock, benchPressVariant = 'standard') {
+  if (liftBlock?.plannedLift) return false;
   if (!liftBlock || !['Squat', 'Bench', 'Deadlift'].includes(liftBlock.lift)) return false;
   if (isSquatBeltAlternativeLiftBlock(liftBlock)) return false;
   if (isDeadliftAlternativeLiftBlock(liftBlock)) return false;
@@ -7669,7 +7676,7 @@ function RestartWorkoutButton({ t, onRestart }) {
   </>;
 }
 
-export function WorkoutActions({ correctionAction, workout, workoutSetup, onSaveSetup, smartModel, isReadOnly, onRestart,
+export function WorkoutActions({ correctionAction, planAction, workout, workoutSetup, onSaveSetup, smartModel, isReadOnly, onRestart,
   canChangeReturnTraining, onChooseReturnTraining, t, children }) {
   const [editing, setEditing] = useState(false);
   const legacy = workout?.smartReturnTraining && !workout.liftReductions;
@@ -7689,8 +7696,8 @@ export function WorkoutActions({ correctionAction, workout, workoutSetup, onSave
   const setup = onSaveSetup && smartModel && !isReadOnly && workout.type === 'training' && !workout.completed
     ? <WorkoutSetupSection inWorkout lifts={workout.lifts?.map(block => block.lift)} workoutSetup={workoutSetup} onSave={onSaveSetup} t={t} /> : null;
   const secondary = [restart, adjust, setup].filter(Boolean);
-  const inline = secondary.length === 2;
-  const compactCompletion = inline && !isReadOnly && children.props.children === t.completeWorkout;
+  const inline = !planAction && secondary.length === 2;
+  const compactCompletion = (inline || planAction) && !isReadOnly && children.props.children === t.completeWorkout;
   return (
     <div className="kelani-button-grid workout-actions" data-testid="workout-actions" data-inline-completion={inline} style={{
       display: 'flex', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'stretch',
@@ -7709,6 +7716,7 @@ export function WorkoutActions({ correctionAction, workout, workoutSetup, onSave
           }),
         })}
         {correctionAction}
+        {planAction}
       </div>
       {inline ? secondary[1] : <>{restart}{adjust}{setup}</>}
       {canChoose && editing && <LiftLoadDialog workout={workout} t={t} close={() => setEditing(false)} save={onChooseReturnTraining} />}
@@ -7729,7 +7737,8 @@ function WorkoutWeightLimitNotice({ workout, t }) {
 }
 
 export function CurrentWorkout({
-  history = [], onNoteChange, correction, liftRecords,
+  onShareWorkoutCard,
+  history = [], onNoteChange, correction, liftRecords, onReplaceLift, variantStep = 0.5,
   trainingModel = TRAINING_MODELS.CLASSIC, workout, currentCycle, totalWorkouts, onRestart, onSaveSetup, onTogglePrepItem, onToggleWarmup, onWarmupWeight, onExtraWarmup, onExtraSet, weightLimits, onToggleSet, onMarkSetFailed, onRestoreSetWeight, onToggleAccessorySet, onMarkAccessorySetFailed, onRestoreAccessoryWeight, onToggleCooldownItem, onToggleMeetWarmup, onToggleMeetSet, onMarkLiftBlockSetFailed, onRestoreLiftBlockSetWeight, onLiftBlockWeightChange, onWeightChange, onAccessoryWeightChange, onToggleWeightLimit, onComplete, onViewAll, onActivateWorkout, onChooseReturnTraining, daysSinceLastWorkout = null, canChangeReturnTraining = false, showNewCycle, newCyclePRs, onStartNewCycle, isReadOnly, t, weightUnit = WEIGHT_UNITS.KG, benchPressVariant = 'standard', preparationMode = 'basicFirst', workoutSetup = null, timer, onAdjustTimer, onShowPlateCalculator, athleteLevel, eStrengthRatio, eStrengthMax, latestBodyWeight, currentE1RMs = {}, meetProjectionDateLabel = '', scheduledDateKey = '', scheduleToday = new Date(), language = 'en' }) {
   const smartModel = isSmartTrainingModel(trainingModel);
   const effectiveBenchPressVariant = workout?.type === 'meet' ? 'standard' : benchPressVariant;
@@ -7747,15 +7756,21 @@ export function CurrentWorkout({
     openLifts.some(block => block.lift === selectedMainLift.lift) ? selectedMainLift.lift : null;
   if (selectedMainLift && !preferredLift) setSelectedMainLift(null);
   const previousNotes = useMemo(() => previousExerciseNotes(history), [history]);
-  function noteFor(id, title) {
+  function noteFor(id, title, subpanel) {
     if (!smartModel || workout.type !== 'training') return null;
     const text = exerciseNoteText(workout, id);
     if ((!editableCards || !onNoteChange) && !text.trim()) return null;
-    return <ExerciseNote t={t} title={title} text={text} previous={previousNotes.get(id)}
+    return <ExerciseNote subpanel={subpanel} t={t} title={title} text={text} previous={previousNotes.get(id)}
       onChange={editableCards && onNoteChange ? value => onNoteChange(id, value) : null} />;
   }
   function liftNote(block) {
-    return noteFor(liftNoteId(block, effectiveBenchPressVariant), workoutLiftBlockLabel(block, t, effectiveBenchPressVariant));
+    const index = workout.lifts?.indexOf(block);
+    const replace = editableCards && onReplaceLift && index >= 0 && canReplaceLift(workout, block) &&
+      (block.lift !== 'Bench' || effectiveBenchPressVariant === 'standard');
+    return noteFor(liftNoteId(block, effectiveBenchPressVariant), workoutLiftBlockLabel(block, t, effectiveBenchPressVariant),
+      replace ? close => <VariantPicker {...{ workout, index, history, t }} step={variantStep} unit={weightUnit}
+        maximum={getLiftWeightLimit(block.lift, weightLimits, latestBodyWeight)}
+        apply={(id, weights) => { onReplaceLift(index, id, weights); close(); }} /> : null);
   }
   const canChooseAccessory = editableCards;
   const openGroup = group => group.done?.some(done => !done);
@@ -7803,6 +7818,28 @@ export function CurrentWorkout({
   }
 
 
+  function renderPlanShare() {
+    if (!onShareWorkoutCard || !smartModel || workout.type !== 'training' || workout.completed) return null;
+    const date = parseWorkoutDateKey(scheduledDateKey);
+    if (!date) return null;
+    function preview() {
+      const groups = getWorkoutPlanGroups(workout, t, weightUnit, effectiveBenchPressVariant);
+      const accessories = (workout.accessories || []).flatMap(acc => {
+        const name = t[acc.nameKey];
+        const value = accessoryPlan(acc, weightUnit);
+        return typeof name === 'string' && value
+          ? [{ label: [name, acc.perSide && t.perSide].filter(Boolean).join(' '), value }] : [];
+      });
+      const dateLabel = new Intl.DateTimeFormat(workoutScheduleLocale(language), {
+        weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
+      }).format(new Date(date + 'T12:00:00'));
+      onShareWorkoutCard(buildAchievementCard({ kind: 'plan', cycle: currentCycle, workoutNumber: workout.number,
+        t, plan: { groups, accessories, dateLabel } }));
+    }
+    return <WorkoutShareButton onClick={preview} label={t.shareWorkoutPlan}>
+      <span>{isReadOnly ? t.shareWorkoutPlan : t.shareAction}</span>
+    </WorkoutShareButton>;
+  }
   function renderCorrectionAction() {
     if (isReadOnly && workout.completed && smartModel && correction && workout.type === 'training') {
       return <WorkoutCorrectionSheet key={currentCycle + ':' + workout.number}
@@ -8121,7 +8158,7 @@ export function CurrentWorkout({
           const preparation = prepIndices.length > 0 && (
             <section className={combinePrep ? 'inline-preparation' : 'lift-preparation'}
               aria-label={t.prepTitle} style={{
-                '--lift-accent': getLiftThemeColor(liftBlock.lift),
+                '--lift-accent': getLiftThemeColor(liftBlock.plannedLift || liftBlock.lift),
                 paddingInline: combinePrep ? undefined : RESPONSIVE_WORKOUT_UI.rowPaddingX,
               }}>
               {prepIndices.map(index => (
@@ -8222,6 +8259,7 @@ export function CurrentWorkout({
                   );
                 })()}
               </div>}
+              {liftBlock.plannedLift && <p style={{ textAlign: 'center' }}>{t.variantInstead} {workoutLiftBlockLabel({ lift: liftBlock.plannedLift }, t)}</p>}
               {!combinePrep && preparation}
               <WorkoutLiftGrid
                 testId={`workout-lift-grid-${li}`}
@@ -8235,9 +8273,9 @@ export function CurrentWorkout({
                   centeredMeetRow={!combinePrep && (sharedRow || separateSetRows)}
                   rowItemCount={sharedRow ? totalSets : groupWarmupsAndTop ? warmupCount + 1 : warmupCount}
                   gridSpan={null}
-                  trainingMax={workout.smartLoadMaxes?.[liftBlock.lift]}
+                  trainingMax={liftBlock.plannedLift ? undefined : workout.smartLoadMaxes?.[liftBlock.lift]}
                   referenceSets={liftBlock.sets || []}
-                  onShowPlateCalculator={onShowPlateCalculator}
+                  onShowPlateCalculator={liftBlock.exerciseId === 'exerciseTrapDead' ? undefined : onShowPlateCalculator}
                 isReadOnly={isReadOnly}
                 preparing={activeStep?.type === 'prep'}
                 activeIndex={
@@ -8282,13 +8320,13 @@ export function CurrentWorkout({
 
                   return (
                     <React.Fragment key={`secondary-set-group-${li}`}>
-                      <BackoffGroup trainingMax={workout.smartLoadMaxes?.[liftBlock.lift]} allowReps={!isMeetDay}
+                      <BackoffGroup trainingMax={liftBlock.plannedLift ? undefined : workout.smartLoadMaxes?.[liftBlock.lift]} allowReps={!isMeetDay}
                         sequential={!isMeetDay}
                         compactGrid
                         showPhaseTags
                         entries={secondarySetEntries}
                         workSetPosition={workSetPosition}
-                        onShowPlateCalculator={onShowPlateCalculator}
+                        onShowPlateCalculator={liftBlock.exerciseId === 'exerciseTrapDead' ? undefined : onShowPlateCalculator}
                         onToggleWeightLimit={index => onToggleWeightLimit?.(li, index)}
                         activeIndex={
                           !isReadOnly &&
@@ -8323,13 +8361,13 @@ export function CurrentWorkout({
 
                   return (
                     <React.Fragment key={`set-group-${li}-${si}`}>
-                      <BackoffGroup trainingMax={workout.smartLoadMaxes?.[liftBlock.lift]} allowReps={!isMeetDay}
+                      <BackoffGroup trainingMax={liftBlock.plannedLift ? undefined : workout.smartLoadMaxes?.[liftBlock.lift]} allowReps={!isMeetDay}
                         sequential={!isMeetDay}
                         compactGrid
                         showPhaseTags
                         entries={groupedSetEntries}
                         workSetPosition={workSetPosition}
-                        onShowPlateCalculator={onShowPlateCalculator}
+                        onShowPlateCalculator={liftBlock.exerciseId === 'exerciseTrapDead' ? undefined : onShowPlateCalculator}
                         onToggleWeightLimit={index => onToggleWeightLimit?.(li, index)}
                         activeIndex={
                           !isReadOnly &&
@@ -8417,7 +8455,7 @@ export function CurrentWorkout({
                     </div>
                   )}
 
-                  <SetRow trainingMax={workout.smartLoadMaxes?.[liftBlock.lift]} allowReps={!isMeetDay}
+                  <SetRow trainingMax={liftBlock.plannedLift ? undefined : workout.smartLoadMaxes?.[liftBlock.lift]} allowReps={!isMeetDay}
                     sequential={!isMeetDay}
                     compactGrid
                     phaseTag={getWorkoutSetPhaseTag(set, t)}
@@ -8445,7 +8483,7 @@ export function CurrentWorkout({
                     lift={liftBlock.lift}
                     benchPressVariant={effectiveBenchPressVariant}
 
-              onShowPlateCalculator={onShowPlateCalculator}
+              onShowPlateCalculator={liftBlock.exerciseId === 'exerciseTrapDead' ? undefined : onShowPlateCalculator}
             />
                   {(() => {
                     const timerNode = renderInlineTimer({ type: 'meetSet', liftIndex: li, index: si });
@@ -8533,7 +8571,10 @@ export function CurrentWorkout({
           />
         )}
 
-      <WorkoutActions correctionAction={renderCorrectionAction()} workoutSetup={workoutSetup} onSaveSetup={onSaveSetup} onRestart={onRestart} workout={workout} smartModel={smartModel} isReadOnly={isReadOnly}
+      {isReadOnly && workout.completed && (
+        <CompletionVolume onShare={onShareWorkoutCard} workout={workout} history={history} cycle={currentCycle} unit={weightUnit} language={language} t={t} />
+      )}
+      <WorkoutActions planAction={renderPlanShare()} correctionAction={renderCorrectionAction()} workoutSetup={workoutSetup} onSaveSetup={onSaveSetup} onRestart={onRestart} workout={workout} smartModel={smartModel} isReadOnly={isReadOnly}
         canChangeReturnTraining={canChangeReturnTraining}
         onChooseReturnTraining={onChooseReturnTraining} t={t}>
         <WorkoutCompletionButton
@@ -8854,7 +8895,10 @@ export function CurrentWorkout({
       )}
 
 
-      <WorkoutActions correctionAction={renderCorrectionAction()} workoutSetup={workoutSetup} onSaveSetup={onSaveSetup} onRestart={onRestart} workout={workout} smartModel={smartModel} isReadOnly={isReadOnly}
+      {isReadOnly && workout.completed && (
+        <CompletionVolume onShare={onShareWorkoutCard} workout={workout} history={history} cycle={currentCycle} unit={weightUnit} language={language} t={t} />
+      )}
+      <WorkoutActions planAction={renderPlanShare()} correctionAction={renderCorrectionAction()} workoutSetup={workoutSetup} onSaveSetup={onSaveSetup} onRestart={onRestart} workout={workout} smartModel={smartModel} isReadOnly={isReadOnly}
         canChangeReturnTraining={canChangeReturnTraining}
         onChooseReturnTraining={onChooseReturnTraining} t={t}>
       <WorkoutCompletionButton
@@ -9879,9 +9923,9 @@ function WorkoutTitle({ workout, t, benchPressVariant = 'standard' }) {
         {liftBlocks.map((liftBlock, index) => (
           <span
             key={`workout-title-letter-${liftBlock.lift}-${index}`}
-            style={{ color: getLiftThemeColor(liftBlock.lift) }}
+            style={{ color: getLiftThemeColor(liftBlock.plannedLift || liftBlock.lift) }}
           >
-            {letterForLift(liftBlock.lift)}
+            {letterForLift(liftBlock.plannedLift || liftBlock.lift)}
           </span>
         ))}
       </>
@@ -9895,7 +9939,7 @@ function WorkoutTitle({ workout, t, benchPressVariant = 'standard' }) {
           {index > 0 && (
             <span style={{ color: THEME.text }}> + </span>
           )}
-          <span style={{ color: getLiftThemeColor(liftBlock.lift) }}>
+          <span style={{ color: getLiftThemeColor(liftBlock.plannedLift || liftBlock.lift) }}>
             {workoutLiftBlockLabel(liftBlock, t, effectiveBenchPressVariant)}
           </span>
         </React.Fragment>
@@ -9960,7 +10004,7 @@ function ProgramWorkoutTitleRows({
       {liftBlocks.map((liftBlock, index) => (
         <React.Fragment key={`program-workout-title-${liftBlock.lift}-${index}`}>
           {index > 0 && <span className="kelani-program-plus"> + </span>}
-          <span style={{ color: getLiftThemeColor(liftBlock.lift) }}>
+          <span style={{ color: getLiftThemeColor(liftBlock.plannedLift || liftBlock.lift) }}>
             {workoutLiftBlockLabel(liftBlock, t, effectiveBenchPressVariant)}
           </span>
         </React.Fragment>
@@ -10030,7 +10074,7 @@ function getWorkoutPlanGroups(workout, t, weightUnit = WEIGHT_UNITS.KG, benchPre
     (liftBlock.sets || []).forEach(set => {
       const reps = Number(set.reps) || 0;
       const weight = Number(set.weight) || 0;
-      const pct = formatWorkoutSetPercentDisplay(set, workout.smartLoadMaxes?.[liftBlock.lift]);
+      const pct = liftBlock.plannedLift ? '' : formatWorkoutSetPercentDisplay(set, workout.smartLoadMaxes?.[liftBlock.lift]);
       const last = groups[groups.length - 1];
 
       if (
@@ -14457,7 +14501,7 @@ function changeAccessoryWeight(accIndex, setIndex, val, reps) {
     setActiveMilestoneCelebration(null);
     stopTimer();
 
-    const finishedWorkout = JSON.parse(JSON.stringify(workout));
+    const finishedWorkout = finishVariants(JSON.parse(JSON.stringify(workout)));
     delete finishedWorkout.smartReturnBaseline;
     finishedWorkout.completed = true;
     finishedWorkout.completedAt = new Date().toISOString();
@@ -16611,9 +16655,15 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
       {profileSyncEntry()}
       {screen === 'current' && (
         <CurrentWorkout
+          onShareWorkoutCard={setShareCard}
           liftRecords={liftRecords}
           correction={{ prs, oneRMs, onSave: saveWorkoutCorrection }}
           history={history}
+          variantStep={weightRounding.training}
+          onReplaceLift={selectedIndex === currentIndex && !programPreview && isSmartTrainingModel(trainingModel)
+            ? (li, id, weights) => setWorkouts(plan => plan.map((item, index) => index === selectedIndex
+              ? replaceLift(item, li, id, weights, getLiftWeightLimit(item.lifts[li].lift, weightLimits, latestBodyWeight))
+              : item)) : undefined}
           onNoteChange={(id, text) => setWorkouts(plan => plan.map((item, index) => {
             if (index !== selectedIndex || item.completed || programPreview || index > currentIndex) return item;
             const exerciseNotes = { ...item.exerciseNotes };
@@ -17105,6 +17155,7 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
           latestBodyWeight={latestBodyWeight}
           activescreen={statsTab}
           onChangeTab={setStatsTab}
+          shareButtonStyle={compactModalActionButtonStyle}
           onShareAchievements={stats => setShareCard(buildAchievementCard({ kind: 'consistency', stats, t }))}
           HeaderComponent={HiddenScreenTitle}
           LevelBadgeComponent={AthleteLevelBadge}
@@ -17218,7 +17269,8 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
         t={t}
         weightUnit={weightUnit}
         theme={THEME}
-        header={<CompletedScreenHeader greeting={!profileSaveFailed && greet(t.nicknameCycle)} title={t.cycleCompleted} message={profileSaveFailed ? '' : t.cycleCompletedSaved} />}
+        header={<><CompletedScreenHeader greeting={!profileSaveFailed && greet(t.nicknameCycle)} title={t.cycleCompleted} message={profileSaveFailed ? '' : t.cycleCompletedSaved} />
+          <CompletionVolume onShare={setShareCard} workout={completedWorkout} history={history} cycle={currentCycle} unit={weightUnit} language={language} t={t} /></>}
         containerStyle={completedWorkoutScreenStyle()}
         contentStyle={scrollableScreenContentStyle()}
         buttonStyle={compactModalActionButtonStyle}
@@ -17261,6 +17313,8 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
             message={t.restDayCompletedSaved}
           />
         )}
+
+        <CompletionVolume onShare={setShareCard} workout={completedWorkout} history={history} cycle={currentCycle} unit={weightUnit} language={language} t={t} />
 
         {completedWorkoutIsMeet && (
           <div style={{

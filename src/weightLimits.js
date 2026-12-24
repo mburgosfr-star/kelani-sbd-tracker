@@ -98,7 +98,7 @@ export function applyWorkoutWeightLimits(workout, limits, bodyWeight, rounding, 
   const lifts = blocks.map((block, blockIndex) => {
     const lift = block.lift || workout.lift;
     const maximum = getLiftWeightLimit(lift, limits, bodyWeight);
-    const trainingMax = Number(workout.smartLoadMaxes?.[lift]) || 0;
+    const trainingMax = block.originalBlock ? 0 : Number(workout.smartLoadMaxes?.[lift]) || 0;
     const cappedWeight = Math.floor(maximum / step) * step;
     let blockChanged = false;
     const applyLimit = (set, index, minimumReps = 0, topLimit = null) => {
@@ -168,7 +168,7 @@ export function applyWorkoutWeightLimits(workout, limits, bodyWeight, rounding, 
       warmups = previousWarmups.filter(set => !set.extraWarmup || finalized(set)).map(set => finalized(set) || set.weightLimitUnavailable ? set : {
         ...set, weight: 0, originalWeight: 0, weightLimitWarmupWeight: set.weight, weightLimitUnavailable: true,
       });
-    } else if ((firstWork?.weightLimitPrescription || firstWork?.weightLimitDisabled || originalSets.some(set => set.weightLimitPrescription) || previousWarmups.some(set => set.weightLimitUnavailable)) &&
+    } else if (!block.originalBlock && (firstWork?.weightLimitPrescription || firstWork?.weightLimitDisabled || originalSets.some(set => set.weightLimitPrescription) || previousWarmups.some(set => set.weightLimitUnavailable)) &&
         !sets.some(finalized)) {
       // Use the effective load and rep count, even if the cap was applied
       // earlier and this workout is now being restored from storage.
