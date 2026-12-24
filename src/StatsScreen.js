@@ -172,7 +172,7 @@ const STATS_LIFT_DATA_KEYS = Object.freeze(['oneRM', 'e1rm']);
 const STATS_STRENGTH_DATA_KEYS = Object.freeze(['strength', 'eStrength']);
 const STATS_STRENGTH_MAX_DATA_KEYS = Object.freeze(['strengthMax', 'eStrengthMax']);
 
-export default function StatsScreen({ onShareAchievements, history, bodyWeights, currentCycle, currentIndex, currentWorkoutNumber = currentIndex, totalWorkouts, trainingModel = TRAINING_MODELS.CLASSIC, t, weightUnit = WEIGHT_UNITS.KG, best1RMs = {}, bestE1RMs = {}, athleteLevel, eStrengthRatio, strengthMax, eStrengthMax, latestBodyWeight, activescreen = 'lifts', onChangeTab, HeaderComponent = StatsHeader, LevelBadgeComponent = EmptyLevelBadge }) {
+export default function StatsScreen({ shareButtonStyle, onShareAchievements, history, bodyWeights, currentCycle, currentIndex, currentWorkoutNumber = currentIndex, totalWorkouts, trainingModel = TRAINING_MODELS.CLASSIC, t, weightUnit = WEIGHT_UNITS.KG, best1RMs = {}, bestE1RMs = {}, athleteLevel, eStrengthRatio, strengthMax, eStrengthMax, latestBodyWeight, activescreen = 'lifts', onChangeTab, HeaderComponent = StatsHeader, LevelBadgeComponent = EmptyLevelBadge }) {
   const setActivescreen = onChangeTab || (() => {});
   const statsWeightUnit = normalizeWeightUnit(weightUnit);
   const [months, setMonths] = React.useState(0);
@@ -631,7 +631,7 @@ export default function StatsScreen({ onShareAchievements, history, bodyWeights,
       </div>
 
       {activescreen === 'achievements' ?
-        <TrainingAchievements history={history} t={t} unit={statsWeightUnit} actual={best1RMs}
+        <TrainingAchievements shareButtonStyle={shareButtonStyle} history={history} t={t} unit={statsWeightUnit} actual={best1RMs}
           estimated={bestE1RMs} onShare={onShareAchievements}/> : <>
       <div style={{ flex: 'none', whiteSpace: 'normal', marginBottom: 6 }}>
         <div className='stats-controls'>

@@ -273,6 +273,7 @@ export function workoutLiftLabel(lift, t, benchPressVariant = 'standard', squatV
 }
 
 export function workoutLiftBlockLabel(liftBlock, t, benchPressVariant = 'standard') {
+  if (liftBlock?.plannedLift && t[liftBlock.exerciseId]) return t[liftBlock.exerciseId];
   if (liftBlock?.lift === 'Squat' && normalizeSquatVariant(liftBlock?.squatVariant) !== 'standard') {
     return workoutLiftLabel(
       liftBlock?.lift,
@@ -362,6 +363,7 @@ export function isBenchHomeAlternativeLiftBlock(liftBlock = {}) {
 }
 
 export function shouldTrackLiftBlockStrength(liftBlock = {}, benchPressVariant = 'standard') {
+  if (liftBlock.plannedLift && liftBlock.exerciseId) return false;
   if (isSquatBeltAlternativeLiftBlock(liftBlock)) return false;
   if (isDeadliftAlternativeLiftBlock(liftBlock)) return false;
   if (isBenchMachineAlternativeLiftBlock(liftBlock)) return false;

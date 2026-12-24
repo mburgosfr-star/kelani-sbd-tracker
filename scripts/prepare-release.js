@@ -78,11 +78,13 @@ async function refreshPreparedRelease(version, versionCode, current, commit) {
   if (!previousCommit || localTagExists(tag) || refs.has(`refs/tags/${tag}`) || refs.has(`refs/tags/${tag}^{}`)) {
     fail('The previous candidate must be on main and must not have a release tag.');
   }
-  const { preparationProof, preparationProofPath } = assertReleasePreparationProof(root, previousCommit);
-  assertPackagingOnlyRefresh(root, previousCommit, commit);
-  const initialReleaseCommit = preparationProof.packagingRefresh?.initialReleaseCommit ?? previousCommit;
-  assertPackagingOnlyRefresh(root, initialReleaseCommit, commit);
+  const archive = argumentValue('--retest-archive');
   const releaseDir = path.join(root, 'release');
+  const preparationProofPath = path.join(releaseDir, 'release-preparation-proof.json');
+  const { preparationProof } = assertReleasePreparationProof(root, previousCommit, archive || releaseDir);
+  if (!archive || previousCommit !== commit) assertPackagingOnlyRefresh(root, previousCommit, commit);
+  const initialReleaseCommit = preparationProof.packagingRefresh?.initialReleaseCommit ?? previousCommit;
+  if (initialReleaseCommit !== commit) assertPackagingOnlyRefresh(root, initialReleaseCommit, commit);
   const buildEvidence = [
     path.join(releaseDir, 'build-manifest.json'),
     path.join(releaseDir, `kelani-sbd-tracker-v${version}.apk`),
@@ -108,8 +110,27 @@ async function refreshPreparedRelease(version, versionCode, current, commit) {
 
   const replacement = {
     ...preparationProof,
-    packagingRefresh: { initialReleaseCommit, commit, confirmedAt: new Date().toISOString() },
+    ...(initialReleaseCommit !== commit && {
+      packagingRefresh: { initialReleaseCommit, commit, confirmedAt: new Date().toISOString() },
+    }),
   };
+  if (archive) {
+    const webPath = path.join(releaseDir, 'web-test-proof.json');
+    const web = readJson(webPath);
+    if (web.commit !== previousCommit || readWhatsNewVersion() !== version ||
+        fs.existsSync(preparationProofPath)) fail('Expected a fresh test on the staged version.');
+    replacement.retestedReleaseCommit = previousCommit;
+    replacement.webTestCommit = previousCommit;
+    replacement.webTestProofSha256 = sha256File(webPath);
+    const tmp = fs.mkdtempSync(path.join(releaseDir, 'retest-'));
+    try {
+      fs.copyFileSync(webPath, path.join(tmp, 'web-test-proof.json'));
+      fs.writeFileSync(path.join(tmp, 'release-preparation-proof.json'), JSON.stringify(replacement));
+      assertReleasePreparationProof(root, commit, tmp);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  }
   const pending = `${preparationProofPath}.pending`;
   fs.writeFileSync(pending, `${JSON.stringify(replacement, null, 2)}\n`, { flag: 'wx', mode: 0o600 });
   fs.renameSync(pending, preparationProofPath);

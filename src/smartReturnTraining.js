@@ -183,7 +183,7 @@ export function buildReducedWorkout(workout, choices, ongoing = false) {
   const lifts = baseline.lifts.map(block => {
     const reduction = reductions[block.lift];
     if (!reduction) return block;
-    const max = baseline.smartLoadMaxes?.[block.lift] || trainingMaxForBlock(block);
+    const max = block.originalBlock ? 0 : baseline.smartLoadMaxes?.[block.lift] || trainingMaxForBlock(block);
     const sets = block.sets.map(set => {
       if (set.weightLimitUnavailable || !(set.weight > 0)) return set;
       // Start from the equipment-adjusted plan, including its rep target.
@@ -197,7 +197,7 @@ export function buildReducedWorkout(workout, choices, ongoing = false) {
       if (set.prescribedPct) adjusted.prescribedPct = pct;
       return adjusted;
     });
-    const warmups = sets.some(set => set.weightLimitUnavailable) ? block.warmups : generateWarmups(sets, block.lift);
+    const warmups = block.originalBlock || sets.some(set => set.weightLimitUnavailable) ? block.warmups : generateWarmups(sets, block.lift);
     return { ...block, sets, warmups };
   });
   if (lifts.every((block, i) => block === baseline.lifts[i])) return baseline;

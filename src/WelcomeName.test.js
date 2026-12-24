@@ -36,7 +36,12 @@ test.each([true,false])('nickname stays local and is optional (skip: %s)', async
   expect(screen.getByRole('img', { name: t.appName })).toBeVisible();
   change(screen.getByLabelText(t.onboardingPlannedDays), '2');
   fireEvent.click(screen.getByRole('checkbox', { name: t.includeMeetDay }));
+  expect(screen.queryByText(t.meetDayOnHelp)).toBeNull();
+  click(t.includeMeetDay);
+  expect(screen.getByRole("dialog", { name: t.includeMeetDay })).toBeVisible();
   expect(screen.getByText(t.meetDayOnHelp)).toBeVisible();
+  click(t.close);
+  expect(screen.queryByRole("dialog")).toBeNull();
   if (skip) fireEvent.keyDown(document, { key: 'Escape' });
   else click(t.onboardingBack);
   expect(screen.getByText('Step 2 of 4')).toBeVisible();

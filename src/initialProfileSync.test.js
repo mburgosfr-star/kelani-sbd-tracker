@@ -1,5 +1,6 @@
 import { createWorkoutSetup } from './workoutSetup';
 import { Capacitor } from '@capacitor/core';
+import { replaceLift } from './variantLoads';
 import { webcrypto } from 'node:crypto';
 import React from 'react';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -1704,3 +1705,64 @@ test('downloading later history preserves a local route omitted by an old phone'
   await web.sync({ automatic: true });
   expect((await service.readInitialProfile()).profile.workoutSetup.progression).toBe('none');
 });
+
+test('open variant workout transfers to a second device and restores the original exercise', async () => {
+  const service = { ...sharedSyncService(), progressPriority: true };
+  const a = openDevice(service, 1);
+  const b = openDevice(service, 2);
+  a.save(fixture);
+  await a.sync();
+  expect(await b.sync()).toBe('restored');
+  const plan = openPlan(55);
+  const original = plan.workouts[1];
+  plan.workouts[1] = replaceLift(original, 0, 'exerciseFrontSquat', [40]);
+  a.save({ inProgress: plan });
+  await a.sync({ automatic: true });
+  expect(await b.sync({ automatic: true })).toBe('received');
+  const draft = b.read().openWorkout;
+  expect(draft.programVersion).not.toBe(plan.programVersion);
+  expect(draft.workout.lifts[0].exerciseId).toBe('exerciseFrontSquat');
+  const restored = replaceLift(draft.workout, 0, null);
+  expect(restored.lifts[0]).toEqual(original.lifts[0]);
+  b.save({ inProgress: { ...plan, workouts: [workoutSnapshot, restored] } });
+  await b.sync({ automatic: true });
+  expect(await a.sync({ automatic: true })).toBe('received');
+  expect(a.read().openWorkout.workout.lifts[0]).toEqual(original.lifts[0]);
+});
+
+test('welcome registration on an empty device uploads the first completed onboarding profile', async () => {
+  localStorage.clear();
+  const service = { ...startedService(), progressPriority: true };
+  render(<App syncService={service} />);
+  const click = name => fireEvent.click(screen.getByRole('button', { name }));
+  const change = (field, value) => fireEvent.change(field, { target: { value } });
+  await screen.findByText('Get started', {}, { timeout: 5000 });
+  click('Sign in');
+  click('Create account');
+  change(screen.getByLabelText('Email address'), fixtureEmail);
+  click('Send registration code');
+  change(await screen.findByLabelText('One-time code'), '123456');
+  expect(readProfileSyncPreference(localStorage).enabled).toBe(false);
+  click('Create account');
+  await waitFor(() => expect(readProfileSyncPreference(localStorage).enabled).toBe(true));
+  expect(service.requestRegistrationCode).toHaveBeenCalledWith(fixtureEmail);
+  expect(service.requestCode).not.toHaveBeenCalled();
+  expect(service.seedInitialProfile).not.toHaveBeenCalled();
+  if (screen.queryByRole('dialog')) click('Close');
+  click('Get started');
+  change(screen.getByLabelText(/First name or nickname/), 'SampleNickname');
+  click('Next');
+  change(screen.getByLabelText('Body weight'), '80');
+  for (const [lift, weight] of Object.entries(maxes)) {
+    change(screen.getByRole('spinbutton',{name:lift+' Weight'}), String(weight));
+  }
+  click('Next');
+  click('Next');
+  click('Start training');
+  await screen.findByText('Your program is ready');
+  await waitFor(() => expect(service.seedInitialProfile).toHaveBeenCalledTimes(1), {timeout: 6000});
+  const first = service.seedInitialProfile.mock.calls[0][1].profile;
+  expect(first.prs).toMatchObject(maxes);
+  expect(validateProfile(first)).toBe(true);
+  expect(JSON.stringify(first)).not.toContain('SampleNickname');
+}, 20000);

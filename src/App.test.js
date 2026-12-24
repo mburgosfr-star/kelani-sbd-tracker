@@ -2274,6 +2274,7 @@ test('new setup offers Smart directly without a Classic model choice', async () 
 });
 
 test.each([
+  ['Progressive SBD Route', 'standard', null],
   ['Practical SBD Route', 'practical', ['Squat', 'Bench']],
   ['Squat Priority', 'squatPriority', ['Deadlift', 'Squat']],
 ])('four-step onboarding persists %s and previews calculated training days', async (title, focus, lifts) => {
@@ -2308,6 +2309,11 @@ test.each([
 
   await waitFor(() => {
     const saved = readProfile(localStorage);
+    if (!lifts) {
+      expect(saved.workoutSetup.progression).toBe('none');
+      expect(saved.inProgress.workouts[0].smartIdealRoute.progression).toBeTruthy();
+      return;
+    }
     expect(saved.trainingFocus).toBe(focus);
     expect(saved.inProgress.workouts[2].lifts.map(block => block.lift))
       .toEqual(lifts);
@@ -3043,7 +3049,9 @@ test('Program opens the whole timeline around the current workout and lets the u
       currentIndex={currentIndex} trainingModel="smart" t={translations.en} />;
     const view = render(program(4));
     const list = screen.getByTestId('screen-scroll-content');
-    expect(list.previousElementSibling).toBe(screen.getByRole('heading', { level: 1 }));
+    const calendar = screen.getByRole('group', { name: translations.en.programCalendar });
+    expect(calendar.previousElementSibling).toBe(screen.getByRole('heading', { level: 1 }));
+    expect(list.previousElementSibling).toBe(calendar);
     expect(within(list).getAllByRole('button')).toHaveLength(12);
     expect(screen.queryByRole('button', { name: /Show (all|fewer) workouts/i })).not.toBeInTheDocument();
 

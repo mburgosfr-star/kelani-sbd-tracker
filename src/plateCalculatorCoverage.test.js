@@ -281,3 +281,15 @@ test('a low starting load cannot be achieved with the empty bar', () => {
   expect(screen.getByText(translations.nl.plateCalculatorBelowBar)).toBeVisible();
   expect(screen.queryByText(translations.nl.plateCalculatorBarOnly)).toBeNull();
 });
+
+test.each([['en', 'much easier'], ['nl', 'veel lichter'], ['ca', 'molt més fàcil']])('explains the uncapped estimate in %s', (lang, effort) => {
+  const show = jest.fn();
+  const set = { weight: 100, reps: 12, pct: 0.543, weightLimitRepCapped: true,
+    weightLimitPrescription: { weight: 170, reps: 3 } };
+  render(<SetRow set={set} index={0} label="Deadlift" lift="Deadlift" isActive
+    onShowPlateCalculator={show} t={translations[lang]} />);
+  fireEvent.click(screen.getByTestId('workout-weight-plate-icon'));
+  const note = show.mock.calls[0][1];
+  expect(note).toMatch(/170 kg.*100 kg.*3.*26.*12/);
+  expect(note).toContain(effort);
+});

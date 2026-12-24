@@ -5,8 +5,8 @@ export const KELANI_DOWNLOAD_URL = 'https://kelani.app/';
 const colors = { Squat: '#ff5c45', Bench: '#ff8a3d', Deadlift: '#ffd166' };
 const success = set => set.done && !set.failed && !set.skipped && Number(set.weight) > 0 && Number(set.reps) > 0;
 
-// Explicit allowlist: no names, body measurements, dates, notes or backup data.
-export function buildAchievementCard({ kind = 'about', stats, workout, celebration, history = [], cycle = 1, athleteLevel, workoutNumber, dashboard, dashboardRecentPrEvents, t, weightUnit = 'kg' }) {
+// Explicit allowlist: only a planned workout may include its scheduled date. Never copy profile fields or notes.
+export function buildAchievementCard({ kind = 'about', plan, stats, workout, celebration, history = [], cycle = 1, athleteLevel, workoutNumber, dashboard, dashboardRecentPrEvents, t, weightUnit = 'kg' }) {
   const label = lift => ({ Squat: t.squat, Bench: t.bench, Deadlift: t.deadlift, Total: t.total })[lift] || '';
   const weight = value => formatWeightFromKg(value, weightUnit, { recorded: true });
   const rows = [];
@@ -33,7 +33,30 @@ export function buildAchievementCard({ kind = 'about', stats, workout, celebrati
   let cycleSummary;
   let title = kind === 'about' ? t.appName : t.shareAboutTitle;
   let subtitle = kind === 'about' ? '' : t.shareAboutSubtitle;
-  if (kind === 'consistency') {
+  if (kind === 'plan') {
+    title = t.plannedWorkoutTitle;
+    subtitle = plan.dateLabel;
+    for (const { lift, label, lines } of plan.groups) {
+      if (lines.length) add(label, lines.join('\n'), colors[lift] || colors.Bench);
+    }
+    for (const { label, value } of plan.accessories) rows.push({ label, value, accessory: true });
+  } else if (kind === 'medal') {
+    title = t.trainingAchievements;
+    subtitle = '';
+    if (!Number.isSafeInteger(stats.target) || stats.target < 1) throw new RangeError('Invalid medal');
+    add(stats.weeks ? t.trainingWeeks : stats.target === 1 ? t.firstWorkoutMedal : t.trainingCount,
+      String(stats.target), colors.Deadlift);
+  } else if (kind === 'volume') {
+    title = t.trainingVolume;
+    subtitle = '';
+    for (const [label, group] of [[t.workout, stats.session], [t.volumeMonth, stats.month]]) {
+      if (!group) continue;
+      const format = kg => formatWeightFromKg(kg, weightUnit);
+      rows.push({ label, value: format(group.total), details: [
+        [t.lifts, format(group.lifts)], [t.accessories, format(group.accessories)],
+      ] });
+    }
+  } else if (kind === 'consistency') {
     title = t.trainingAchievements;
     subtitle = '';
     add(t.trainingCount, String(stats.count), colors.Squat);
@@ -124,7 +147,7 @@ export function buildAchievementCard({ kind = 'about', stats, workout, celebrati
     positiveInteger(cycle) ? `${t.cycle} ${Number(cycle)}` : null,
     kind !== 'cycle' && positiveInteger(number) ? `${t.workout} ${Number(number)}` : null,
   ].filter(Boolean);
-  return { kind, title, subtitle, context: kind === 'consistency' ? [] : context, rows, ...(dashboardSummary ? { dashboardSummary } : {}), ...(cycleSummary ? { cycleSummary } : {}), ...(kind === 'rest' || workout?.type === 'rest' ? { restSummary: { message: t.restDayCompletedSaved } } : {}), footer: t.shareCardFooter, downloadLabel: t.shareDownload, url: KELANI_DOWNLOAD_URL };
+  return { kind, title, subtitle, context: ['consistency', 'medal'].includes(kind) ? [] : context, rows, ...(dashboardSummary ? { dashboardSummary } : {}), ...(cycleSummary ? { cycleSummary } : {}), ...(kind === 'rest' || workout?.type === 'rest' ? { restSummary: { message: t.restDayCompletedSaved } } : {}), footer: t.shareCardFooter, downloadLabel: t.shareDownload, url: KELANI_DOWNLOAD_URL };
 }
 
 export function achievementShareText(card) {
@@ -191,8 +214,79 @@ export async function renderAchievementCard(card) {
     }
   }
   const green = '#46e597';
-  if (card.kind === 'consistency') {
-    canvas.height = 1080;
+  if (card.kind === 'plan') {
+    const glow = ctx.createRadialGradient(540, 0, 0, 540, 0, 870);
+    glow.addColorStop(0, '#402617');
+    glow.addColorStop(1, '#100f0e');
+    commands.push(() => {
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(logo, 66, 48, 86, 86);
+    });
+    text('Kelani', 168, 65, 42, ink, 180, 'left');
+    text(card.context.join(' · '), 1008, 74, 32, '#ffc080', 640, 'right');
+    let top = 170;
+    top += text(card.title, 540, top, 60, ink);
+    top += 8 + text(card.subtitle, 540, top + 8, 40, '#ffb06d');
+    top += 44;
+    for (const row of card.rows) {
+      const y = top;
+      const small = row.accessory;
+      const labelSize = small ? 36 : 46;
+      const valueSize = small ? 36 : 42;
+      const space = width - 94;
+      const labelHeight = wrap(row.label, labelSize, space).length * labelSize * 1.25;
+      const valueHeight = wrap(row.value, valueSize, space).length * valueSize * 1.25;
+      const height = labelHeight + valueHeight + (small ? 46 : 68);
+      commands.push(() => {
+        box(left, y, width, height, 28, small ? '#191715' : '#251d18', small ? '#39332e' : '#654531');
+        if (!small) box(left + 18, y + 30, 6, height - 60, 3, row.color);
+      });
+      text(row.label, left + 46, y + (small ? 18 : 28), labelSize, small ? muted : row.color, space, 'left');
+      text(row.value, left + 46, y + labelHeight + (small ? 28 : 40), valueSize, ink, space, 'left');
+      top += height + 16;
+    }
+    canvas.height = Math.ceil(top + 40);
+    commands.forEach(draw => draw());
+    return canvas.toDataURL('image/png');
+  }
+  if (card.kind === 'volume') {
+    canvas.height = 320 + card.rows.length * 380;
+    const glow = ctx.createRadialGradient(540, 0, 0, 540, 0, 950);
+    glow.addColorStop(0, '#482817');
+    glow.addColorStop(1, '#100e0d');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    function centered(label, x, y, maxSize, color, space) {
+      let size = maxSize;
+      ctx.font = `700 ${size}px sans-serif`;
+      size = Math.min(size, Math.floor(size * space / Math.max(1, ctx.measureText(label).width)));
+      text(label, x, y, size, color, space);
+    }
+    centered(card.title, 540, 50, 64, ink, 950);
+    centered(card.context.join(' · '), 540, 139, 36, '#e4c6ae', 950);
+    card.rows.forEach((row, i) => {
+      const y = 216 + i * 380;
+      const accent = i ? '#ffd166' : '#ff994f';
+      box(left, y, width, 352, 36, '#201a17', i ? '#645133' : '#a76232');
+      centered(row.label, 540, y + 28, 42, ink, 900);
+      centered(row.value, 540, y + 84, 92, accent, 900);
+      rect(104, y + 211, 872, 2, '#4b3b31');
+      rect(539, y + 237, 2, 88, '#4b3b31');
+      row.details.forEach(([label, amount], j) => {
+        const x = 304 + j * 472;
+        centered(label, x, y + 230, 34, muted, 420);
+        centered(amount, x, y + 278, 42, ink, 420);
+      });
+    });
+    ctx.drawImage(logo, 429, canvas.height - 89, 64, 64);
+    centered('Kelani', 580, canvas.height - 80, 38, ink, 160);
+    commands.forEach(draw => draw());
+    return canvas.toDataURL('image/png');
+  }
+  if (card.kind === 'consistency' || card.kind === 'medal') {
+    const single = card.kind === 'medal';
+    canvas.height = single ? 860 : 1080;
     const [sessions, current, longest] = card.rows;
     const gradient = (paint, colors) => {
       colors.forEach((color, i) => paint.addColorStop(i / (colors.length - 1), color));
@@ -260,7 +354,7 @@ export async function renderAchievementCard(card) {
     caption(sessions.value, 540, 453, 156, 335, gold, 900);
     box(490, 562, 100, 8, 4, gold);
     caption(sessions.label, 540, 726, 54, 968, ink);
-    [current, longest].forEach((row, i) => {
+    if (!single) [current, longest].forEach((row, i) => {
       const x = 288 + i * 504;
       box(x - 232, 806, 464, 218, 32, i ? '#251e12' : '#281a12', i ? '#6d5123' : '#753b20');
       caption(row.value, x, 885, 96, 404, row.color, 900);

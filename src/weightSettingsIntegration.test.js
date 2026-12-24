@@ -117,3 +117,15 @@ test('limits return to weights without writing unchanged or invalid fields', () 
   expect(screen.getByRole('heading', { name: t.weightsSettingsTitle })).toBeVisible();
   expect(save).not.toHaveBeenCalled();
 });
+
+test('Workout warns when the equipment limit requires more than twelve reps', async () => {
+  localStorage.clear();
+  const prs = { Squat: 200, Bench: 140, Deadlift: 220 };
+  localStorage.setItem('language', 'en');
+  localStorage.setItem(key, JSON.stringify({ version: 1, trainingModel: 'smart', currentCycle: 2,
+    showWhatsNewAfterUpdates: false, prs, oneRMs: prs, history: [], bodyWeights: [{ bodyWeight: 80 }],
+    weightLimits: { Squat: 100 } }));
+  localStorage.setItem('kelani-sbd-tracker-navigation-state', JSON.stringify({ screen: 'current', selectedIndex: 0 }));
+  render(<App />);
+  expect(await screen.findByText(translations.en.weightLimitRepCapped, {}, { timeout: 5000 })).toBeVisible();
+});

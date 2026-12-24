@@ -6,6 +6,12 @@ import { isTopSetLabel } from './workoutHistoryStats';
 import { setHasUserState } from './workoutStateMerge';
 import { completeWorkoutVolumeGrid, WORKOUT_GRID_COLUMNS } from './workoutGridPolicy';
 
+const MAX_COMPENSATED_REPS = 12;
+
+export function estimateCompensatedReps(source, target) {
+  return Math.round(30 * (Number(source.weight) * (1 + Number(source.reps) / 30) / target - 1));
+}
+
 const KEYS = ['Squat', 'Bench', 'Deadlift', 'benchCapacity'];
 export const EMPTY_WEIGHT_LIMITS = { Squat: null, Bench: null, Deadlift: null, benchCapacity: null };
 
@@ -45,6 +51,7 @@ export function setWorkoutWeightLimitDisabled(workout, liftIndex, setIndex, disa
       delete rest.weightLimitUnavailable;
       delete rest.weightLimitWarmupWeight;
       delete rest.weightLimitPrescription;
+      delete rest.weightLimitRepCapped;
       const pct = Number.isFinite(Number(source.pct)) ? Number(source.pct) : Number(set.pct) || 0;
       return { ...rest, ...source, weight: Number(source.weight), reps: Number(source.reps), pct,
         originalWeight: Number(source.weight), originalPct: pct, weightLimitDisabled: true };
@@ -91,7 +98,7 @@ export function applyWorkoutWeightLimits(workout, limits, bodyWeight, rounding, 
   const lifts = blocks.map((block, blockIndex) => {
     const lift = block.lift || workout.lift;
     const maximum = getLiftWeightLimit(lift, limits, bodyWeight);
-    const trainingMax = Number(workout.smartLoadMaxes?.[lift]) || 0;
+    const trainingMax = block.originalBlock ? 0 : Number(workout.smartLoadMaxes?.[lift]) || 0;
     const cappedWeight = Math.floor(maximum / step) * step;
     let blockChanged = false;
     const applyLimit = (set, index, minimumReps = 0, topLimit = null) => {
@@ -121,26 +128,27 @@ export function applyWorkoutWeightLimits(workout, limits, bodyWeight, rounding, 
       }
       // Store the original prescription, not a repeatedly rounded conversion.
       if (!unavailable && !matchTop && Number(source.weight) <= allowed && set.weightLimitPrescription) {
-        const { weightLimitPrescription, weightLimitUnavailable, ...rest } = set;
+        const { weightLimitPrescription, weightLimitUnavailable, weightLimitRepCapped, ...rest } = set;
         blockChanged = true;
         return { ...rest, ...source, originalWeight: source.weight, originalPct: source.pct, equipmentMaxWeight: metadata };
       }
       const equivalent = matchTop ? Number(source.weight) * (30 + Number(source.reps)) / (30 + minimumReps) : Number(source.weight);
       const target = unavailable ? 0 : Math.min(ceiling, matchTop ? Math.max(20, Math.round(equivalent / step) * step) : equivalent);
       // Same Epley load/repetition relationship used for prescription changes.
-      // This approximates effort, not heavy-load specificity. No repetition cap.
-      const reps = matchTop && !unavailable && equivalent <= ceiling ? minimumReps
-        : target > 0 ? Math.max(minimumReps, Number(source.reps), Math.round(
-        30 * (Number(source.weight) * (1 + Number(source.reps) / 30) / target - 1)
-      )) : Number(source.reps);
+      // This approximates effort, not heavy-load specificity.
+      const equivalentReps = matchTop && !unavailable && equivalent <= ceiling ? minimumReps
+        : target > 0 ? Math.max(minimumReps, Number(source.reps), estimateCompensatedReps(source, target)) : Number(source.reps);
+      // Limit additional repetitions only. Never shorten the original prescription.
+      const reps = Math.min(equivalentReps, Math.max(MAX_COMPENSATED_REPS, Number(source.reps)));
+      const repCapped = reps < equivalentReps;
       const pct = target > 0 && trainingMax > 0 ? target / trainingMax
         : target > 0 && source.weight > 0 ? Number(source.pct || 0) * target / source.weight : 0;
       if (set.weight === target && set.reps === reps && set.equipmentMaxWeight === metadata &&
-          Boolean(set.weightLimitUnavailable) === unavailable) return set;
+          Boolean(set.weightLimitRepCapped) === repCapped && Boolean(set.weightLimitUnavailable) === unavailable) return set;
       blockChanged = true;
       return { ...set, weight: target, reps, pct, originalWeight: target, originalPct: pct,
         ...(source.precisePct != null && { precisePct: pct }),
-        equipmentMaxWeight: metadata, weightLimitUnavailable: unavailable,
+        equipmentMaxWeight: metadata, weightLimitUnavailable: unavailable, weightLimitRepCapped: repCapped,
         weightLimitPrescription: source };
     };
     const originalSets = block.sets || [];
@@ -160,7 +168,7 @@ export function applyWorkoutWeightLimits(workout, limits, bodyWeight, rounding, 
       warmups = previousWarmups.filter(set => !set.extraWarmup || finalized(set)).map(set => finalized(set) || set.weightLimitUnavailable ? set : {
         ...set, weight: 0, originalWeight: 0, weightLimitWarmupWeight: set.weight, weightLimitUnavailable: true,
       });
-    } else if ((firstWork?.weightLimitPrescription || firstWork?.weightLimitDisabled || originalSets.some(set => set.weightLimitPrescription) || previousWarmups.some(set => set.weightLimitUnavailable)) &&
+    } else if (!block.originalBlock && (firstWork?.weightLimitPrescription || firstWork?.weightLimitDisabled || originalSets.some(set => set.weightLimitPrescription) || previousWarmups.some(set => set.weightLimitUnavailable)) &&
         !sets.some(finalized)) {
       // Use the effective load and rep count, even if the cap was applied
       // earlier and this workout is now being restored from storage.

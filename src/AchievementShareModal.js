@@ -32,6 +32,29 @@ export async function shareAchievementImage(card, image) {
 
 export default function AchievementShareModal({ card, t, onClose, Modal, buttonStyle, nested = false }) {
   const dialogRef = useRef(null);
+  useEffect(() => {
+    const previous = document.activeElement;
+    dialogRef.current?.focus();
+    return () => { if (previous?.isConnected) previous.focus(); };
+  }, []);
+  return <Modal onClose={onClose} zIndex={750}>
+    <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={t.sharePreviewTitle} tabIndex={-1}
+      style={{ outline: 'none', textAlign: 'center' }} onKeyDown={event => {
+        if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onClose(); }
+        if (event.key === 'Tab') {
+          const controls = [...dialogRef.current.querySelectorAll('a[href], button:not(:disabled)')];
+          const first = controls[0]; const last = controls[controls.length - 1];
+          if (event.shiftKey && (document.activeElement === first || document.activeElement === dialogRef.current)) { event.preventDefault(); last?.focus(); }
+          else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+        }
+      }}>
+    <SheetHeader back={nested} title={t.sharePreviewTitle} closeLabel={nested ? t.back : t.close} onClose={onClose} />
+    <SharePreview card={card} t={t} buttonStyle={buttonStyle} />
+    </div>
+  </Modal>;
+}
+
+export function SharePreview({ card, t, buttonStyle }) {
   const [image, setImage] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -45,11 +68,6 @@ export default function AchievementShareModal({ card, t, onClose, Modal, buttonS
       .finally(finish);
     return () => { active = false; finish(); };
   }, [card, t]);
-  useEffect(() => {
-    const previous = document.activeElement;
-    dialogRef.current?.focus();
-    return () => { if (previous?.isConnected) previous.focus(); };
-  }, []);
   async function share() {
     setError(''); setNotice(''); setBusy(true);
     try {
@@ -59,20 +77,9 @@ export default function AchievementShareModal({ card, t, onClose, Modal, buttonS
       if (err?.name !== 'AbortError' && !/cancel|dismiss/i.test(err?.message || '')) setError(t.shareError);
     } finally { setBusy(false); }
   }
-  return <Modal onClose={onClose} zIndex={750}>
-    <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={t.sharePreviewTitle} tabIndex={-1}
-      style={{ outline: 'none', textAlign: 'center' }} onKeyDown={event => {
-        if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onClose(); }
-        if (event.key === 'Tab') {
-          const controls = [...dialogRef.current.querySelectorAll('a[href], button:not(:disabled)')];
-          const first = controls[0]; const last = controls[controls.length - 1];
-          if (event.shiftKey && (document.activeElement === first || document.activeElement === dialogRef.current)) { event.preventDefault(); last?.focus(); }
-          else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
-        }
-      }}>
-    <SheetHeader back={nested} title={t.sharePreviewTitle} closeLabel={nested ? t.back : t.close} onClose={onClose} />
+  return <>
     <p style={{ fontSize: responsiveFontSize(14), lineHeight: 1.4, margin: '0 0 12px' }}>{t.sharePrivacyHint}</p>
-    {image ? <div style={{ border: '2px solid #8a623f', borderRadius: 8, background: '#000', overflow: 'hidden' }}><img src={image} alt={t.sharePreviewAlt} style={{ display: 'block', width: '100%', height: 'auto' }} /></div>
+    {image ? <div style={{ border: '2px solid #8a623f', borderRadius: 8, background: '#000', overflow: 'hidden' }}><img src={image} alt={card.kind === 'medal' ? card.rows[0].value + ' · ' + card.rows[0].label : t.sharePreviewAlt} style={{ display: 'block', width: '100%', height: 'auto' }} /></div>
       : null}
     <p style={{ fontSize: responsiveFontSize(14), margin: '14px 0' }}><a href={card.url} target="_blank" rel="noopener noreferrer" style={{ color: '#ff8a3d', fontWeight: 700 }}>{card.downloadLabel}</a></p>
     {error && <p role="alert">{error}</p>}
@@ -84,6 +91,5 @@ export default function AchievementShareModal({ card, t, onClose, Modal, buttonS
       try { await navigator.clipboard.writeText(achievementShareText(card)); setNotice(t.shareLinkCopied); }
       catch { setError(t.shareCopyError); }
     }}>{t.shareCopyLink}</button></div>}
-    </div>
-  </Modal>;
+  </>;
 }

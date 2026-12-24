@@ -71,3 +71,33 @@ test('nested sharing returns to the parent without sharing', async () => {
   expect(close).toHaveBeenCalledOnce();
   expect(Share.share).not.toHaveBeenCalled();
 });
+
+test('earned medals open a private preview and return to the collection one level at a time', async () => {
+  const { default: TrainingAchievements } = await import('./TrainingAchievements');
+  const t = translations.en;
+  const history = Array.from({ length: 100 }, (_, i) => ({
+    cycle: 1, workoutNumber: i + 1, date: '2025-01-03', lift: 'Squat', topWeight: 70, notes: 'PRIVATE',
+  }));
+  render(<TrainingAchievements t={t} history={history} unit="kg" actual={{}} estimated={{}} />);
+  const medal = n => screen.getByRole('button', { name: [t.shareMedal, t.trainingCount, n].join(' · ') });
+  fireEvent.click(medal(100));
+  expect(await screen.findByAltText('100 · ' + t.trainingCount)).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: t.close }));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: t.allMedals + ' · ' + t.trainingCount }));
+  for (const dismiss of [
+    () => fireEvent.click(screen.getByRole('button', { name: t.back })),
+    () => fireEvent.keyDown(document, { key: 'Escape' }),
+    () => fireEvent(window, new Event('kelani-data-back', { cancelable: true })),
+  ]) {
+    fireEvent.click(medal(1));
+    expect(await screen.findByAltText('1 · ' + t.firstWorkoutMedal)).toBeVisible();
+    dismiss();
+    expect(screen.getByText(t.medalShareHint)).toBeVisible();
+  }
+  fireEvent(window, new Event('kelani-data-back', { cancelable: true }));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(Share.share).not.toHaveBeenCalled();
+  expect(Filesystem.writeFile).not.toHaveBeenCalled();
+  expect(JSON.stringify(renderAchievementCard.mock.calls)).not.toMatch(/PRIVATE|2025|Squat/);
+});

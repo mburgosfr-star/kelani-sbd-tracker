@@ -52,11 +52,15 @@ test('a 30 kg capped top set takes one empty-bar warmup and three backoffs in Sm
   expect(limited.smartPrescription.gridItemCount).toBe(5);
 });
 
-test('no rep ceiling; a lighter capped backoff matches the capped top set reps', () => {
+test('extreme limits cap both sets and clearing the limit restores the original prescription', () => {
   const limited = applyWorkoutWeightLimits(training(), { Squat: 70 }, null, policy);
-  expect(limited.sets.map(set => set.weight)).toEqual([70, 65]);
-  expect(limited.sets.every(set => set.reps > 10)).toBe(true);
-  expect(limited.sets[0].reps).toBe(limited.sets[1].reps);
+  expect(limited.sets.map(set => set.weight)).toEqual([70, 67.5]);
+  expect(limited.sets.every(set => set.weightLimitRepCapped)).toBe(true);
+  expect(limited.sets.map(set => set.reps)).toEqual([12, 12]);
+  const restored = applyWorkoutWeightLimits(limited, {}, null, policy);
+  expect(restored.sets.map(s => [s.weight, s.reps])).toEqual([[180, 1], [150, 5]]);
+  expect(restored.sets.some(s => s.weightLimitRepCapped)).toBe(false);
+
 });
 
 test('completed records and meet days are unchanged, including warmups and attempts', () => {
@@ -193,4 +197,10 @@ test('the bar is the lower bound for capped back-offs', () => {
   const day = training();
   const result = applyWorkoutWeightLimits(day, { Squat: 20 }, null, policy);
   expect(result.sets.map(s => s.weight)).toEqual([20, 20]);
+});
+
+test.each([[100, 12, true], [132.5, 12, false], [150, 7, false]])('180 kg single limited to %i kg', (Squat, reps, capped) => {
+  const limited = applyWorkoutWeightLimits(training(), { Squat }, null, policy);
+  expect(limited.sets[0]).toMatchObject({ weight: Squat, reps, weightLimitRepCapped: capped });
+  expect(applyWorkoutWeightLimits(limited, { Squat }, null, policy)).toBe(limited);
 });

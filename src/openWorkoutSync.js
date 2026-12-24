@@ -5,6 +5,13 @@ import { getCompletedWorkoutNumbers } from './workoutHistoryStats';
 
 export const PROGRAM_VERSION = 'kelani-program-profiles-v6';
 
+// Older clients validate the draft version before merging. They cannot safely
+// interpret a substituted lift as its original exercise.
+function draftVersion(workout) {
+  return workout?.lifts?.some?.(block => block?.originalBlock)
+    ? PROGRAM_VERSION + '-variants-1' : PROGRAM_VERSION;
+}
+
 export function sharesWorkout(storage, session) {
   const pref = readProfileSyncPreference(storage);
   return Boolean(pref.enabled && pref.openWorkouts && pref.account && pref.account === session.account);
@@ -15,7 +22,7 @@ export function currentDraft(profile) {
   if (!state) return profile.openWorkout ?? null;
   const workout = state.workouts?.[state.currentIndex];
   if (!workout || workout.completed || workout.type === 'rest' || !workoutHasUserProgress(workout)) return null;
-  return { cycle: state.currentCycle, index: state.currentIndex, programVersion: state.programVersion, workout };
+  return { cycle: state.currentCycle, index: state.currentIndex, programVersion: state.programVersion === PROGRAM_VERSION ? draftVersion(workout) : state.programVersion, workout };
 }
 
 export function finished(profile, draft) {
@@ -30,7 +37,7 @@ export function checkDraft(profile) {
   if (cycle !== profile.currentCycle || !Number.isSafeInteger(index) || index < 0 ||
       index !== getCompletedWorkoutNumbers(profile.history, cycle).size ||
       (workout?.lifts != null && !Array.isArray(workout.lifts)) ||
-      programVersion !== PROGRAM_VERSION || workout?.number !== index + 1 ||
+      programVersion !== draftVersion(workout) || workout?.number !== index + 1 ||
       !['training', 'meet'].includes(workout.type) || workout.completed ||
       ![workout, ...(workout.lifts ?? [])].every(block => block &&
         ['sets','warmups','extraSets','prepItems','accessories','cooldownItems'].every(key =>

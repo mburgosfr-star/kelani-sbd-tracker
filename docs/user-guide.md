@@ -38,6 +38,8 @@ Your level uses lifetime eStrength Max. Protection against a precision correctio
 
 ### Training Calendar
 
+In Smart Training, open **Program** and tap a date in the seven-day strip around today, or tap the month on the left to open the full training calendar. In the week strip, a green dot marks a completed workout, an orange dot a planned workout and a blue dash a rest day. The full calendar uses a check mark for completed workouts. Select a day to open the workout. If several sessions share a date, choose one from the list. Future workouts open as previews. This calendar works without Android calendar access.
+
 **What if I miss a day?** Open Dashboard to see the next unfinished workout or rest day. A new calendar week does not reset your cycle. If you have not completed a session today, the next day in your plan is scheduled for today. Later dates move with it.
 
 New users start with Smart Training. Choose **Training days per week** during setup or in the training focus settings. The default follows your level and route. A lower setting limits training sessions, including meet day, in any seven consecutive days of the plan. Kelani adds rest days and keeps the sessions in order. The cycle takes longer. A workout already underway stays in place. Select the route’s default again to remove the extra limit.
@@ -77,7 +79,7 @@ Classic retains its existing real-1RM programming and 90%, 97.5%, 102.5% meet de
 
 ### Progressive SBD Route
 
-Choose **Settings → Training route → Progressive SBD Route** to bench on every training day. Your current cycle, level and records carry over. If a block has already started, finish it first. The plan refreshes at the next block boundary. During the closing period, taper or meet, the new choice waits until the next cycle. An open workout with edits, notes or checked sets keeps its plan. Use the same app version on synced devices. Sharing unfinished workouts is a separate setting.
+Choose **Progressive SBD Route** during setup or under **Settings → Training route** to bench on every training day. This route has its own set and rep scheme, so the Powerlifting and Powerbuilding selector is hidden. Your current cycle, level and records carry over. If a block has already started, finish it first. The plan refreshes at the next block boundary. During the closing period, taper or meet, the new choice waits until the next cycle. An open workout with edits, notes or checked sets keeps its plan. Use the same app version on synced devices. Sharing unfinished workouts is a separate setting.
 
 | Level | Squat | Bench | Deadlift |
 | --- | ---: | ---: | ---: |
@@ -140,7 +142,7 @@ Use the back arrow to apply valid limits and return to Weights.
 
 Open **Settings → Weights → Weight Limits** to enter an optional maximum for squat, bench and deadlift, including the barbell. Empty fields mean no limit. You can also enter a total bench capacity including body weight. Kelani subtracts the latest saved body weight and uses the lower of this result and the bench weight limit. Limits are disabled by default and included in backups.
 
-An arrow next to the orange weight label indicates that the load changed. Open the plate calculator for that set to see whether the weight limit was applied. From there, you can use the original prescribed weight for only that set or reapply its limit later; limits remain active for all other sets. Clear the lift limits in Settings to turn them off generally. When a weight limit reduces the top set, Kelani keeps automatic back-offs at least one selected weight increment lighter where the bar allows it. Smart warm-ups and work sets show the loaded weight as a percentage of the training max for that lift, to one decimal place. Unadjusted taper targets retain the prescribed percentage. If a capped top set gains repetitions, subsequent backoffs with fewer reps use at least that many. Their load is calculated from each backoff’s original weight and repetitions, then rounded to the selected increment. Kelani rounds the available load downward to the selected increment and increases repetitions individually, without a fixed repetition ceiling. The Epley load/repetition relationship approximates the prescribed effort; lighter repetitions do not reproduce heavy-load specificity, and estimates become less reliable at high repetitions. When the first work set changes, Kelani recalculates the remaining warm-up weights and repetitions from the adjusted set. Equipment limits preserve the prescribed number of Smart route backoffs. Manual weight adjustments remain available in 0.5 kg steps within the physical limit. Completed sets and history are preserved; newly lowered limits also apply to remaining sets of a started workout. Records use the weight and repetitions actually performed.
+An arrow next to the orange weight label indicates that the load changed. Open the plate calculator for that set to see whether the weight limit was applied. From there, you can use the original prescribed weight for only that set or reapply its limit later; limits remain active for all other sets. Clear the lift limits in Settings to turn them off generally. When a weight limit reduces the top set, Kelani keeps automatic back-offs at least one selected weight increment lighter where the bar allows it. Smart warm-ups and work sets show the loaded weight as a percentage of the training max for that lift, to one decimal place. Unadjusted taper targets retain the prescribed percentage. If a capped top set gains repetitions, subsequent backoffs with fewer reps use at least that many. Their load is calculated from each backoff’s original weight and repetitions, then rounded to the selected increment. Kelani rounds the available load downward to the selected increment and increases repetitions individually, up to 12 reps for automatic compensation. If the calculation calls for more, the workout warns that the available load is insufficient. This limit does not restrict recorded repetitions. The Epley load/repetition relationship approximates the prescribed effort; lighter repetitions do not reproduce heavy-load specificity, and estimates become less reliable at high repetitions. When the first work set changes, Kelani recalculates the remaining warm-up weights and repetitions from the adjusted set. Equipment limits preserve the prescribed number of Smart route backoffs. Manual weight adjustments remain available in 0.5 kg steps within the physical limit. Completed sets and history are preserved; newly lowered limits also apply to remaining sets of a started workout. Records use the weight and repetitions actually performed.
 
 When you combine a weight limit with **Adjust load**, Kelani first calculates the weight and reps for your equipment. It then applies your chosen reduction to that weight without adding more reps. For example, if the limit gives you 125 kg for 12 reps, a 20% reduction gives you 100 kg for 12 reps. Choosing **Normal** restores the limited plan. Turning off the limit for one set keeps your selected reduction in effect. Logged sets stay unchanged.
 
@@ -207,6 +209,8 @@ Tap a top set, work set, backoff or rep-based accessory circle to record all pla
 
 ## Rest Timer
 
+Tap **−10 s** or **+10 s** beside the countdown to adjust just this break. The reminder moves with the timer. With 10 seconds or less left, you can only add time. Your next break uses your usual settings.
+
 In Settings, **Rest Timer** lets you override each recovery interval independently, from 30 seconds to 15 minutes. Each selector shows its duration in minutes and seconds. Defaults are 5:00 after the final warm-up, a top set or a failed work set, 3:00 after ordinary work, 1:30 after accessory work and 8:00 for meet attempts. No timer starts between warm-ups. Meet or attempt rest takes priority. Changes apply to the next timer and are included in profile sync.
 
 On iPhone, open **Settings → Rest Timer → Rest timer alerts** and tap **Check** to allow notifications before your next interval. In iPhone notification settings for Kelani, enable Lock Screen and Sounds. Focus and silent mode can limit alerts. The timer still runs inside Kelani without permission.
@@ -231,6 +235,20 @@ In **Settings → Workout setup**, choose whether to include meet day, whether p
 
 Statistics track 1RM, estimated 1RM, SBD totals, Strength, eStrength and body measurements. Completed cycles include a results review, progress since the start and a chart of the best recorded 1RM total. You can preview and share a cycle-results card from the review. Navigating to another screen continues into the next cycle automatically. Program retains the completed earlier cycles and adds the next cycle to the same timeline.
 
+### Replace a Lift for One Workout
+
+In a regular Smart workout, tap the pencil next to a standard lift and choose **Replace for this workout**. Choose a variation before logging or skipping a warm-up or work set for that lift. You can restore the original exercise from the same menu until then. Other lifts and later workouts keep their planned exercises.
+
+Enter a weight for each set the first time. After a successful work set in a completed workout, Kelani can suggest weights using that variation’s own estimated maximum and the planned percentages. Review the rounded weights before applying them. Add warm-ups for the variation separately. Its results stay separate from your squat, bench press and deadlift records. Use updated versions of Kelani on both devices when syncing an open workout with a replacement.
+
+### Share a Planned Workout
+
+In **Program**, open a current or future Smart training day and tap **Share workout plan** below the exercises. Preview the scheduled date, work sets and accessories before sharing. The card reflects the plan at that moment. It excludes warm-ups, cooldowns and private notes. Sharing does not start or complete a workout.
+
+### Workout and Monthly Volume
+
+After training or when you reopen a completed workout from **Program**, the volume table shows the weight lifted in this workout and in its calendar month, including this workout. Kelani counts completed reps × recorded weight for each successful work set. The lifts row includes replacement exercises. Weighted accessories appear separately. For weights recorded per side, both sides count. The total combines both rows. Warm-ups, missed or skipped sets, timed and bodyweight exercises, and meet attempts are excluded. Choose **Share training volume** to preview a card with the workout and calendar month totals, including the breakdown by lifts and accessories. The card omits dates and notes. Correcting a saved workout updates the figures the next time Kelani calculates the monthly total.
+
 ### Correct a Completed Workout
 
 In **Program**, open a completed Smart training day and select **Correct Workout**. Edit the weight or reps of a successful main lift work set, or update your exercise notes. Warm-ups, failed or skipped sets, accessory loads and meet attempts cannot be changed here.
@@ -243,7 +261,7 @@ With profile sync enabled, corrections to completed workouts sync with your hist
 
 Open the trophy in **Statistics** to see your completed workouts, consecutive training weeks, longest streak and lift records. Each completed training session with at least one performed work set counts once across all cycles, even if you trained multiple lifts. Rest days, meets and warm-ups alone do not count.
 
-A week runs from Monday through Sunday. Your streak continues while you still have time to train this week. A full week without training resets the current streak. Earned medals and your longest streak remain. Sessions without a recorded date count toward workouts only.
+A week runs from Monday through Sunday. Your streak continues while you still have time to train this week. A full week without training resets the current streak. Earned medals and your longest streak remain. Tap an earned medal to preview its individual card. Use **View all** to reach earlier medals. The card shows the milestone without your name, workout date or other records. Choose **Share** to share or download it. Sessions without a recorded date count toward workouts only.
 
 Choose **Share** next to the Achievements title to preview a card with your workout count and both streaks. It excludes your lift records, dates and notes.
 

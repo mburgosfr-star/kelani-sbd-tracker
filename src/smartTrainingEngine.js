@@ -1,3 +1,4 @@
+import { finishVariants } from './variantSnapshot';
 import { resolveProgression } from './progressiveSbd';
 import { updateOpenExercises, withOriginalPreparation } from './openWorkoutExercises';
 import { getWorkoutCooldown } from './workoutSetup';
@@ -6081,7 +6082,7 @@ function markProjectedSmartWorkoutSuccessful(workout = {}) {
 }
 
 function projectedSmartHistoryEntries(workout, currentCycle) {
-  const snapshot = markProjectedSmartWorkoutSuccessful(workout);
+  const snapshot = finishVariants(markProjectedSmartWorkoutSuccessful(workout));
   const projectedE1RM = set => {
     const weight = Number(set?.weight) || 0;
     const reps = Number(set?.reps) || 0;
@@ -6103,7 +6104,7 @@ function projectedSmartHistoryEntries(workout, currentCycle) {
   }
 
   return snapshot.lifts.map(liftBlock => {
-    const successfulSets = liftBlock.sets || [];
+    const successfulSets = liftBlock.plannedLift ? [] : liftBlock.sets || [];
     const topSet = successfulSets.reduce(
       (best, set) => projectedE1RM(set) > projectedE1RM(best) ? set : best,
       null,
@@ -6118,7 +6119,8 @@ function projectedSmartHistoryEntries(workout, currentCycle) {
       workoutNumber: snapshot.number,
       cycle: currentCycle,
       smartDayType: snapshot.smartDayType,
-      lift: liftBlock.lift,
+      lift: liftBlock.plannedLift || liftBlock.lift,
+      ...(liftBlock.plannedLift && { completionOnly: true }),
       topWeight,
       topReps,
       e1rm,
