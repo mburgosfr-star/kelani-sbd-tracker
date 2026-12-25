@@ -5163,7 +5163,7 @@ export function MilestoneCelebrationModal({
   );
 }
 
-function AboutSupportModals({
+export function AboutSupportModals({
   newsOpen,
   t, onShare, shareOpen = false, currentVersion, latestVersion, checkStatus,
   checkAutomatically, onCheckAutomaticallyChange, onCheck, onOpenWhatsNew,
@@ -5255,9 +5255,15 @@ function AboutSupportModals({
                 {item.label}
               </button>
             ))}
-            <button type="button" data-kelani-button-size="contextual" onClick={() => openLink('https://github.com/sponsors/mburgosfr-star?frequency=one-time')}>
+            <button type="button" className="support-kelani" data-kelani-button-size="contextual" onClick={() => openLink('https://github.com/sponsors/mburgosfr-star?frequency=one-time')}>
               {t.supportKelani}
             </button>
+            {updateChannel === 'play' && (
+              <button type="button" className="rate-kelani" data-kelani-button-size="contextual"
+                onClick={() => openLink(GOOGLE_PLAY_URL)}>
+                {t.rateKelani}
+              </button>
+            )}
           </div>
         </UpdatesSettingsModal>
       )}

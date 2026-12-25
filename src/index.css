@@ -1952,7 +1952,8 @@ strong + .route-options { margin-top: 9px; }
   overflow-wrap: anywhere;
   cursor: pointer;
 }
-.kelani-button-grid.about-actions > button:last-child {
+.kelani-button-grid.about-actions > .rate-kelani { grid-column: 1 / -1; }
+.kelani-button-grid.about-actions > .support-kelani {
   color: #ffb677;
   background: #392519;
   border-color: #96552b;

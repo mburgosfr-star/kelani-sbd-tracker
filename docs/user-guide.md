@@ -309,6 +309,8 @@ The header logo and version open **About & Updates** over the current screen. Cl
 
 On Android, choose an app and recipient in the system share sheet. The download address is shared as separate text with a clickable link, outside the image. The [download page](https://kelani.app/) highlights a store when it recognizes the recipient’s platform. All download options stay visible. The receiving app decides how image and text appear. Canceling does not change your saved workout. In browsers that do not support image sharing, download the image and use **Copy download link** to include the text when you send it.
 
+On Google Play installations, **About & Updates → Rate Kelani** opens the store listing. After at least five workouts, closing a training summary may also prompt you for a review. Google Play decides whether to show the prompt. Test versions accept private feedback only.
+
 In **About & Updates**, select **What's new?** for the release highlights or **Contact** to open an email draft. **About Kelani → Technical Information** contains the project link and, on Android, release verification details. Update options depend on your installation channel. **Support Kelani** remains a separate, optional GitHub Sponsors action. Completing training or reaching a milestone no longer prompts you to email feedback.
 
 ## Support and Desktop Downloads
