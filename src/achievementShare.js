@@ -1,12 +1,12 @@
 import { buildCycleReview, cycleHighlights } from './cycleReview';
-import { formatWeightFromKg, formatEstimatedWeightFromKg, formatDecimalDisplay } from './workoutUnits';
+import { normalizeWeightUnit, kgToDisplayWeight, formatWeightDisplayValue, formatWeightFromKg, formatEstimatedWeightFromKg, formatDecimalDisplay } from './workoutUnits';
 
 export const KELANI_DOWNLOAD_URL = 'https://kelani.app/';
 const colors = { Squat: '#ff5c45', Bench: '#ff8a3d', Deadlift: '#ffd166' };
 const success = set => set.done && !set.failed && !set.skipped && Number(set.weight) > 0 && Number(set.reps) > 0;
 
 // Explicit allowlist: only a planned workout may include its scheduled date. Never copy profile fields or notes.
-export function buildAchievementCard({ kind = 'about', plan, stats, workout, celebration, history = [], cycle = 1, athleteLevel, workoutNumber, dashboard, dashboardRecentPrEvents, t, weightUnit = 'kg' }) {
+export function buildAchievementCard({ kind = 'about', repTable, repRecord, historical = false, plan, stats, workout, celebration, history = [], cycle = 1, athleteLevel, workoutNumber, dashboard, dashboardRecentPrEvents, t, weightUnit = 'kg' }) {
   const label = lift => ({ Squat: t.squat, Bench: t.bench, Deadlift: t.deadlift, Total: t.total })[lift] || '';
   const weight = value => formatWeightFromKg(value, weightUnit, { recorded: true });
   const rows = [];
@@ -33,7 +33,28 @@ export function buildAchievementCard({ kind = 'about', plan, stats, workout, cel
   let cycleSummary;
   let title = kind === 'about' ? t.appName : t.shareAboutTitle;
   let subtitle = kind === 'about' ? '' : t.shareAboutSubtitle;
-  if (kind === 'plan') {
+  if (kind === 'repTable') {
+    const lifts = repTable.lift ? [repTable.lift] : ['Squat', 'Bench', 'Deadlift', 'Total'];
+    const columns = lifts.map(lift => ({ label: label(lift), color: colors[lift] || '#ffd389', total: lift === 'Total' }));
+    for (const row of repTable.rows) {
+      rows.push({ label: String(row.reps), values: lifts.map(lift => row[lift] == null ? '–' :
+        formatWeightDisplayValue(kgToDisplayWeight(row[lift], weightUnit), weightUnit, { recorded: true })) });
+    }
+    return { kind, title: repTable.lift ? label(repTable.lift) + ' · ' + t.liftRecords : t.repTableTitle,
+      subtitle: t.guideRepBests + ' (' + normalizeWeightUnit(weightUnit) + ')',
+      note: lifts.includes('Total') ? t.repTotalNote : '', columns, rows, context: [],
+      footer: t.shareCardFooter, downloadLabel: t.shareDownload, url: KELANI_DOWNLOAD_URL };
+  }
+  if (kind === 'repRecord') {
+    const { lift, reps, weight: load, benchmark } = repRecord;
+    title = historical ? t.repPersonalBest : t.repRecordWon;
+    subtitle = '';
+    add(label(lift), `${reps} × ${weight(load)}`, colors[lift]);
+    if (benchmark > 0 && benchmark < load) {
+      rows[0].gain = '+' + weight(load - benchmark);
+      add(t.repPrevious, `${reps} × ${weight(benchmark)}`, '#ffd166');
+    }
+  } else if (kind === 'plan') {
     title = t.plannedWorkoutTitle;
     subtitle = plan.dateLabel;
     for (const { lift, label, lines } of plan.groups) {
@@ -147,7 +168,7 @@ export function buildAchievementCard({ kind = 'about', plan, stats, workout, cel
     positiveInteger(cycle) ? `${t.cycle} ${Number(cycle)}` : null,
     kind !== 'cycle' && positiveInteger(number) ? `${t.workout} ${Number(number)}` : null,
   ].filter(Boolean);
-  return { kind, title, subtitle, context: ['consistency', 'medal'].includes(kind) ? [] : context, rows, ...(dashboardSummary ? { dashboardSummary } : {}), ...(cycleSummary ? { cycleSummary } : {}), ...(kind === 'rest' || workout?.type === 'rest' ? { restSummary: { message: t.restDayCompletedSaved } } : {}), footer: t.shareCardFooter, downloadLabel: t.shareDownload, url: KELANI_DOWNLOAD_URL };
+  return { kind, title, subtitle, context: ['consistency', 'medal', 'repRecord'].includes(kind) ? [] : context, rows, ...(dashboardSummary ? { dashboardSummary } : {}), ...(cycleSummary ? { cycleSummary } : {}), ...(kind === 'rest' || workout?.type === 'rest' ? { restSummary: { message: t.restDayCompletedSaved } } : {}), footer: t.shareCardFooter, downloadLabel: t.shareDownload, url: KELANI_DOWNLOAD_URL };
 }
 
 export function achievementShareText(card) {
@@ -214,6 +235,50 @@ export async function renderAchievementCard(card) {
     }
   }
   const green = '#46e597';
+  if (card.kind === 'repTable') {
+    const center = canvas.width / 2;
+    const columns = card.columns.length;
+    const stride = width / (columns + 1);
+    const x = i => left + stride * (i + 0.5);
+    function cell(value, i, y, color, size) {
+      while (size > 14) {
+        ctx.font = `700 ${size}px sans-serif`;
+        if (ctx.measureText(value).width <= stride - 12) break;
+        size--;
+      }
+      text(value, x(i), y - size / 2, size, color, stride - 8);
+    }
+    const rowHeight = columns === 1 ? 92 : 78;
+    let top = 72;
+    top += text(card.title, center, top, 58, ink);
+    top += 8 + text(card.subtitle, center, top + 8, 34, orange);
+    top += 55;
+    cell('×', 0, top, muted, 36);
+    card.columns.forEach((column, i) => cell(column.label, i + 1, top, column.color, 38));
+    top += 36;
+    for (const row of card.rows) {
+      const y = top;
+      commands.push(() => box(left, y, width, rowHeight - 8, 18, '#241c18', '#46352b'));
+      const mid = y + (rowHeight - 8) / 2;
+      cell(row.label, 0, mid, muted, 36);
+      row.values.forEach((value, i) => cell(value, i + 1, mid,
+        value === '–' ? '#9a8f84' : card.columns[i].total ? '#ffd389' : ink, columns === 1 ? 48 : 40));
+      top += rowHeight;
+    }
+    if (card.note) top += 18 + text(card.note, center, top + 18, 30, muted, width - 36, 'center', 500);
+    top += 42;
+    const brandTop = top;
+    commands.push(() => ctx.drawImage(logo, center - 100, brandTop, 52, 52));
+    text('Kelani', center + 32, top + 6, 36, ink, 180);
+    canvas.height = Math.ceil(top + 108);
+    const glow = ctx.createRadialGradient(center, 0, 0, center, 0, 700);
+    glow.addColorStop(0, '#47291b');
+    glow.addColorStop(1, '#100f0e');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    commands.forEach(draw => draw());
+    return canvas.toDataURL('image/png');
+  }
   if (card.kind === 'plan') {
     const glow = ctx.createRadialGradient(540, 0, 0, 540, 0, 870);
     glow.addColorStop(0, '#402617');
@@ -362,7 +427,7 @@ export async function renderAchievementCard(card) {
     });
     return canvas.toDataURL('image/png');
   }
-  if (card.kind === 'milestone') {
+  if (card.kind === 'milestone' || card.kind === 'repRecord') {
     const center = canvas.width / 2;
     const contentLeft = 84;
     const contentWidth = canvas.width - contentLeft * 2;

@@ -209,7 +209,7 @@ test('mini-dashboard renderer has four colored quadrants and no advertising pane
   } finally { context.mockRestore(); data.mockRestore(); vi.unstubAllGlobals(); }
 });
 
-test.each(['en', 'nl', 'ca'])('all ten share types stay inside their image with long localized lb results (%s)', async language => {
+test.each(['en', 'nl', 'ca'])('all share types stay inside their image with long localized lb results (%s)', async language => {
   const drawings = [];
   const ctx = { ...milestoneShapes(), font: '', textAlign: '', drawImage: vi.fn(), fillRect: vi.fn(),
     measureText(value) { return { width: String(value).length * parseFloat(this.font.split(' ')[1]) * 0.58 }; },
@@ -221,9 +221,13 @@ test.each(['en', 'nl', 'ca'])('all ten share types stay inside their image with 
   try {
     const t = translations[language];
     const lifts = ['Squat', 'Bench', 'Deadlift'];
-    for (const kind of ['about', 'workout', 'meet', 'cycle', 'milestone', 'rest', 'consistency', 'volume', 'medal', 'plan']) {
+    for (const kind of ['about', 'workout', 'meet', 'cycle', 'milestone', 'repRecord', 'repTable', 'rest', 'consistency', 'volume', 'medal', 'plan']) {
       drawings.length = 0; ctx.fillRect.mockClear();
-      const card = buildAchievementCard({ t, kind, plan: {
+      const card = buildAchievementCard({ t, kind, repTable: {
+        rows: [{ reps: 1, Squat: 250.5, Bench: 175, Deadlift: 310.5, Total: 736 }, { reps: 12, Squat: 180 }],
+      }, repRecord: {
+        lift: 'Deadlift', reps: 12, weight: 227.5, benchmark: 225,
+      }, plan: {
         dateLabel: 'donderdag 24 december 2026',
         groups: [{ lift: 'Squat', label: t.squat, lines: ['1×3×350.25 lb (92.5%)', '2×4×300.75 lb (79.9%)'] }],
         accessories: [{ label: t.sidePlank + ' ' + t.perSide, value: '2×30s' }],
@@ -249,7 +253,7 @@ test.each(['en', 'nl', 'ca'])('all ten share types stay inside their image with 
         expect(left + item.width, `${kind}: ${item.value}`).toBeLessThanOrEqual(1048);
         expect(item.y + item.size, `${kind}: ${item.value}`).toBeLessThanOrEqual(height);
       }
-      if (kind !== 'milestone' && kind !== 'about' && kind !== 'plan') expect(drawings.every(item => item.align === 'center')).toBe(true);
+      if (!['milestone', 'repRecord', 'about', 'plan'].includes(kind)) expect(drawings.every(item => item.align === 'center')).toBe(true);
       expect(drawings.some(item => item.value === t.dashboard)).toBe(false);
       expect(drawings.some(item => /github[.](com|io)/.test(item.value))).toBe(false);
       if (kind === 'workout') expect(drawings.some(item => item.value.includes(' · ') && item.value.includes('lb'))).toBe(false);
@@ -264,4 +268,19 @@ test.each(['en','nl','ca'])('medal card uses the earned streak only (%s)', langu
   expect(card.context).toEqual([]);
   expect(card.rows).toEqual([{ label: t.trainingWeeks, value: '26', color: '#ffd166' }]);
   expect(JSON.stringify(card)).not.toContain('PRIVATE');
+});
+
+test.each(['en', 'nl', 'ca'])('rep milestone shares only the lift and matching rep results in %s', language => {
+  const t = translations[language];
+  const card = buildAchievementCard({ kind: 'repRecord', t, athleteLevel: 'advanced', cycle: 17,
+    workoutNumber: 23, repRecord: { lift: 'Squat', reps: 3, weight: 110, benchmark: 105,
+      bodyWeight: 87, note: 'PRIVATE', email: 'private@example.test' } });
+  expect(card.title).toBe(t.repRecordWon);
+  expect(card.context).toEqual([]);
+  expect(card.rows).toEqual([
+    { label: t.squat, value: '3 × 110 kg', gain: '+5 kg', color: '#ff5c45' },
+    { label: t.repPrevious, value: '3 × 105 kg', color: '#ffd166' },
+  ]);
+  expect(JSON.stringify(card)).not.toMatch(/PRIVATE|private@|87|advanced/);
+  expect(achievementShareText(card)).toBe(t.shareDownload + ': https://kelani.app/');
 });

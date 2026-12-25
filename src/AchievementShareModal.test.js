@@ -101,3 +101,70 @@ test('earned medals open a private preview and return to the collection one leve
   expect(Filesystem.writeFile).not.toHaveBeenCalled();
   expect(JSON.stringify(renderAchievementCard.mock.calls)).not.toMatch(/PRIVATE|2025|Squat/);
 });
+
+test.each(['nl','en','ca'])('historical rep previews preserve the original gain and return to the same lift in %s', async language => {
+  const { default: TrainingAchievements } = await import('./TrainingAchievements');
+  const t = translations[language];
+  const history = [70, 80, 77, 80].map((weight, i) => ({
+    cycle: 1, workoutNumber: i + 1, lift: 'Bench', notes: 'PRIVATE',
+    workoutSnapshot: { completed: true, type: 'training', lift: 'Bench', sets: [
+      { reps: 3, weight, done: true }, { reps: 3, weight: 79, failed: true, done: true },
+      { reps: 5, weight: 60, done: true },
+    ] },
+  })).reverse();
+  render(<TrainingAchievements t={t} history={history} unit="kg" actual={{}} estimated={{}} />);
+  const button = name => screen.getByRole('button', { name });
+  fireEvent.click(button(t.bench + ' · ' + t.guideRepBests));
+  const preview = async set => {
+    fireEvent.click(button([t.shareAction, t.bench, set].join(' · ')));
+    expect(await screen.findByAltText(t.sharePreviewAlt)).toBeVisible();
+    return renderAchievementCard.mock.calls.at(-1)[0];
+  };
+  const result = await preview('3 × 80 kg');
+  expect(result.title).toBe(t.repPersonalBest);
+  expect(result.rows[0].gain).toBe('+10 kg');
+  expect(result.rows[1].value).toBe('3 × 70 kg');
+  expect(result.context).toEqual([]);
+  expect(JSON.stringify(result)).not.toContain('PRIVATE');
+  fireEvent.click(button(t.back));
+  expect(button(t.bench)).toHaveAttribute('aria-pressed', 'true');
+  const first = await preview('5 × 60 kg');
+  expect(first.rows).toHaveLength(1);
+  expect(first.rows[0].gain).toBeUndefined();
+  fireEvent(window, new Event('kelani-data-back', { cancelable: true }));
+  expect(button(t.bench)).toHaveAttribute('aria-pressed', 'true');
+  fireEvent.keyDown(document, { key: 'Escape' });
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(Share.share).not.toHaveBeenCalled();
+  expect(Filesystem.writeFile).not.toHaveBeenCalled();
+});
+
+test.each(['nl','en','ca'])('record totals and list sharing in %s', async language => {
+  const { default: TrainingAchievements } = await import('./TrainingAchievements');
+  const t = translations[language];
+  const history = [['Squat', 100, 3], ['Deadlift', 150, 3], ['Bench', 75, 3], ['Bench', 65, 5], ['Squat', 90, 5], ['Deadlift', 130, 5]]
+    .map(([lift, weight, reps], i) => ({ cycle: 1, workoutNumber: i + 1, lift, notes: 'PRIVATE',
+      workoutSnapshot: { lift, completed: true, type: 'training', sets: [{ weight, reps, done: true, skipped: i === 5 }] } }));
+  render(<TrainingAchievements t={t} history={history} unit="kg"
+    actual={{ Squat: 120, Bench: 85, Deadlift: 170 }} estimated={{ Squat: 125, Bench: 91, Deadlift: 180 }} />);
+  expect(screen.getByText('375 kg')).toBeVisible();
+  expect(screen.getByText('396 kg')).toBeVisible();
+  const click = name => fireEvent.click(screen.getByRole('button', { name }));
+  click(t.total + ' · ' + t.guideRepBests);
+  expect(screen.getByText('3 × 325 kg')).toBeVisible();
+  expect(screen.queryByText('5 × 285 kg')).toBeNull();
+  const share = async label => {
+    click(label);
+    await screen.findByAltText(t.sharePreviewAlt);
+    const result = renderAchievementCard.mock.calls.at(-1)[0];
+    click(t.back);
+    return result;
+  };
+  expect((await share(t.shareRepList)).rows).toEqual([{ label: '3', values: ['325'] }]);
+  click(t.bench);
+  expect((await share(t.shareRepList)).rows.map(r => r.values)).toEqual([['75'], ['65']]);
+  const all = await share(t.shareAllLifts);
+  expect(all.rows).toEqual([{ label: '3', values: ['100','75','150','325'] }, { label: '5', values: ['90','65','–','–'] }]);
+  expect(JSON.stringify(all)).not.toContain('PRIVATE');
+  expect(Share.share).not.toHaveBeenCalled();
+});

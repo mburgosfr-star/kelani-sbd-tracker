@@ -172,6 +172,14 @@ On Android, history is stored below `Kelani SBD Tracker/Automatic Backups/Histor
 
 ## Warm-ups and Work Sets
 
+When the next work set could beat your best weight for the same number of reps, a panel shows the target and your previous best. Close it to continue. Logging the successful set shows the improvement. Tap Share on the result to preview a card with just the lift, reps, new weight, previous best and gain. The back arrow returns to the result. If another record is within reach, its preview follows when you close the result. The workout plan stays unchanged.
+
+In Statistics, open the trophy tab and tap a lift in Records to see its best sets by rep count. Switch lifts within the panel. The Total row adds the three 1RMs and the three e1RMs separately. Inside Total, each sum requires a successful set for all three lifts at exactly the same rep count. These best sets can come from different days. A dash means a result is missing.
+
+Share the selected list or all three lifts and totals together. The combined card includes every recorded rep count and omits workout dates, notes and profile details. Tap the share icon beside a set to preview your personal best. When an earlier record exists, the card shows the improvement over the previous best at the time you first reached this weight.
+
+Open the info icon next to a standard squat, bench or deadlift and select Records. Below 1RM and e1RM, each row shows the heaviest successful work set for that exact rep count. For example, 3 × 100 kg means three reps at 100 kg. Ties show the latest cycle and workout. Warm-ups, failed or skipped sets and exercise variants are excluded.
+
 **How do I review a lift?** In Program, open a completed or upcoming Smart workout. Expand a card to inspect the sets without logging anything. For a standard squat, bench press or deadlift, tap the information icon on the lift card. **Guide** shows the video and technique steps. **Records** shows your current 1RM and e1RM, even when viewing an older workout. **Recent** lists up to five sessions with successful work sets for that lift, newest first. Each line shows sets × reps × weight. Warm-ups, missed sets and skipped sets are excluded.
 
 On the Progressive SBD Route, open **Training Focus** on Dashboard to see which lifts drive progression and which provide extra practice or volume.

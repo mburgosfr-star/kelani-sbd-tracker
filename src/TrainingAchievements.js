@@ -1,4 +1,6 @@
 import React from 'react';
+import LiftRepRecords, { completeLiftTotal, recordsByReps, RepTotals } from './LiftRepRecords';
+import { WorkoutShareButton } from './CompletionVolume';
 import { trainingMilestones, medalTargets } from './trainingMilestones';
 import { formatEstimatedWeightFromKg } from './workoutUnits';
 import { LIFT_ORDER } from './workoutHistoryStats';
@@ -68,9 +70,65 @@ function Medals({ t, title, value, best, weeks = false, shareButtonStyle }) {
   </section>;
 }
 
+const recordTabs = [...LIFT_ORDER, 'Total'];
+
+function RecordTable({ history, t, unit, actual, estimated, shareButtonStyle }) {
+  const [selected, select] = React.useState(null);
+  const [card, setCard] = React.useState(null);
+  const closeRecords = React.useCallback(() => {
+    if (card) setCard(null);
+    else select(null);
+  }, [card]);
+  const trigger = React.useRef(null);
+  const panelId = React.useId();
+  const open = Boolean(selected);
+  const records = React.useMemo(() => open ? recordsByReps(history) : null, [history, open]);
+  const list = records?.all.filter(row => row[selected] != null);
+  const value = (values, lift) => lift === 'Total' ? completeLiftTotal(values) : values[lift];
+  function shareList(all) {
+    setCard(buildAchievementCard({ kind: 'repTable', t, weightUnit: unit,
+      repTable: { lift: all ? null : selected, rows: all ? records.all : list } }));
+  }
+  const show = n => n > 0 ? formatEstimatedWeightFromKg(n, unit) : '–';
+  return <section className="achievement-panel">
+    <table><thead><tr><th>{t.liftRecords}</th><th>{t.oneRM}</th><th>{t.e1RM}</th></tr></thead>
+      <tbody>{recordTabs.map(lift => <tr key={lift} className="achievement-record-row">
+        <th scope="row">
+          <button type="button" className="record-trigger" data-kelani-button-size="contextual"
+            aria-label={t[lift.toLowerCase()] + ' · ' + t.guideRepBests} aria-haspopup="dialog"
+            onClick={event => { trigger.current = event.currentTarget; select(lift); }}>
+            {t[lift.toLowerCase()]}
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="m9 6 6 6-6 6" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </button>
+        </th>
+        <td>{show(value(actual, lift))}</td><td>{show(value(estimated, lift))}</td>
+      </tr>)}</tbody>
+    </table>
+    {selected && <AppSheet {...{ t, trigger, panelId }} title={card ? t.sharePreviewTitle : t.liftRecords}
+      back={Boolean(card)} closeLabel={card ? t.back : t.close} setOpen={closeRecords}>
+      {card ? <div style={{ textAlign: 'center' }}>
+        <SharePreview card={card} t={t} buttonStyle={shareButtonStyle} />
+      </div> : <>
+        <div className="stats-tabs lift-guide-tabs record-tabs">
+          {recordTabs.map(lift => <button key={lift} type="button" data-kelani-button-size="contextual"
+            aria-pressed={selected === lift} onClick={() => select(lift)}>{t[lift.toLowerCase()]}</button>)}
+        </div>
+        {records.all.length > 0 && <div className="rep-list-actions">
+          {list.length > 0 && <WorkoutShareButton label={t.shareRepList} onClick={() => shareList(false)}>{t.shareRepList}</WorkoutShareButton>}
+          <WorkoutShareButton label={t.shareAllLifts} onClick={() => shareList(true)}>{t.shareAllLifts}</WorkoutShareButton>
+        </div>}
+        {selected === 'Total' ? <RepTotals rows={list} t={t} unit={unit} /> :
+          <LiftRepRecords best={records.best[selected]} t={t} weightUnit={unit}
+          onShare={repRecord => setCard(buildAchievementCard({ kind: 'repRecord', repRecord, t, weightUnit: unit, historical: true }))} />}
+      </>}
+    </AppSheet>}
+  </section>;
+}
+
 export default function TrainingAchievements({ history, t, unit, actual, estimated, onShare, shareButtonStyle = () => ({}) }) {
   const stats = trainingMilestones(history);
-  const show = n => n > 0 ? formatEstimatedWeightFromKg(n, unit) : '–';
   return <div className="training-achievements">
     <div className="achievement-line achievement-header"><h2>{t.trainingAchievements}</h2>
       <HelpSheet t={t} title={t.trainingAchievements} icon={<StatsInfoIcon />}>
@@ -81,11 +139,6 @@ export default function TrainingAchievements({ history, t, unit, actual, estimat
     </div>
     <Medals shareButtonStyle={shareButtonStyle} t={t} title={t.trainingCount} value={stats.count} best={stats.count}/>
     <Medals shareButtonStyle={shareButtonStyle} t={t} title={t.trainingWeeks} value={stats.current} best={stats.longest} weeks/>
-    <section className="achievement-panel">
-      <table><thead><tr><th>{t.liftRecords}</th><th>{t.oneRM}</th><th>{t.e1RM}</th></tr></thead>
-        <tbody>{LIFT_ORDER.map(lift => <tr key={lift}><th scope="row">{t[lift.toLowerCase()]}</th>
-          <td>{show(actual[lift])}</td><td>{show(estimated[lift])}</td></tr>)}</tbody>
-      </table>
-    </section>
+    <RecordTable {...{ history, t, unit, actual, estimated, shareButtonStyle }} />
   </div>;
 }

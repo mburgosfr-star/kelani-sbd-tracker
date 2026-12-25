@@ -1112,10 +1112,95 @@ test.each(['en', 'nl', 'ca'])('lift guide separates records and recent successfu
   fireEvent.click(screen.getByRole('button', { name: t.liftRecords }));
   expect(screen.getByText('100 kg')).toBeVisible();
   expect(screen.getByText('110 kg')).toBeVisible();
+  expect(screen.getByText(t.guideRepBests)).toBeVisible();
+  expect(screen.getByText('4 × 80 kg').parentElement).toHaveTextContent(t.workout + ' 8');
+  expect(screen.queryByText(/95 kg/)).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: t.guideRecent }));
   expect(screen.getAllByText('2 × 4 × 80 kg')).toHaveLength(2);
   expect(screen.getAllByRole('listitem')[0]).toHaveTextContent(t.workout + ' 8');
   expect(screen.queryByText(/95 kg/)).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: t.exerciseGuide }));
   expect(screen.getByText(t.howToPerform)).toBeVisible();
+});
+
+test('rep records include older bests outside the five recent workouts', () => {
+  const t = translations.en;
+  const block = { lift: 'Bench', warmups: [], sets: [{ weight: 80, reps: 3, done: true }] };
+  const history = Array.from({ length: 6 }, (_, index) => ({
+    cycle: 1, workoutNumber: index + 1, lift: 'Bench',
+    workoutSnapshot: { completed: true, lifts: [{ ...block, sets: [
+      { weight: index === 0 ? 90 : 80, reps: 3, done: true },
+      { weight: 75, reps: 5, done: true },
+      { weight: 105, reps: 3, done: false },
+    ] }] },
+  }));
+  render(<CurrentWorkout t={t} currentCycle={1} totalWorkouts={12} trainingModel="smart"
+    workout={{ type: 'training', number: 7, lifts: [block] }} isReadOnly history={history} />);
+  fireEvent.click(screen.getByRole('button', { name: new RegExp(t.exerciseGuide + '$') }));
+  fireEvent.click(screen.getByRole('button', { name: t.liftRecords }));
+  expect(screen.getByText('3 × 90 kg').parentElement).toHaveTextContent(t.workout + ' 1');
+  expect(screen.getByText('5 × 75 kg').parentElement).toHaveTextContent(t.workout + ' 6');
+  fireEvent.click(screen.getByRole('button', { name: t.guideRecent }));
+  expect(screen.getAllByRole('listitem')).toHaveLength(5);
+  expect(screen.queryByText(/90 kg/)).toBeNull();
+});
+
+test.each(['en', 'nl', 'ca'])('rep PR preview follows the next editable work set in %s', language => {
+  const t = translations[language];
+  const set = { reps: 3, weight: 85, done: false };
+  const block = { lift: 'Bench', warmups: [], sets: [{ ...set, done: true, weight: 80 }] };
+  const history = [{ cycle: 1, workoutNumber: 1, lift: 'Bench', workoutSnapshot: { completed: true, lifts: [block] } }];
+  const view = (sets, isReadOnly = false) => <CurrentWorkout t={t} currentCycle={1} totalWorkouts={12}
+    trainingModel="smart" workout={{ type: 'training', number: 2, lifts: [{ ...block, sets }] }}
+    isReadOnly={isReadOnly} history={history} />;
+  const { rerender } = render(view([set]));
+  expect(screen.getByText(t.repRecordChance)).toBeVisible();
+  const panel = screen.getByRole('dialog', { name: t.repRecordChance });
+  expect(panel).toHaveTextContent('3 × 85 kg');
+  expect(panel).toHaveTextContent('80 kg');
+  expect(within(panel).queryByRole('button', { name: t.shareAction })).toBeNull();
+  fireEvent.keyDown(window, { key: 'Escape' });
+  expect(screen.queryByRole('dialog')).toBeNull();
+  for (const change of [{ weight: 80 }, { weight: 75 }, { reps: 5 }, { skipped: true }, { failed: true }, { done: true }]) {
+    rerender(view([{ ...set, ...change }]));
+    expect(screen.queryByText(t.repRecordChance)).toBeNull();
+  }
+  rerender(view([{ ...set, done: true }, { ...set, weight: 90 }]));
+  expect(screen.getByRole('dialog')).toHaveTextContent('3 × 90 kg');
+  expect(screen.getByRole('dialog')).toHaveTextContent('85 kg');
+  rerender(view([{ ...set, done: true }, set]));
+  expect(screen.queryByText(t.repRecordChance)).toBeNull();
+  rerender(view([set], true));
+  expect(screen.queryByText(t.repRecordChance)).toBeNull();
+});
+
+test('rep PR sheets follow warm-up, successful logging and the next opportunity in order', () => {
+  const t = translations.en;
+  const sets = [{ reps: 3, weight: 85 }, { reps: 5, weight: 75 }];
+  const history = [{ cycle: 1, workoutNumber: 1, lift: 'Bench', workoutSnapshot: {
+    completed: true, lifts: [{ lift: 'Bench', sets: sets.map(s => ({ ...s, weight: s.weight - 5, done: true })) }],
+  } }];
+  const view = (warm, done, failed = false) => <CurrentWorkout t={t} currentCycle={1} totalWorkouts={12}
+    trainingModel="smart" workout={{ type: 'training', number: 2, lifts: [{ lift: 'Bench',
+      warmups: [{ weight: 20, reps: 8, done: warm }], sets: [{ ...sets[0], done, failed }, sets[1]] }] }}
+    onToggleMeetSet={jest.fn()} isReadOnly={false} history={history} />;
+  const { rerender } = render(view(false, false));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  rerender(view(true, false));
+  expect(screen.getByRole('dialog', { name: t.repRecordChance })).toHaveTextContent('3 × 85 kg');
+  fireEvent(window, new Event('kelani-data-back', { cancelable: true }));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  fireEvent.click(screen.getByText('3').closest('button'));
+  expect(screen.queryByText(t.repRecordWon)).toBeNull();
+  rerender(view(true, true));
+  const result = screen.getByRole('dialog', { name: t.repRecordWon });
+  expect(result).toHaveTextContent('+5 kg');
+  expect(within(result).getByRole('button', { name: t.shareAction })).toBeVisible();
+  fireEvent.click(within(result).getByRole('button', { name: t.close }));
+  expect(screen.getByRole('dialog', { name: t.repRecordChance })).toHaveTextContent('5 × 75 kg');
+  fireEvent.keyDown(window, { key: 'Escape' });
+  rerender(view(true, false));
+  fireEvent.click(screen.getByText('3').closest('button'));
+  rerender(view(true, true, true));
+  expect(screen.queryByText(t.repRecordWon)).toBeNull();
 });
