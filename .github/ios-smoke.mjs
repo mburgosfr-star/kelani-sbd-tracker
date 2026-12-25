@@ -17,6 +17,34 @@ async function press(text) {
   await delay(150);
 }
 
+async function checkRecords() {
+  await press('Statistics');
+  const achievements = await waitFor('Achievements tab', () =>
+    document.querySelector('button[aria-label="Achievements"]'));
+  achievements.click();
+  const rows = await waitFor('Records table', () => {
+    const records = document.querySelectorAll('.achievement-record-row');
+    return records.length === 4 && records;
+  });
+  const expected = [45, 35, 62.5, 142.5];
+  for (const [index, row] of rows.entries()) {
+    if (parseFloat(row.querySelector('td').textContent) !== expected[index]) {
+      throw new Error('Unexpected starting record ' + index);
+    }
+  }
+  rows[0].querySelector('button').click();
+  const tabs = await waitFor('Record details', () => document.querySelector('.record-tabs'));
+  for (const lift of ['Squat', 'Bench', 'Deadlift', 'Total']) {
+    const tab = [...tabs.querySelectorAll('button')].find(item => item.textContent.trim() === lift);
+    if (!tab) throw new Error('Missing record tab ' + lift);
+    tab.click();
+    await waitFor(lift + ' records', () => tab.getAttribute('aria-pressed') === 'true');
+  }
+  tabs.closest('dialog').querySelector('button[aria-label="Close"]').click();
+  await waitFor('Close records', () => !document.querySelector('.record-tabs'));
+  await press('Dashboard');
+}
+
 function circles() {
   return [...document.querySelectorAll('[data-testid="workout-lift-Squat"] [data-workout-circle-item] button[title]')]
     .filter(button => button.querySelector('[data-testid="workout-circle-reps"]'));
@@ -65,6 +93,7 @@ export async function exercise(invoke = nativeCredential) {
   await press('Practical SBD Route');
   await press('Next');
   await press('Start training');
+  await checkRecords();
   await press('Start workout');
   const next = () => circles().find(el => !el.disabled && !el.textContent.includes("✓"));
   const workSet = el => el.closest('[data-testid^="workout-set-group-item-"]');
