@@ -19,7 +19,7 @@
 .welcome-hero::after { content: ''; background: linear-gradient(160deg, #000a, transparent 40%), linear-gradient(transparent 72%, #080808); }
 .welcome-logo { position: absolute; z-index: 1; top: max(24px, env(safe-area-inset-top)); left: 6%; width: 27%; }
 .welcome-screen {
-  position: absolute; right: 7%; bottom: -3%; width: 53%; max-height: 88%; object-fit: cover; object-position: top;
+  position: absolute; right: 7%; bottom: 5%; width: auto; max-width: 53%; max-height: 88%; object-fit: contain; z-index: 1;
   border-radius: 16px; border: 2px solid #62574d; box-shadow: 0 12px 32px #000b;
   transform: translateX(14px); transition: transform .36s ease;
 }
