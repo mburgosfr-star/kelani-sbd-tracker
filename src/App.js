@@ -1,3 +1,4 @@
+import LiftRepRecords, { bestGuideSets, guideSessions, isExerciseGuideAvailableForLiftBlock } from './LiftRepRecords';
 import CompletionVolume, { WorkoutShareButton } from './CompletionVolume';
 import { finishVariants } from './variantSnapshot';
 import VariantPicker from './VariantPicker';
@@ -117,9 +118,6 @@ import {
   workoutInputWeightKg,
   formatWorkoutWeightFromKg,
   shouldTrackWorkoutStrength,
-  isSquatBeltAlternativeLiftBlock,
-  isDeadliftAlternativeLiftBlock,
-  isBenchMachineAlternativeLiftBlock,
   shouldTrackLiftBlockStrength,
   normalizePreparationMode,
 } from './programProfiles';
@@ -4212,10 +4210,9 @@ export function WhatsNewModal({
   onClose,
 }) {
   const items = [
-    t.whatsNewVariantsItem,
-    t.whatsNewVolumeItem,
-    t.whatsNewMedalsItem,
-    t.whatsNewPlanItem,
+    t.whatsNewRepBestsItem,
+    t.whatsNewRepMomentItem,
+    t.whatsNewRepSharingItem,
   ];
 
   return (
@@ -6543,47 +6540,73 @@ function getExerciseGuide(lift, t) {
   return guides[lift] || null;
 }
 
-function isExerciseGuideAvailableForLiftBlock(liftBlock, benchPressVariant = 'standard') {
-  if (liftBlock?.plannedLift) return false;
-  if (!liftBlock || !['Squat', 'Bench', 'Deadlift'].includes(liftBlock.lift)) return false;
-  if (isSquatBeltAlternativeLiftBlock(liftBlock)) return false;
-  if (isDeadliftAlternativeLiftBlock(liftBlock)) return false;
-  if (isBenchMachineAlternativeLiftBlock(liftBlock)) return false;
-
-  if (liftBlock.lift === 'Bench') {
-    return normalizeBenchPressVariant(liftBlock.benchPressVariant || benchPressVariant) === 'standard';
+function repOpportunity(block, index, best) {
+  const next = block?.sets?.[index];
+  if (!next || next.done || next.failed || next.skipped || next.warmup || next.isWarmup || next.weightLimitUnavailable) return null;
+  const reps = Number(next.reps);
+  const weight = Number(next.weight);
+  const previous = best.find(item => item.reps === reps);
+  if (!previous || !Number.isFinite(weight)) return null;
+  let benchmark = previous.weight;
+  for (const set of block.sets) {
+    if (set?.done && !set.failed && !set.skipped && !set.warmup && !set.isWarmup &&
+        Number(set.reps) === reps && Number(set.weight) > benchmark) benchmark = Number(set.weight);
   }
-
-  return true;
+  return weight > benchmark ? { reps, weight, benchmark, index, lift: block.lift } : null;
 }
 
-function recentGuideSessions(history, lift) {
-  const sessions = new Map();
-  for (const entry of history) {
-    if (entry?.lift !== lift || !isCompletedHistoryEntry(entry) || entry.manualMax ||
-        entry.seedMax || entry.completionOnly || entry.restDay) continue;
-    const snapshot = entry.workoutSnapshot || entry;
-    if (snapshot.completed === false) continue;
-    const block = snapshot.lifts?.find(item => item.lift === lift) ||
-      (!snapshot.lifts?.length && snapshot.lift === lift ? snapshot : null);
-    if (!isExerciseGuideAvailableForLiftBlock(block, snapshot.benchPressVariant || entry.benchPressVariant)) continue;
-    const groups = [];
-    for (const set of block.sets || []) {
-      if (!set?.done || set.failed || set.skipped || set.isWarmup || set.warmup ||
-          !(set.weight > 0 && set.reps > 0)) continue;
-      const previous = groups.at(-1);
-      if (previous?.weight === set.weight && previous.reps === set.reps) previous.count++;
-      else groups.push({ weight: set.weight, reps: set.reps, count: 1 });
-    }
-    const index = getAbsoluteWorkoutIndex(entry);
-    if (groups.length) sessions.set(index, { entry, groups, index });
+function RepRecordSheet({ block, index, logged, history, weightUnit, t, clearLogged }) {
+  const lift = block?.lift;
+  const best = useMemo(() => lift ? bestGuideSets(guideSessions(history, lift)) : [], [history, lift]);
+  const next = repOpportunity(block, index, best);
+  const [dismissed, setDismissed] = useState(null);
+  const key = next && JSON.stringify([lift, index, next.reps, next.weight, next.benchmark]);
+  const [preview, setPreview] = useState(null);
+  const won = Boolean(logged);
+  const record = logged || (key !== dismissed && next);
+  if (!record) return null;
+  if (won && preview?.result === logged) {
+    return <AchievementShareModal nested card={preview.card} t={t} onClose={() => setPreview(null)}
+      Modal={SettingsModal} buttonStyle={compactModalActionButtonStyle} />;
   }
-  return [...sessions.values()].sort((a, b) => b.index - a.index).slice(0, 5);
+  const { reps, weight, benchmark } = record;
+  return (
+    <SheetOverlay zIndex={950}>
+      <AdaptiveDialogPanel key={won ? 'won' : key} role="dialog" aria-modal="true"
+        aria-labelledby="rep-record-heading" style={settingsModalPanelStyle()}>
+        <SheetHeader headingId="rep-record-heading" title={won ? t.repRecordWon : t.repRecordChance}
+          closeLabel={t.close} onClose={won ? clearLogged : () => setDismissed(key)} />
+        <div className="rep-moment" data-won={won}>
+          <div className="rep-emblem" aria-hidden="true">
+            <svg viewBox="0 0 32 32" width="36" height="36" fill="none" stroke="currentColor"
+              strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
+              {won ? <path d="M8 4h16v7a8 8 0 0 1-16 0zM8 6H3q0 10 7 10M24 6h5q0 10-7 10M16 19v7m-6 2h12" />
+                : <path d="M4 23l8-8 5 5L28 8M18 8h10v10" />}
+            </svg>
+          </div>
+          <strong>{workoutLiftBlockLabel({ lift: record.lift }, t)}</strong>
+          <div className="rep-result">{reps} × {formatWeightFromKg(weight, weightUnit)}</div>
+          <div className="rep-comparison">
+            <span>{t.repPrevious} <b>{formatWeightFromKg(benchmark, weightUnit)}</b></span>
+            <strong>+{formatWeightFromKg(weight - benchmark, weightUnit)}</strong>
+          </div>
+        </div>
+        {won && <div className="rep-share">
+          <WorkoutShareButton label={t.shareAction} onClick={() => setPreview({
+            result: logged, card: buildAchievementCard({ kind: 'repRecord', repRecord: logged, t, weightUnit }),
+          })}>{t.shareAction}</WorkoutShareButton>
+        </div>}
+      </AdaptiveDialogPanel>
+    </SheetOverlay>
+  );
 }
 
 function ExerciseGuideModal({ lift, t, onClose, isMeetDay, history, records, weightUnit }) {
   const [page, setPage] = useState('guide');
-  const recent = useMemo(() => page === 'recent' ? recentGuideSessions(history, lift) : [], [page, history, lift]);
+  const showHistory = page !== 'guide';
+  const sessions = useMemo(() => showHistory ? guideSessions(history, lift) : [], [showHistory, history, lift]);
+  const recent = sessions.slice(0, 5);
+  const best = useMemo(() => bestGuideSets(sessions), [sessions]);
   const guide = getExerciseGuide(lift, t);
   if (!guide) return null;
 
@@ -6614,6 +6637,7 @@ function ExerciseGuideModal({ lift, t, onClose, isMeetDay, history, records, wei
             </div>
           ))}
         </dl>}
+        {page === 'records' && best.length > 0 && <LiftRepRecords best={best} t={t} weightUnit={weightUnit} />}
         {page === 'recent' && (recent.length ? <ol className="lift-guide-recent">
           {recent.map(({ entry, groups, index }) => (
             <li key={index}>
@@ -7763,6 +7787,27 @@ export function CurrentWorkout({
     return <ExerciseNote subpanel={subpanel} t={t} title={title} text={text} previous={previousNotes.get(id)}
       onChange={editableCards && onNoteChange ? value => onNoteChange(id, value) : null} />;
   }
+  const [repAttempt, setRepAttempt] = useState(null);
+  function logWorkSet(li, index) {
+    const block = li == null ? workout : workout.lifts[li];
+    if (editableCards && isExerciseGuideAvailableForLiftBlock(block, effectiveBenchPressVariant)) {
+      const record = repOpportunity(block, index, bestGuideSets(guideSessions(history, block.lift)));
+      setRepAttempt(record && { ...record, li, cycle: currentCycle, number: workout.number });
+    }
+    if (li == null) onToggleSet(index);
+    else onToggleMeetSet(li, index);
+  }
+  function recordSheet(block, index) {
+    if (!editableCards || workout.completed) return null;
+    const target = isExerciseGuideAvailableForLiftBlock(block, effectiveBenchPressVariant) ? block : null;
+    const attempted = repAttempt?.li == null ? workout : workout.lifts?.[repAttempt.li];
+    const actual = attempted?.sets?.[repAttempt?.index];
+    const logged = repAttempt && repAttempt.number === workout.number && repAttempt.cycle === currentCycle &&
+      attempted?.lift === repAttempt.lift && actual?.done && !actual.failed && !actual.skipped &&
+      Number(actual.weight) === repAttempt.weight && Number(actual.reps) === repAttempt.reps ? repAttempt : null;
+    return <RepRecordSheet key={JSON.stringify([currentCycle, workout.number])} block={target}
+      {...{ index, logged, history, weightUnit, t }} clearLogged={() => setRepAttempt(null)} />;
+  }
   function liftNote(block) {
     const index = workout.lifts?.indexOf(block);
     const replace = editableCards && onReplaceLift && index >= 0 && canReplaceLift(workout, block) &&
@@ -8081,6 +8126,7 @@ export function CurrentWorkout({
 
     return (
       <div style={isMeetDay ? meetWorkoutScreenStyle() : activeWorkoutScreenStyle()}>
+        {recordSheet(activeStep?.type === 'set' ? workout.lifts[activeStep.liftIndex] : null, activeStep?.index)}
         {selectedExerciseGuideLift && (
           <ExerciseGuideModal
             isMeetDay={isMeetDay}
@@ -8336,7 +8382,7 @@ export function CurrentWorkout({
                             : -1
                         }
                         isReadOnly={isReadOnly}
-                        onToggle={index => handleToggle(() => onToggleMeetSet(li, index))}
+                        onToggle={index => handleToggle(() => logWorkSet(li, index))}
                         onEditAll={(...values) => editOpenGroup(secondarySetEntries, (index, ...args) => onLiftBlockWeightChange(li, index, ...args), ...values)}
                         onRestoreAll={() => secondarySetEntries.forEach(({ index }) => onRestoreLiftBlockSetWeight(li, index))}
                         onMarkFailed={index => handleToggle(() => onMarkLiftBlockSetFailed(li, index))}
@@ -8378,7 +8424,7 @@ export function CurrentWorkout({
                             : -1
                         }
                         isReadOnly={isReadOnly}
-                        onToggle={index => handleToggle(() => onToggleMeetSet(li, index))}
+                        onToggle={index => handleToggle(() => logWorkSet(li, index))}
                         onEditAll={(...values) => editOpenGroup(groupedSetEntries, (index, ...args) => onLiftBlockWeightChange(li, index, ...args), ...values)}
                         onRestoreAll={() => groupedSetEntries.forEach(({ index }) => onRestoreLiftBlockSetWeight(li, index))}
                         onMarkFailed={index => handleToggle(() => onMarkLiftBlockSetFailed(li, index))}
@@ -8472,7 +8518,7 @@ export function CurrentWorkout({
                       si === firstIncompleteSet
                     }
                     isReadOnly={isReadOnly}
-                    onToggle={() => handleToggle(() => onToggleMeetSet(li, si))}
+                    onToggle={() => handleToggle(() => logWorkSet(li, si))}
                     onMarkFailed={() => handleToggle(() => onMarkLiftBlockSetFailed(li, si))}
                     onRestoreWeight={() => handleToggle(() => onRestoreLiftBlockSetWeight(li, si))}
                     onWeightChange={(...args) => onLiftBlockWeightChange(li, si, ...args)}
@@ -8623,8 +8669,7 @@ export function CurrentWorkout({
 
   return (
     <div style={activeWorkoutScreenStyle()}>
-
-
+      {recordSheet(allWarmupsDone && prepFocus < 0 ? workout : null, workout.sets?.findIndex(set => !set.done))}
       <div
         data-testid="screen-scroll-content"
           style={scrollableScreenContentStyle({
@@ -8754,7 +8799,7 @@ export function CurrentWorkout({
                   onShowPlateCalculator={onShowPlateCalculator}
                   activeIndex={!isReadOnly && allWarmupsDone && groupContainsNextSet ? firstIncompleteBackoff : -1}
                   isReadOnly={isReadOnly}
-                  onToggle={index => handleToggle(() => onToggleSet(index))}
+                  onToggle={index => handleToggle(() => logWorkSet(null, index))}
                   onEditAll={(...values) => editOpenGroup(groupedSetEntries, (index, ...args) => onWeightChange('set', index, ...args), ...values)}
                   onRestoreAll={() => groupedSetEntries.forEach(({ index }) => onRestoreSetWeight(index))}
                   onMarkFailed={index => handleToggle(() => onMarkSetFailed(index))}
@@ -8821,7 +8866,7 @@ export function CurrentWorkout({
                 isWarmup={false}
                 isActive={!isReadOnly && allWarmupsDone && i === firstIncomplete}
                 isReadOnly={isReadOnly}
-                onToggle={() => handleToggle(() => onToggleSet(i))}
+                onToggle={() => handleToggle(() => logWorkSet(null, i))}
                 onMarkFailed={() => handleToggle(() => onMarkSetFailed(i))}
                 onRestoreWeight={() => handleToggle(() => onRestoreSetWeight(i))}
                 onWeightChange={(...args) => onWeightChange('set', i, ...args)}

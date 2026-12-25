@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import { medalTargets, trainingMilestones } from './trainingMilestones';
 import { buildAchievementCard } from './achievementShare';
 import StatsScreen from './StatsScreen';
@@ -50,6 +50,21 @@ test.each(['nl','en','ca'])('achievements and sharing in %s', language => {
   expect(screen.getByRole('img', { name: '25 · ' + t.medalLocked })).toBeVisible();
   expect(bars[0].value).toBe(4);
   expect(screen.getByRole('table')).toHaveTextContent(t.squat);
+  const openLift = lift => fireEvent.click(screen.getByRole('button', { name: lift + ' · ' + t.guideRepBests }));
+  openLift(t.squat);
+  const panel = within(screen.getByRole('dialog'));
+  expect(panel.getByRole('button', { name: t.squat, pressed: true })).toBeVisible();
+  expect(panel.getByText('3 × 80 kg').parentElement).toHaveTextContent(t.cycle + ' 2');
+  fireEvent.click(panel.getByRole('button', { name: t.bench }));
+  expect(panel.getByText(t.guideNoSets)).toBeVisible();
+  fireEvent.keyDown(document, { key: 'Escape' });
+  expect(screen.getByRole('button', { name: t.squat + ' · ' + t.guideRepBests })).toHaveFocus();
+  openLift(t.deadlift);
+  expect(screen.getByRole('button', { name: t.deadlift, pressed: true })).toBeVisible();
+  fireEvent(window, new Event('kelani-data-back', { cancelable: true }));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  openLift(t.bench);
+  fireEvent.click(screen.getByRole('button', { name: t.close }));
   fireEvent.click(screen.getByRole('button', { name: t.trainingAchievements, expanded: false }));
   expect(screen.getByRole('dialog')).toHaveTextContent(t.medalExplanation);
   fireEvent.click(screen.getByRole('button', { name: t.close }));
