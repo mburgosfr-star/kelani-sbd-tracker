@@ -24,6 +24,16 @@ jobs:
           xcodebuild -version
           npm ci --no-audit --no-fund
           echo "import { checkRecovery } from '../.github/ios-recovery.mjs'; window.checkRecovery = checkRecovery;" >> src/index.js
+          # Only this disposable recovery test simulates declining the system prompt.
+          # The interactive permission flow is tested separately on device.
+          node --input-type=module <<'JS'
+          import { readFileSync, writeFileSync } from 'node:fs';
+          const path = 'src/iosRestTimer.js';
+          const source = readFileSync(path, 'utf8');
+          const prompt = 'await notifications.requestPermissions()';
+          if (source.split(prompt).length !== 2) throw Error('Review iOS permission test setup');
+          writeFileSync(path, source.replace(prompt, "({ display: 'denied' })"));
+          JS
           npm run build
           cp .github/ios-smoke.mjs build/smoke.js
           cat >> build/smoke.js <<'JS'
