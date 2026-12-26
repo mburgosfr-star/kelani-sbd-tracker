@@ -1312,6 +1312,8 @@ test.each(['nl','ca','en'])('completed Smart workout shows a read-only recap fro
   const complete = vi.fn();
   render(<CurrentWorkout {...{ t, language, workout, history }} trainingModel="smart" isReadOnly
     currentCycle={1} onShareWorkoutCard={share} onComplete={complete} />);
+  expect(screen.queryByRole('table', { name: t.statsVolume })).toBeNull();
+  expect(screen.queryByRole('button', { name: t.shareWorkout })).toBeNull();
   const button = screen.getByRole('button', { name: t.viewTrainingResult });
   expect(screen.getByTestId('workout-actions')).toContainElement(button);
   const open = () => {
@@ -1328,6 +1330,7 @@ test.each(['nl','ca','en'])('completed Smart workout shows a read-only recap fro
   expect(recap.getByText(t.bestE1RM)).toBeVisible();
   fireEvent.click(recap.getByRole('button', { name: t.shareWorkout }));
   expect(share).toHaveBeenCalledTimes(1);
+  expect(recap.getByRole('table', { name: t.statsVolume })).toBeVisible();
   expect(share.mock.calls[0][0].kind).toBe('recap');
   expect(share.mock.calls[0][0].rows[0].value).toContain('1×3×80 kg');
   fireEvent.keyDown(window, { key: 'Escape' });

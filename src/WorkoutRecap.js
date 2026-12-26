@@ -4,13 +4,10 @@ import CompletionVolume, { completionVolume } from './CompletionVolume';
 import { formatWeightFromKg, formatEstimatedWeightFromKg } from './workoutUnits';
 import { workoutLiftBlockLabel, formatWorkoutWeightFromKg } from './programProfiles';
 import { workoutRecapStats } from './workoutRecapStats';
-import { getAbsoluteWorkoutIndex } from './workoutHistoryStats';
 
 export default function WorkoutRecap({ workout, cycle, history, t, unit, language, onShare,
   variant, greeting, message, accent, renderSets, effort, effortNotice }) {
-  const index = getAbsoluteWorkoutIndex({ cycle, workoutNumber: workout.number });
-  const throughToday = history.filter(row => getAbsoluteWorkoutIndex(row) <= index);
-  const data = completionVolume(workout, throughToday, cycle);
+  const data = completionVolume(workout, history, cycle, { throughWorkout: true });
   const { lifts, records, count, total } = workoutRecapStats(workout);
   return <section className="workout-recap">
     <header data-testid="completed-screen-header">
@@ -45,6 +42,6 @@ export default function WorkoutRecap({ workout, cycle, history, t, unit, languag
       </details>)}
     {effort && <div className="recap-effort">{t.workoutEffortWas} <strong>{effort}</strong></div>}
     {effortNotice && <div>{effortNotice}</div>}
-    <CompletionVolume shareWorkout variant={variant} {...{ workout, cycle, unit, language, t, onShare, data }} history={throughToday} />
+    <CompletionVolume shareWorkout variant={variant} {...{ workout, cycle, unit, language, t, onShare, data }} history={history} />
   </section>;
 }

@@ -1,5 +1,6 @@
 import { buildAchievementCard } from './achievementShare';
 import React from 'react';
+import { getAbsoluteWorkoutIndex } from './workoutHistoryStats';
 import { parseWorkoutDateKey } from './workoutScheduleDates';
 import { workoutSyncKey } from './profileSyncRecords';
 import { formatWeightDisplayValue, kgToDisplayWeight } from './workoutUnits';
@@ -31,11 +32,12 @@ function addSession(volume, workout) {
   volume.total = volume.lifts + volume.accessories;
 }
 
-export function completionVolume(workout, history, cycle) {
+export function completionVolume(workout, history, cycle, { throughWorkout = false } = {}) {
   if (workout?.type !== 'training' || !workout.completed) return null;
   const session = { lifts: 0, accessories: 0 };
   addSession(session, workout);
   const key = workoutSyncKey({ cycle, workoutNumber: workout.number });
+  const last = throughWorkout ? getAbsoluteWorkoutIndex({ cycle, workoutNumber: workout.number }) : Infinity;
   const seen = new Set([key]);
   const date = parseWorkoutDateKey(workout.completedAt) ||
     parseWorkoutDateKey(history.find(row => workoutSyncKey(row) === key)?.date);
@@ -45,7 +47,7 @@ export function completionVolume(workout, history, cycle) {
     const snapshot = row.workoutSnapshot;
     if (!snapshot?.completed || snapshot.type !== 'training' || row.manualMax || row.seedMax) continue;
     const slot = workoutSyncKey(row);
-    if (seen.has(slot)) continue;
+    if (seen.has(slot) || getAbsoluteWorkoutIndex(row) > last) continue;
     const day = parseWorkoutDateKey(snapshot.completedAt) || parseWorkoutDateKey(row.date);
     if (day?.slice(0, 7) !== date.slice(0, 7)) continue;
     seen.add(slot);
@@ -54,7 +56,7 @@ export function completionVolume(workout, history, cycle) {
   return { session, month, date };
 }
 
-export default function CompletionVolume({ workout, history, cycle, unit, language, t, onShare, shareWorkout = false, variant, data = completionVolume(workout, history, cycle) }) {
+export default function CompletionVolume({ workout, history, cycle, unit, language, t, onShare, shareWorkout = false, variant, data = completionVolume(workout, history, cycle, { throughWorkout: shareWorkout }) }) {
   if (!data) return null;
   const { session, month, date } = data;
   const value = kg => formatWeightDisplayValue(kgToDisplayWeight(kg, unit), unit);

@@ -8861,8 +8861,8 @@ export function CurrentWorkout({
           />
         )}
 
-      {isReadOnly && workout.completed && (
-        <CompletionVolume shareWorkout={smartModel} variant={effectiveBenchPressVariant} onShare={onShareWorkoutCard} workout={workout} history={history} cycle={currentCycle} unit={weightUnit} language={language} t={t} />
+      {!smartModel && isReadOnly && workout.completed && (
+        <CompletionVolume onShare={onShareWorkoutCard} workout={workout} history={history} cycle={currentCycle} unit={weightUnit} language={language} t={t} />
       )}
       <WorkoutActions review={review} finishTips={requiredSetsDone && tips} planAction={renderPlanShare()} correctionAction={renderCorrectionAction()} workoutSetup={workoutSetup} onSaveSetup={onSaveSetup} onRestart={onRestart} workout={workout} smartModel={smartModel} isReadOnly={isReadOnly}
         canChangeReturnTraining={canChangeReturnTraining}
@@ -9188,8 +9188,8 @@ export function CurrentWorkout({
       )}
 
 
-      {isReadOnly && workout.completed && (
-        <CompletionVolume shareWorkout={smartModel} variant={effectiveBenchPressVariant} onShare={onShareWorkoutCard} workout={workout} history={history} cycle={currentCycle} unit={weightUnit} language={language} t={t} />
+      {!smartModel && isReadOnly && workout.completed && (
+        <CompletionVolume onShare={onShareWorkoutCard} workout={workout} history={history} cycle={currentCycle} unit={weightUnit} language={language} t={t} />
       )}
       <WorkoutActions review={review} finishTips={allDone && allAccessoriesDone && tips} planAction={renderPlanShare()} correctionAction={renderCorrectionAction()} workoutSetup={workoutSetup} onSaveSetup={onSaveSetup} onRestart={onRestart} workout={workout} smartModel={smartModel} isReadOnly={isReadOnly}
         canChangeReturnTraining={canChangeReturnTraining}
