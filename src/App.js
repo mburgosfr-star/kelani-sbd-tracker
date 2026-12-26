@@ -7809,7 +7809,11 @@ export function WorkoutActions({ review, finishTips, correctionAction, planActio
         label={compactCompletion ? t.footerComplete : t.completeWorkout} />}
       {inline && secondary[0]}
       <div className="workout-completion-slot" data-pair={pair}>
-        {review ? <span className="recap-status">{t.workoutCompleted}</span> : React.cloneElement(children, {
+        {review ? (
+          <span className="recap-status">
+            <span className="kelani-program-completed-mark" aria-hidden="true">✓</span> {t.workoutCompleted}
+          </span>
+        ) : React.cloneElement(children, {
           style: { ...children.props.style, margin: 0 },
           ...(compactCompletion && {
             'aria-label': t.completeWorkout,
