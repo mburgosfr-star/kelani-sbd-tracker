@@ -6,6 +6,29 @@
  ca:['Idioma','Prova un entrenament','Paga una sola vegada. Sense subscripció.','Torna','Descarrega Kelani a Google Play','Entrenament interactiu de mostra','Les dades són de mostra. Els teus entrenaments no es modifiquen.','Supera el teu <span>rècord d’esquat</span>','Registra una sèrie d’esquats a Kelani.','El teu rècord de tres repeticions és de 105 kg. Tanca l’avís i toca el <strong>3</strong> vermell de sota de <strong>112.5 kg</strong>. Veuràs el nou rècord i el temporitzador de descans.']
  };
  const url=new URL(location.href);
+ // Only pass known channel names. Keep the existing campaign for each Play button.
+ const channels=new Map([
+  ['instagram','organic_social'],
+  ['linkedin','organic_social'],
+  ['youtube','organic_video']
+ ]);
+ const sources=url.searchParams.getAll('utm_source');
+ const source=sources.length===1?sources[0].toLowerCase():'';
+ if(channels.has(source)){
+  for(const a of document.links){
+   const dest=new URL(a.href);
+   if(dest.origin===url.origin && /\/(index|sample)\.html$/.test(dest.pathname)){
+    dest.searchParams.set('utm_source',source);
+   }else if(dest.origin==='https://play.google.com' && dest.pathname==='/store/apps/details'
+    && dest.searchParams.get('id')==='com.kelani.sbdtracker'){
+    const ref=new URLSearchParams(dest.searchParams.get('referrer'));
+    ref.set('utm_source',source);
+    ref.set('utm_medium',channels.get(source));
+    dest.searchParams.set('referrer',ref.toString());
+   }else continue;
+   a.href=dest.href;
+  }
+ }
  const valid=l=>Object.hasOwn(texts,l);
  let lang=url.searchParams.get('lang');
  if(!valid(lang))lang=navigator.languages.map(l=>l.split('-')[0]).find(valid)||'en';
