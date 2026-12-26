@@ -58,3 +58,6 @@ footer nav{gap:0 22px}
 .offer .try{flex:0 0 auto}
 .offer.won a:last-child{box-shadow:0 4px 24px #ff852338;min-height:54px}
 @media(max-width:780px){.sample .offer{text-align:center;margin:0;scroll-margin-bottom:14px}.sample .offer .actions{margin:6px 0 0;font-size:clamp(.875rem,4vw,1rem)}.offer a{padding:10px}.offer a:last-child{flex:1 1 0;min-width:0}}
+#language{font:inherit;background:#211c19;color:#fff8f1;border:1px solid #554b43;border-radius:12px;padding:0 10px;min-height:44px}
+#android .actions a{text-align:center;padding-inline:10px}
+@media(max-width:420px){#android .actions a{font-size:.92rem}.switch a{padding:0 8px}#language{font-size:.9rem}}

@@ -8,23 +8,4 @@
 <div class="offer"><small>Buy once. No subscription.</small><div class="actions"><a class="try" href="./index.html">Back</a><a target="_blank" rel="noopener" href="https://play.google.com/store/apps/details?id=com.kelani.sbdtracker&amp;referrer=utm_source%3Dkelani_download%26utm_medium%3Dreferral%26utm_campaign%3Dkelani_sample">Google Play</a></div>
 </div></div>
 <iframe title="Interactive Kelani workout" src="./try/index.html" allow="web-share"></iframe>
-</main><script>
-const demo=document.querySelector('iframe'), offer=document.querySelector('.offer'), play=offer.querySelector('a:last-child');
-function observeDemo(){
-  const doc=demo.contentDocument;
-  if(!doc)return;
-  function update(){
-    const moment=doc.querySelector('.rep-moment');
-    if(!moment)return;
-    const won=moment.dataset.won==='true';
-    if(offer.classList.contains('won')===won)return;
-    offer.classList.toggle('won',won);
-    play.textContent=won?'Get Kelani on Google Play':'Google Play';
-    if(won && matchMedia('(max-width:780px)').matches)requestAnimationFrame(()=>offer.scrollIntoView({block:'nearest',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'}));
-  }
-  new MutationObserver(update).observe(doc,{childList:true,subtree:true,attributes:true,attributeFilter:['data-won']});
-  update();
-}
-demo.addEventListener('load',observeDemo);
-if(demo.contentDocument?.readyState==='complete')observeDemo();
-</script></body></html>
+</main><script src="languages.js"></script></body></html>
