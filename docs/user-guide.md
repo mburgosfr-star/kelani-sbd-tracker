@@ -219,6 +219,8 @@ The timer provides sound and Android notifications. After the final warm-up befo
 
 ## Workout Setup and Progress
 
+After setup, your first Smart workout shows tips for logging a set, adjusting the rest timer and finishing the workout. Tap the × button (**Skip tips**) to hide the remaining tips on this device.
+
 Closing Body Data or Workout Setup with the X saves your changes. Opening Body Data without entering a value does not record a measurement.
 
 In Smart Training, open **Workout setup → Lift combinations** to arrange all accessories for a training day together. Choose a pair or all three lifts. Use the handles or arrows to set the order. The order applies to that combination in either sequence. Shared exercises appear once per section. If targets differ, select the lift whose settings you want to use. The default is the first scheduled lift. Go back and save. This keeps individual training days unchanged.

@@ -1421,6 +1421,7 @@ export function storeImportedBackup(storage, data) {
   storage.removeItem(PROFILE_SYNC_BASE_KEY);
   replaceProfile(storage, data);
   storage.removeItem(NICKNAME_KEY);
+  storage.removeItem(FIRST_TIPS_KEY);
   storage.removeItem(AUTO_BACKUP_STATUS_KEY);
 }
 
@@ -2533,7 +2534,7 @@ export function adjustRestTimer(timer, delta, now = Date.now()) {
   return { ...timer, endTime, seconds };
 }
 
-export function RestTimer({ seconds, endTime, onAdjust, t }) {
+export function RestTimer({ seconds, endTime, onAdjust, t, hint }) {
   const [remaining, setRemaining] = useState(() => Math.max(0, Math.ceil(((endTime || Date.now() + seconds * 1000) - Date.now()) / 1000)));
   const intervalRef = useRef(null);
   const timeoutRef = useRef(null);
@@ -2629,6 +2630,7 @@ export function RestTimer({ seconds, endTime, onAdjust, t }) {
   }
 
   return (
+    <>
     <div className="rest-countdown">
       {adjustment(-10, t.shortenRest)}
       <svg width="54" height="54" style={{ transform: 'rotate(-90deg)' }}>
@@ -2664,6 +2666,8 @@ export function RestTimer({ seconds, endTime, onAdjust, t }) {
       </div>
       {adjustment(10, t.extendRest)}
     </div>
+    {hint}
+    </>
   );
 }
 
@@ -7706,7 +7710,7 @@ function RestartWorkoutButton({ t, onRestart }) {
   </>;
 }
 
-export function WorkoutActions({ correctionAction, planAction, workout, workoutSetup, onSaveSetup, smartModel, isReadOnly, onRestart,
+export function WorkoutActions({ finishTips, correctionAction, planAction, workout, workoutSetup, onSaveSetup, smartModel, isReadOnly, onRestart,
   canChangeReturnTraining, onChooseReturnTraining, t, children }) {
   const [editing, setEditing] = useState(false);
   const legacy = workout?.smartReturnTraining && !workout.liftReductions;
@@ -7727,7 +7731,8 @@ export function WorkoutActions({ correctionAction, planAction, workout, workoutS
     ? <WorkoutSetupSection inWorkout lifts={workout.lifts?.map(block => block.lift)} workoutSetup={workoutSetup} onSave={onSaveSetup} t={t} /> : null;
   const secondary = [restart, adjust, setup].filter(Boolean);
   const inline = !planAction && secondary.length === 2;
-  const compactCompletion = (inline || planAction) && !isReadOnly && children.props.children === t.completeWorkout;
+  const pair = !planAction && !correctionAction && secondary.length === 1;
+  const compactCompletion = (smartModel || inline || pair || planAction) && !isReadOnly && children.props.children === t.completeWorkout;
   return (
     <div className="kelani-button-grid workout-actions" data-testid="workout-actions" data-inline-completion={inline} style={{
       display: 'flex', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'stretch',
@@ -7735,8 +7740,10 @@ export function WorkoutActions({ correctionAction, planAction, workout, workoutS
       flexShrink: 0, padding: '4px 0', boxSizing: 'border-box',
       minHeight: 'calc(var(--kelani-button-height) + 8px)',
     }}>
+      {finishTips && <FirstWorkoutTip step="firstFinishTip" t={t} onSkip={finishTips}
+        label={compactCompletion ? t.footerComplete : t.completeWorkout} />}
       {inline && secondary[0]}
-      <div className="workout-completion-slot">
+      <div className="workout-completion-slot" data-pair={pair}>
         {React.cloneElement(children, {
           style: { ...children.props.style, margin: 0 },
           ...(compactCompletion && {
@@ -7745,10 +7752,11 @@ export function WorkoutActions({ correctionAction, planAction, workout, workoutS
             children: <><FooterIcon name="complete" /><span>{t.footerComplete}</span></>,
           }),
         })}
+        {pair && secondary[0]}
         {correctionAction}
         {planAction}
       </div>
-      {inline ? secondary[1] : <>{restart}{adjust}{setup}</>}
+      {!pair && (inline ? secondary[1] : <>{restart}{adjust}{setup}</>)}
       {canChoose && editing && <LiftLoadDialog workout={workout} t={t} close={() => setEditing(false)} save={onChooseReturnTraining} />}
     </div>
   );
@@ -7766,7 +7774,26 @@ function WorkoutWeightLimitNotice({ workout, t }) {
   </p>;
 }
 
+function FirstWorkoutTip({ step, t, onSkip, label }) {
+  const icons = {
+    firstSetTip: <><circle cx="12" cy="12" r="9" /><path d="m8 12 3 3 5-6" /></>,
+    firstRestTip: <><circle cx="12" cy="14" r="8" /><path d="M10 2h4m-2 0v4m6 2 2-2m-8 4v4l3 2" /></>,
+    firstFinishTip: <path d="M7 3h10v6a5 5 0 0 1-10 0Zm0 2H3q0 6 5 6m9-6h4q0 6-5 6m-4 3v6m-4 1h8" />,
+  };
+  return <aside className="first-workout-tip">
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{icons[step]}</svg>
+    <span role="status">{label ? t[step].replace('{action}', label) : t[step]}</span>
+    <button type="button" data-kelani-button-size="contextual" onClick={onSkip}
+      aria-label={t.skipWorkoutTips} title={t.skipWorkoutTips}>
+      <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor"
+        strokeWidth="1.8" strokeLinecap="round"><path d="m5 5 10 10M15 5 5 15" /></svg>
+    </button>
+  </aside>;
+}
+
 export function CurrentWorkout({
+  onSkipTips,
   onShareWorkoutCard,
   history = [], onNoteChange, correction, liftRecords, onReplaceLift, variantStep = 0.5,
   trainingModel = TRAINING_MODELS.CLASSIC, workout, currentCycle, totalWorkouts, onRestart, onSaveSetup, onTogglePrepItem, onToggleWarmup, onWarmupWeight, onExtraWarmup, onExtraSet, weightLimits, onToggleSet, onMarkSetFailed, onRestoreSetWeight, onToggleAccessorySet, onMarkAccessorySetFailed, onRestoreAccessoryWeight, onToggleCooldownItem, onToggleMeetWarmup, onToggleMeetSet, onMarkLiftBlockSetFailed, onRestoreLiftBlockSetWeight, onLiftBlockWeightChange, onWeightChange, onAccessoryWeightChange, onToggleWeightLimit, onComplete, onViewAll, onActivateWorkout, onChooseReturnTraining, daysSinceLastWorkout = null, canChangeReturnTraining = false, showNewCycle, newCyclePRs, onStartNewCycle, isReadOnly, t, weightUnit = WEIGHT_UNITS.KG, benchPressVariant = 'standard', preparationMode = 'basicFirst', workoutSetup = null, timer, onAdjustTimer, onShowPlateCalculator, athleteLevel, eStrengthRatio, eStrengthMax, latestBodyWeight, currentE1RMs = {}, meetProjectionDateLabel = '', scheduledDateKey = '', scheduleToday = new Date(), language = 'en' }) {
@@ -7780,6 +7807,16 @@ export function CurrentWorkout({
   const groups = workout?.accessories || [];
   const cards = smartModel && workout?.type === 'training';
   const editableCards = cards && !isReadOnly;
+  const tips = editableCards && !workout.completed && onSkipTips;
+  const [firstTimerId, setFirstTimerId] = useState(null);
+  const runningId = tips && timer?.placement?.workoutNumber === workout.number ? timer.id : null;
+  useEffect(() => {
+    if (runningId != null) setFirstTimerId(previous => previous ?? runningId);
+  }, [runningId]);
+  const loggedSets = tips ? (workout.lifts || [workout]).reduce((total, block) =>
+    total + (block.warmups || []).filter(set => set.done).length +
+    (block.sets || []).filter(set => set.done).length, 0) : 0;
+  const tip = step => tips ? <FirstWorkoutTip step={step} t={t} onSkip={onSkipTips} /> : null;
   const openLifts = editableCards ? (workout.lifts || []).filter(block =>
     block.warmups?.some(set => !set.done) || block.sets?.some(set => !set.done)) : [];
   const preferredLift = selectedMainLift && selectedMainLift.cycle === currentCycle && selectedMainLift?.number === workout?.number &&
@@ -7860,6 +7897,7 @@ export function CurrentWorkout({
     return (
       <RestTimer
         key={timer.id}
+        hint={runningId != null && (firstTimerId ?? runningId) === runningId && tip('firstRestTip')}
         seconds={timer.seconds}
         endTime={timer.endTime}
         onAdjust={onAdjustTimer}
@@ -8248,6 +8286,7 @@ export function CurrentWorkout({
                     <span aria-hidden="true">i</span>
                   </button>
                 )}>
+              {activeStep?.liftIndex === li && loggedSets === 0 && tip('firstSetTip')}
               {!cards && <div style={{
                 padding: '2px 10px 4px',
                 textAlign: 'center',
@@ -8626,7 +8665,7 @@ export function CurrentWorkout({
       {isReadOnly && workout.completed && (
         <CompletionVolume onShare={onShareWorkoutCard} workout={workout} history={history} cycle={currentCycle} unit={weightUnit} language={language} t={t} />
       )}
-      <WorkoutActions planAction={renderPlanShare()} correctionAction={renderCorrectionAction()} workoutSetup={workoutSetup} onSaveSetup={onSaveSetup} onRestart={onRestart} workout={workout} smartModel={smartModel} isReadOnly={isReadOnly}
+      <WorkoutActions finishTips={requiredSetsDone && tips} planAction={renderPlanShare()} correctionAction={renderCorrectionAction()} workoutSetup={workoutSetup} onSaveSetup={onSaveSetup} onRestart={onRestart} workout={workout} smartModel={smartModel} isReadOnly={isReadOnly}
         canChangeReturnTraining={canChangeReturnTraining}
         onChooseReturnTraining={onChooseReturnTraining} t={t}>
         <WorkoutCompletionButton
@@ -8702,6 +8741,7 @@ export function CurrentWorkout({
       <WorkoutCard enabled={cards} note={liftNote(workout)} active={!isReadOnly && !allDone}
         {...(cards && liftCardProps(workout, workout, t, weightUnit, effectiveBenchPressVariant, workout.prepItems || []))}
         timerVisible={isTimerFor({ type: 'warmup' }) || isTimerFor({ type: 'main' })}>
+      {loggedSets === 0 && tip('firstSetTip')}
       {(workout.prepItems || []).length > 0 && (
         <div style={{ background: 'transparent', border: 'none', borderRadius: 8, overflow: 'hidden', marginBottom: 10 }}>
           <div style={{
@@ -8949,7 +8989,7 @@ export function CurrentWorkout({
       {isReadOnly && workout.completed && (
         <CompletionVolume onShare={onShareWorkoutCard} workout={workout} history={history} cycle={currentCycle} unit={weightUnit} language={language} t={t} />
       )}
-      <WorkoutActions planAction={renderPlanShare()} correctionAction={renderCorrectionAction()} workoutSetup={workoutSetup} onSaveSetup={onSaveSetup} onRestart={onRestart} workout={workout} smartModel={smartModel} isReadOnly={isReadOnly}
+      <WorkoutActions finishTips={allDone && allAccessoriesDone && tips} planAction={renderPlanShare()} correctionAction={renderCorrectionAction()} workoutSetup={workoutSetup} onSaveSetup={onSaveSetup} onRestart={onRestart} workout={workout} smartModel={smartModel} isReadOnly={isReadOnly}
         canChangeReturnTraining={canChangeReturnTraining}
         onChooseReturnTraining={onChooseReturnTraining} t={t}>
       <WorkoutCompletionButton
@@ -11035,6 +11075,7 @@ export function AllWorkouts({ workouts, timeline = null, planningUnavailable = f
   );
 }
 
+const FIRST_TIPS_KEY = 'kelani-first-workout-tips';
 const NICKNAME_KEY = 'kelani-device-nickname';
 
 export function Onboarding({ onStart, t, syncEntry, onWelcome, onName }) {
@@ -11866,6 +11907,16 @@ export function PlanReadyTransition({ t, setVisible }) {
 }
 
 export default function App({ syncService = null } = {}) {
+  const [firstTips, setFirstTips] = useState(() => localStorage.getItem(FIRST_TIPS_KEY) === 'active');
+  function changeFirstTips(enabled) {
+    setFirstTips(enabled);
+    try {
+      if (enabled) localStorage.setItem(FIRST_TIPS_KEY, 'active');
+      else localStorage.removeItem(FIRST_TIPS_KEY);
+    } catch (error) {
+      console.warn('Could not persist workout tips preference', error);
+    }
+  }
   const [nickname, setNickname] = useState(() => localStorage.getItem(NICKNAME_KEY) || '');
   const [showPlanReady, setShowPlanReady] = useState(false);
   const [showWelcome, setShowWelcome] = useState(true);
@@ -13738,6 +13789,7 @@ export default function App({ syncService = null } = {}) {
     setSelectedIndex(0);
     setCurrentCycle(1);
 
+    changeFirstTips(true);
     setHistory(profile.startingSets.filter(set => set.topWeight > 0).map(set => ({
       ...set, workoutNumber: 0, cycle: 0, seedMax: true, date: today,
     })));
@@ -13799,6 +13851,7 @@ async function handleResetApp() {
   stopTimer();
   clearProfile(localStorage);
   localStorage.removeItem(NICKNAME_KEY);
+  changeFirstTips(false);
   setNickname('');
   setShowWelcome(true);
   persistedProfile.current = null;
@@ -15168,6 +15221,7 @@ setHistory(nextHistory);
       )
   );
 
+  if (firstTips) changeFirstTips(false);
   queuePlayReview(history, currentCycle, finishedWorkout);
   setCompletedWorkout(finishedWorkout);
   setCompletedWorkoutIndex(selectedIndex);
@@ -16706,6 +16760,8 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
       {profileSyncEntry()}
       {screen === 'current' && (
         <CurrentWorkout
+          onSkipTips={firstTips && currentCycle === 1 && currentIndex === 0 && selectedIndex === 0 &&
+            !history.some(entry => entry.workoutSnapshot?.completed) ? () => changeFirstTips(false) : undefined}
           onShareWorkoutCard={setShareCard}
           liftRecords={liftRecords}
           correction={{ prs, oneRMs, onSave: saveWorkoutCorrection }}

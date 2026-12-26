@@ -858,7 +858,7 @@ test.each(['en', 'nl', 'ca'])('completion is the middle action when a workout is
   const row = screen.getByTestId('workout-actions');
   expect(row).toHaveAttribute('data-inline-completion', 'false');
   expect(within(row).getAllByRole('button').map(button => button.textContent))
-    .toEqual([t.completeWorkout, t.footerRestart, t.footerLoad, t.footerOptions]);
+    .toEqual([t.footerComplete, t.footerRestart, t.footerLoad, t.footerOptions]);
   view.rerender(actions(true));
   expect(row).toHaveAttribute('data-inline-completion', 'true');
   expect(within(row).getAllByRole('button').map(button => button.textContent))
@@ -1203,4 +1203,46 @@ test('rep PR sheets follow warm-up, successful logging and the next opportunity 
   fireEvent.click(screen.getByText('3').closest('button'));
   rerender(view(true, true, true));
   expect(screen.queryByText(t.repRecordWon)).toBeNull();
+});
+
+test.each(['en', 'ca', 'nl'])('first workout tips follow actual rest and completion in %s', language => {
+  const t = translations[language];
+  const onSkipTips = vi.fn();
+  const onComplete = vi.fn();
+  const view = (count, id, props = {}) => (
+    <CurrentWorkout {...{ t, language, onSkipTips, onComplete }} trainingModel="smart" currentCycle={1}
+      workout={{ number: 1, type: 'training', lifts: [{ lift: 'Squat',
+        warmups: [20, 40].map((weight, i) => ({weight, reps: 5, done: i < count})),
+        sets: [{weight: 65, reps: 5, pct: 0.75, done: count === 3}] }] }}
+      timer={id && { id, seconds: 60, endTime: Date.now() + 60000,
+        placement: { workoutNumber: 1, type: 'meetWarmup', liftIndex: 0, index: 1 } }}
+      {...props} />
+  );
+  const { rerender } = render(view(0, null, {onSkipTips: undefined}));
+  expect(screen.queryByText(t.firstSetTip)).toBeNull();
+  rerender(view(0, null, {isReadOnly: true}));
+  expect(screen.queryByText(t.firstSetTip)).toBeNull();
+  rerender(view(0));
+  expect(screen.getByText(t.firstSetTip)).toBeVisible();
+  const initialButton = screen.getByRole('button', {name: t.completeWorkout});
+  expect(initialButton).toBeDisabled();
+  expect(initialButton).toHaveClass('workout-finish');
+  expect(initialButton).toHaveTextContent(t.footerComplete);
+  expect(initialButton.querySelector('svg')).toBeTruthy();
+  rerender(view(1));
+  expect(screen.queryByText(t.firstSetTip)).toBeNull();
+  rerender(view(2, 42));
+  expect(screen.getByText(t.firstRestTip)).toBeVisible();
+  rerender(view(2, 43));
+  expect(screen.queryByText(t.firstRestTip)).toBeNull();
+  rerender(view(3));
+  expect(screen.getByText(t.firstFinishTip.replace('{action}', t.footerComplete))).toBeVisible();
+  rerender(view(3, null, {onRestart: vi.fn()}));
+  expect(screen.getByText(t.firstFinishTip.replace('{action}', t.footerComplete))).toBeVisible();
+  const pair = screen.getByText(t.footerComplete).closest('.workout-completion-slot');
+  expect(within(pair).getByText(t.footerRestart)).toBeVisible();
+  expect(pair.querySelectorAll('button svg')).toHaveLength(2);
+  fireEvent.click(screen.getByRole('button', {name: t.skipWorkoutTips}));
+  expect(onSkipTips).toHaveBeenCalledOnce();
+  expect(onComplete).not.toHaveBeenCalled();
 });
