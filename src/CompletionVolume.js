@@ -54,8 +54,7 @@ export function completionVolume(workout, history, cycle) {
   return { session, month, date };
 }
 
-export default function CompletionVolume({ workout, history, cycle, unit, language, t, onShare }) {
-  const data = completionVolume(workout, history, cycle);
+export default function CompletionVolume({ workout, history, cycle, unit, language, t, onShare, shareWorkout = false, variant, data = completionVolume(workout, history, cycle) }) {
   if (!data) return null;
   const { session, month, date } = data;
   const value = kg => formatWeightDisplayValue(kgToDisplayWeight(kg, unit), unit);
@@ -74,9 +73,9 @@ export default function CompletionVolume({ workout, history, cycle, unit, langua
       </tr>)}</tbody>
     {onShare && <tfoot><tr><td colSpan={month ? 3 : 2}>
       <WorkoutShareButton onClick={() => onShare(buildAchievementCard({
-        kind: 'volume', stats: data, cycle, workoutNumber: workout.number, weightUnit: unit, t,
+        kind: shareWorkout ? 'recap' : 'volume', workout: shareWorkout ? workout : undefined, variant, stats: data, cycle, workoutNumber: workout.number, weightUnit: unit, t,
       }))}>
-        {t.shareVolume}
+        {shareWorkout ? t.shareWorkout : t.shareVolume}
       </WorkoutShareButton>
     </td></tr></tfoot>}
   </table>;

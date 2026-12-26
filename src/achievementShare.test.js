@@ -221,7 +221,7 @@ test.each(['en', 'nl', 'ca'])('all share types stay inside their image with long
   try {
     const t = translations[language];
     const lifts = ['Squat', 'Bench', 'Deadlift'];
-    for (const kind of ['about', 'workout', 'meet', 'cycle', 'milestone', 'repRecord', 'repTable', 'rest', 'consistency', 'volume', 'medal', 'plan']) {
+    for (const kind of ['about', 'workout', 'meet', 'cycle', 'milestone', 'repRecord', 'repTable', 'rest', 'consistency', 'volume', 'medal', 'plan', 'recap']) {
       drawings.length = 0; ctx.fillRect.mockClear();
       const card = buildAchievementCard({ t, kind, repTable: {
         rows: [{ reps: 1, Squat: 250.5, Bench: 175, Deadlift: 310.5, Total: 736 }, { reps: 12, Squat: 180 }],
@@ -253,7 +253,10 @@ test.each(['en', 'nl', 'ca'])('all share types stay inside their image with long
         expect(left + item.width, `${kind}: ${item.value}`).toBeLessThanOrEqual(1048);
         expect(item.y + item.size, `${kind}: ${item.value}`).toBeLessThanOrEqual(height);
       }
-      if (!['milestone', 'repRecord', 'about', 'plan'].includes(kind)) expect(drawings.every(item => item.align === 'center')).toBe(true);
+      if (kind === 'recap') {
+        expect(drawings.some(item => item.align === 'left' && item.value === t.squat)).toBe(true);
+        expect(drawings.some(item => item.align === 'center' && item.value === t.workoutCompleted)).toBe(true);
+      } else if (!['milestone', 'repRecord', 'about', 'plan'].includes(kind)) expect(drawings.every(item => item.align === 'center')).toBe(true);
       expect(drawings.some(item => item.value === t.dashboard)).toBe(false);
       expect(drawings.some(item => /github[.](com|io)/.test(item.value))).toBe(false);
       if (kind === 'workout') expect(drawings.some(item => item.value.includes(' · ') && item.value.includes('lb'))).toBe(false);
@@ -283,4 +286,16 @@ test.each(['en', 'nl', 'ca'])('rep milestone shares only the lift and matching r
   ]);
   expect(JSON.stringify(card)).not.toMatch(/PRIVATE|private@|87|advanced/);
   expect(achievementShareText(card)).toBe(t.shareDownload + ': https://kelani.app/');
+});
+
+test('recap shares successful sets, actual accessory reps and volume without private fields', () => {
+  const workout = { number: 4, completed: true, notes: 'PRIVATE', bodyWeight: 89, completedAt: '2026-01-03',
+    lifts: [{ lift: 'Squat', sets: [set(120, 3), set(120, 3), set(180, 1, { failed: true }),
+      set(70, 5, { isWarmup: true }), set(130, 2, { skipped: true })] }],
+    accessories: [{ nameKey: 'sidePlank', done: [true, true], durationSeconds: 30, skipped: [false, true] },
+      { nameKey: 'bench', done: [true], weights: [15], reps: 12, completedReps: [8] }] };
+  const card = make({ kind: 'recap', workout, stats: { session: { lifts: 720, accessories: 120, total: 840 } } });
+  expect(card.rows.map(r => r.value)).toEqual(['2×3×120 kg', '1×30s', '1×8×15 kg', expect.stringContaining('720 kg')]);
+  expect(card.subtitle).toContain('840 kg');
+  expect(JSON.stringify(card)).not.toMatch(/PRIVATE|2026|89|180 kg|130 kg|70 kg|workoutSnapshot/);
 });

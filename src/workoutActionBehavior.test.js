@@ -1299,3 +1299,41 @@ test('Smart workout progress follows the dashboard count and stays hidden in pre
   rerender(<CurrentWorkout {...props} isReadOnly />);
   expect(screen.queryByRole('progressbar')).toBeNull();
 });
+
+test.each(['nl','ca','en'])('completed Smart workout shows a read-only recap from the footer in %s', language => {
+  const t = translations[language];
+  const set = { reps: 3, weight: 80, done: true };
+  const block = { lift: 'Bench', warmups: [], sets: [set, { ...set, weight: 90, failed: true }] };
+  const workout = { number: 2, completed: true, completedAt: '2026-12-10', type: 'training', lifts: [block],
+    completedSummary: { results: [{ lift: 'Bench', previousBest1RM: 85, previousBestE1RM: 86 }] } };
+  const history = [2,3].map(workoutNumber => ({ cycle: 1, workoutNumber, lift: 'Bench',
+    workoutSnapshot: { ...workout, number: workoutNumber } }));
+  const share = vi.fn();
+  const complete = vi.fn();
+  render(<CurrentWorkout {...{ t, language, workout, history }} trainingModel="smart" isReadOnly
+    currentCycle={1} onShareWorkoutCard={share} onComplete={complete} />);
+  const button = screen.getByRole('button', { name: t.viewTrainingResult });
+  expect(screen.getByTestId('workout-actions')).toContainElement(button);
+  const open = () => {
+    fireEvent.click(button);
+    return within(screen.getByRole('dialog', { name: t.viewTrainingResult }));
+  };
+  const recap = open();
+  expect(recap.getByText('240 kg')).toBeVisible();
+  expect(recap.getByText(t.workSets).nextElementSibling).toHaveTextContent('1/2');
+  expect(recap.getByText(t.liftRecords).nextElementSibling).toHaveTextContent('1');
+  expect(recap.queryByText('480')).toBeNull();
+  const top = recap.getByText('3 × 80 kg');
+  fireEvent.click(top);
+  expect(recap.getByText(t.bestE1RM)).toBeVisible();
+  fireEvent.click(recap.getByRole('button', { name: t.shareWorkout }));
+  expect(share).toHaveBeenCalledTimes(1);
+  expect(share.mock.calls[0][0].kind).toBe('recap');
+  expect(share.mock.calls[0][0].rows[0].value).toContain('1×3×80 kg');
+  fireEvent.keyDown(window, { key: 'Escape' });
+  expect(screen.queryByRole('dialog')).toBeNull();
+  open();
+  fireEvent(window, new Event('kelani-data-back', { cancelable: true }));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(complete).not.toHaveBeenCalled();
+});

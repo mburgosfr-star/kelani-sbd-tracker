@@ -1,3 +1,5 @@
+import { workoutRecapStats } from './workoutRecapStats';
+import { workoutLiftBlockLabel, formatWorkoutWeightFromKg } from './programProfiles';
 import { buildCycleReview, cycleHighlights } from './cycleReview';
 import { normalizeWeightUnit, kgToDisplayWeight, formatWeightDisplayValue, formatWeightFromKg, formatEstimatedWeightFromKg, formatDecimalDisplay } from './workoutUnits';
 
@@ -6,7 +8,7 @@ const colors = { Squat: '#ff5c45', Bench: '#ff8a3d', Deadlift: '#ffd166' };
 const success = set => set.done && !set.failed && !set.skipped && Number(set.weight) > 0 && Number(set.reps) > 0;
 
 // Explicit allowlist: only a planned workout may include its scheduled date. Never copy profile fields or notes.
-export function buildAchievementCard({ kind = 'about', repTable, repRecord, historical = false, plan, stats, workout, celebration, history = [], cycle = 1, athleteLevel, workoutNumber, dashboard, dashboardRecentPrEvents, t, weightUnit = 'kg' }) {
+export function buildAchievementCard({ kind = 'about', variant = 'standard', repTable, repRecord, historical = false, plan, stats, workout, celebration, history = [], cycle = 1, athleteLevel, workoutNumber, dashboard, dashboardRecentPrEvents, t, weightUnit = 'kg' }) {
   const label = lift => ({ Squat: t.squat, Bench: t.bench, Deadlift: t.deadlift, Total: t.total })[lift] || '';
   const weight = value => formatWeightFromKg(value, weightUnit, { recorded: true });
   const rows = [];
@@ -53,6 +55,51 @@ export function buildAchievementCard({ kind = 'about', repTable, repRecord, hist
     if (benchmark > 0 && benchmark < load) {
       rows[0].gain = '+' + weight(load - benchmark);
       add(t.repPrevious, `${reps} × ${weight(benchmark)}`, '#ffd166');
+    }
+  } else if (kind === 'recap') {
+    const { lifts, count, total, records } = workoutRecapStats(workout);
+    title = t.workoutCompleted;
+    subtitle = [weight(stats.session.total), count + '/' + total + ' ' + t.workSets,
+      t.liftRecords + ' ' + records].join(' · ');
+    const grouped = values => {
+      const groups = [];
+      for (const value of values) {
+        if (groups.at(-1)?.value === value) groups.at(-1).count++;
+        else groups.push({ value, count: 1 });
+      }
+      return groups.map(g => g.count + '×' + g.value).join(' · ');
+    };
+    for (const { block, done, summary, one, estimated } of lifts) {
+      if (!colors[block.lift] && !(block.plannedLift && typeof t[block.exerciseId] === 'string')) continue;
+      const name = workoutLiftBlockLabel(block, t, variant);
+      const values = done.filter(success).map(set => Number(set.reps) + '×' +
+        formatWorkoutWeightFromKg(set.weight, weightUnit, t, block.lift, block.benchPressVariant || variant)
+        + (set.perSide ? ' ' + t.perSideSuffix : ''));
+      if (!name || !values.length) continue;
+      const lines = [grouped(values)];
+      if (summary) {
+        const metric = (label, kg, pr) => label + ' ' + formatEstimatedWeightFromKg(kg, weightUnit) + (pr ? ' ★' : '');
+        lines.push([metric(t.oneRM, summary.oneRMToday, one), metric(t.e1RM, summary.e1RMToday, estimated)].join(' · '));
+      }
+      add(name, lines.join('\n'), colors[block.plannedLift || block.lift] || '#ffac68');
+    }
+    for (const acc of workout.accessories || []) {
+      const values = [];
+      (acc.done || []).forEach((done, i) => {
+        if (!done || acc.failed?.[i] || acc.skipped?.[i]) return;
+        const seconds = Number(acc.durationSecondsBySet?.[i] ?? acc.durationSeconds);
+        const reps = Number(acc.completedReps?.[i] ?? acc.plannedRepsBySet?.[i] ?? acc.reps);
+        const kg = Number(acc.weights?.[i]);
+        if (seconds > 0) values.push(seconds + 's');
+        else if (reps > 0) values.push(reps + (kg > 0 && !acc.bodyweight ? '×' + weight(kg) : ''));
+      });
+      if (values.length && typeof t[acc.nameKey] === 'string') rows.push({
+        label: t[acc.nameKey] + (acc.perSide ? ' ' + t.perSide : ''), value: grouped(values), accessory: true,
+      });
+    }
+    for (const [label, group] of [[t.statsVolume, stats.session], [t.volumeMonth, stats.month]]) {
+      if (group) rows.push({ label: label + ' · ' + weight(group.total), accessory: true,
+        value: t.lifts + ' ' + weight(group.lifts) + ' · ' + t.accessories + ' ' + weight(group.accessories) });
     }
   } else if (kind === 'plan') {
     title = t.plannedWorkoutTitle;
@@ -279,7 +326,7 @@ export async function renderAchievementCard(card) {
     commands.forEach(draw => draw());
     return canvas.toDataURL('image/png');
   }
-  if (card.kind === 'plan') {
+  if (card.kind === 'plan' || card.kind === 'recap') {
     const glow = ctx.createRadialGradient(540, 0, 0, 540, 0, 870);
     glow.addColorStop(0, '#402617');
     glow.addColorStop(1, '#100f0e');

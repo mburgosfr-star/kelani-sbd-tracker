@@ -1,3 +1,5 @@
+import { Trophy } from './TrainingAchievements';
+import WorkoutRecap from './WorkoutRecap';
 import LiftRepRecords, { bestGuideSets, guideSessions, previousLiftSessions, isExerciseGuideAvailableForLiftBlock } from './LiftRepRecords';
 import CompletionVolume, { WorkoutShareButton } from './CompletionVolume';
 import { finishVariants } from './variantSnapshot';
@@ -7773,7 +7775,7 @@ function RestartWorkoutButton({ t, onRestart }) {
   </>;
 }
 
-export function WorkoutActions({ finishTips, correctionAction, planAction, workout, workoutSetup, onSaveSetup, smartModel, isReadOnly, onRestart,
+export function WorkoutActions({ review, finishTips, correctionAction, planAction, workout, workoutSetup, onSaveSetup, smartModel, isReadOnly, onRestart,
   canChangeReturnTraining, onChooseReturnTraining, t, children }) {
   const [editing, setEditing] = useState(false);
   const legacy = workout?.smartReturnTraining && !workout.liftReductions;
@@ -7807,7 +7809,7 @@ export function WorkoutActions({ finishTips, correctionAction, planAction, worko
         label={compactCompletion ? t.footerComplete : t.completeWorkout} />}
       {inline && secondary[0]}
       <div className="workout-completion-slot" data-pair={pair}>
-        {React.cloneElement(children, {
+        {review ? <span className="recap-status">{t.workoutCompleted}</span> : React.cloneElement(children, {
           style: { ...children.props.style, margin: 0 },
           ...(compactCompletion && {
             'aria-label': t.completeWorkout,
@@ -7816,6 +7818,7 @@ export function WorkoutActions({ finishTips, correctionAction, planAction, worko
           }),
         })}
         {pair && secondary[0]}
+        {review}
         {correctionAction}
         {planAction}
       </div>
@@ -7855,6 +7858,126 @@ function FirstWorkoutTip({ step, t, onSkip, label }) {
   </aside>;
 }
 
+function CompletedSets({ liftBlock, completedWorkoutIsMeet, weightUnit, benchPressVariant, t }) {
+  const groups = [];
+
+  (liftBlock.sets || []).forEach((set, i) => {
+    const setLabel = set.labelKey ? t[set.labelKey] : set.label || `${t.set} ${i + 1}`;
+    const isInvalidSet = set.failed || set.skipped || !set.done;
+    const isSuccessfulThirdAttempt = completedWorkoutIsMeet && isCompletedSuccessfulThirdAttempt(set);
+    const effortLabel = getSetEffortLabel(set.effort, t);
+    const weightText = `${formatWorkoutWeightFromKg(
+      set.weight,
+      weightUnit,
+      t,
+      liftBlock.lift,
+      liftBlock.benchPressVariant || benchPressVariant
+    )}${set.perSide ? ` ${t.perSideSuffix}` : ''}`;
+    const key = [
+      setLabel,
+      set.reps,
+      weightText,
+      isInvalidSet ? 'invalid' : 'done',
+      isSuccessfulThirdAttempt ? 'successful-third' : '',
+      effortLabel || '',
+    ].join('|');
+
+    const previous = groups[groups.length - 1];
+    if (previous?.key === key) {
+      previous.count += 1;
+      return;
+    }
+
+    groups.push({
+      key,
+      label: setLabel,
+      reps: set.reps,
+      weightText,
+      isInvalidSet,
+      isSuccessfulThirdAttempt,
+      effortLabel,
+      count: 1,
+    });
+  });
+
+  return groups.map((group, i) => (
+    <div
+      key={`force-${liftBlock.lift}-${i}-${group.key}`}
+      style={{
+        display: 'grid',
+        gridTemplateColumns: '1fr auto',
+        gap: 12,
+        padding: '4px 0 4px 8px',
+        opacity: group.isInvalidSet ? 0.75 : 1,
+        borderLeft: group.isInvalidSet && completedWorkoutIsMeet
+          ? `3px solid ${FAILED_SET_COLOR}`
+          : group.isSuccessfulThirdAttempt
+            ? `3px solid ${THEME.green}`
+            : '3px solid transparent'
+      }}
+    >
+      <div>
+        <div style={{
+          color: group.isSuccessfulThirdAttempt ? THEME.green : THEME.text,
+          fontWeight: 800
+        }}>
+          {group.isInvalidSet ? '✕ ' : '✓ '}
+          {group.label}
+        </div>
+
+        {group.effortLabel && (
+          <div style={{
+            color: THEME.muted,
+            fontSize: responsiveFontSize(12),
+            fontWeight: 700,
+            marginTop: 2
+          }}>
+            {group.effortLabel}
+          </div>
+        )}
+      </div>
+
+      <strong style={{
+        color: group.isInvalidSet
+          ? FAILED_SET_COLOR
+          : group.isSuccessfulThirdAttempt
+            ? THEME.green
+            : '#ffffff',
+        whiteSpace: 'nowrap'
+      }}>
+        {group.count}×{group.reps}×{group.weightText}
+      </strong>
+    </div>
+  ));
+}
+
+function TrainingResult({ workout, t, unit, variant, ...props }) {
+  const count = !workout.workoutEffortManuallyChosen && ['hard', 'tooMuch', 'veryhard', 'max'].includes(workout.workoutEffort)
+    ? countFailedOrSkippedSetsFromSnapshot(workout) : 0;
+  return <WorkoutRecap {...props} {...{ workout, t, unit, variant }} accent={getLiftThemeColor}
+    effort={getWorkoutEffortLabel(workout.workoutEffort, t)}
+    effortNotice={count > 0 && (count === 1 ? t.workoutEffortAutoTooMuchOne
+      : t.workoutEffortAutoTooMuch.replace('{count}', count))}
+    renderSets={block => <CompletedSets liftBlock={block} weightUnit={unit} benchPressVariant={variant} t={t} />} />;
+}
+
+function ReviewTraining({ t, onShare, ...props }) {
+  const [open, setOpen] = useState(false);
+  return <>
+    <button className="workout-correct-action review-training" type="button" aria-expanded={open}
+      aria-haspopup="dialog" onClick={() => setOpen(true)}>
+      <Trophy /><span>{t.viewTrainingResult}</span>
+    </button>
+    {open && <SheetOverlay>
+      <AdaptiveDialogPanel role="dialog" aria-modal="true" aria-label={t.viewTrainingResult}
+        style={{ width: '100%', maxWidth: 500, background: THEME.bg, padding: 14, color: THEME.text }}>
+        <SheetHeader title={t.viewTrainingResult} closeLabel={t.close} onClose={() => setOpen(false)} />
+        <TrainingResult {...props} t={t} onShare={onShare && (card => onShare(card, true))} />
+      </AdaptiveDialogPanel>
+    </SheetOverlay>}
+  </>;
+}
+
 export function CurrentWorkout({
   onSkipTips,
   onShareWorkoutCard,
@@ -7869,6 +7992,10 @@ export function CurrentWorkout({
   const [selectedAccessory, setSelectedAccessory] = useState(null);
   const groups = workout?.accessories || [];
   const cards = smartModel && workout?.type === 'training';
+  const review = cards && isReadOnly && workout.completed && (
+    <ReviewTraining {...{ workout, t, history, language }} cycle={currentCycle} unit={weightUnit}
+      variant={effectiveBenchPressVariant} onShare={onShareWorkoutCard} />
+  );
   const editableCards = cards && !isReadOnly;
   const tips = editableCards && !workout.completed && onSkipTips;
   const [firstTimerId, setFirstTimerId] = useState(null);
@@ -8731,9 +8858,9 @@ export function CurrentWorkout({
         )}
 
       {isReadOnly && workout.completed && (
-        <CompletionVolume onShare={onShareWorkoutCard} workout={workout} history={history} cycle={currentCycle} unit={weightUnit} language={language} t={t} />
+        <CompletionVolume shareWorkout={smartModel} variant={effectiveBenchPressVariant} onShare={onShareWorkoutCard} workout={workout} history={history} cycle={currentCycle} unit={weightUnit} language={language} t={t} />
       )}
-      <WorkoutActions finishTips={requiredSetsDone && tips} planAction={renderPlanShare()} correctionAction={renderCorrectionAction()} workoutSetup={workoutSetup} onSaveSetup={onSaveSetup} onRestart={onRestart} workout={workout} smartModel={smartModel} isReadOnly={isReadOnly}
+      <WorkoutActions review={review} finishTips={requiredSetsDone && tips} planAction={renderPlanShare()} correctionAction={renderCorrectionAction()} workoutSetup={workoutSetup} onSaveSetup={onSaveSetup} onRestart={onRestart} workout={workout} smartModel={smartModel} isReadOnly={isReadOnly}
         canChangeReturnTraining={canChangeReturnTraining}
         onChooseReturnTraining={onChooseReturnTraining} t={t}>
         <WorkoutCompletionButton
@@ -9058,9 +9185,9 @@ export function CurrentWorkout({
 
 
       {isReadOnly && workout.completed && (
-        <CompletionVolume onShare={onShareWorkoutCard} workout={workout} history={history} cycle={currentCycle} unit={weightUnit} language={language} t={t} />
+        <CompletionVolume shareWorkout={smartModel} variant={effectiveBenchPressVariant} onShare={onShareWorkoutCard} workout={workout} history={history} cycle={currentCycle} unit={weightUnit} language={language} t={t} />
       )}
-      <WorkoutActions finishTips={allDone && allAccessoriesDone && tips} planAction={renderPlanShare()} correctionAction={renderCorrectionAction()} workoutSetup={workoutSetup} onSaveSetup={onSaveSetup} onRestart={onRestart} workout={workout} smartModel={smartModel} isReadOnly={isReadOnly}
+      <WorkoutActions review={review} finishTips={allDone && allAccessoriesDone && tips} planAction={renderPlanShare()} correctionAction={renderCorrectionAction()} workoutSetup={workoutSetup} onSaveSetup={onSaveSetup} onRestart={onRestart} workout={workout} smartModel={smartModel} isReadOnly={isReadOnly}
         canChangeReturnTraining={canChangeReturnTraining}
         onChooseReturnTraining={onChooseReturnTraining} t={t}>
       <WorkoutCompletionButton
@@ -12140,7 +12267,11 @@ export default function App({ syncService = null } = {}) {
     setShowCalendarSettings(false);
   }, []);
   const [showAboutUpdates, setShowAboutUpdates] = useState(false);
-  const [shareCard, setShareCard] = useState(null);
+  const [sharePreview, setSharePreview] = useState(null);
+  const shareCard = sharePreview?.card;
+  function setShareCard(card, nested = false) {
+    setSharePreview(card ? { card, nested } : null);
+  }
   const [showProjectVerification, setShowProjectVerification] = useState(false);
   const [showUpdateAvailable, setShowUpdateAvailable] = useState(false);
   const [latestAvailableVersion, setLatestAvailableVersion] = useState(null);
@@ -17456,7 +17587,7 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
         weightUnit={weightUnit}
         theme={THEME}
         header={<><CompletedScreenHeader greeting={!profileSaveFailed && greet(t.nicknameCycle)} title={t.cycleCompleted} message={profileSaveFailed ? '' : t.cycleCompletedSaved} />
-          <CompletionVolume onShare={setShareCard} workout={completedWorkout} history={history} cycle={currentCycle} unit={weightUnit} language={language} t={t} /></>}
+          <CompletionVolume shareWorkout={isSmartTrainingModel(trainingModel)} variant={benchPressVariant} onShare={setShareCard} workout={completedWorkout} history={history} cycle={currentCycle} unit={weightUnit} language={language} t={t} /></>}
         containerStyle={completedWorkoutScreenStyle()}
         contentStyle={scrollableScreenContentStyle()}
         buttonStyle={compactModalActionButtonStyle}
@@ -17471,6 +17602,12 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
           ? restDayCompletedScreenStyle()
           : { background: 'transparent', border: 'none', borderRadius: 12, padding: '4px 0', boxSizing: 'border-box', textAlign: 'center' })}
       >
+      {isSmartTrainingModel(trainingModel) && completedWorkout?.completed && completedWorkout.type === 'training' && !completedWorkoutIsMeet ? (
+        <TrainingResult workout={completedWorkout} cycle={currentCycle} unit={weightUnit} variant={benchPressVariant}
+          {...{ history, language, t }} onShare={setShareCard}
+          greeting={!profileSaveFailed && greet(t.nicknameWorkout)}
+          message={profileSaveFailed ? '' : nickname ? t.nicknameSaved : t.goodJobSaved} />
+      ) : <>
       {completedWorkout?.type !== 'rest' && (
         <CompletedScreenHeader
           greeting={!profileSaveFailed && !completedWorkoutIsMeet && greet(completedWorkoutCanStartNewCycle ? t.nicknameCycle : t.nicknameWorkout)}
@@ -17500,7 +17637,7 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
           />
         )}
 
-        <CompletionVolume onShare={setShareCard} workout={completedWorkout} history={history} cycle={currentCycle} unit={weightUnit} language={language} t={t} />
+        <CompletionVolume shareWorkout={isSmartTrainingModel(trainingModel)} variant={benchPressVariant} onShare={setShareCard} workout={completedWorkout} history={history} cycle={currentCycle} unit={weightUnit} language={language} t={t} />
 
         {completedWorkoutIsMeet && (
           <div style={{
@@ -17730,98 +17867,7 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
                   {workoutLiftBlockLabel(liftBlock, t, benchPressVariant)}
                 </div>
 
-                {(() => {
-                  const groups = [];
-
-                  (liftBlock.sets || []).forEach((set, i) => {
-                    const setLabel = set.labelKey ? t[set.labelKey] : set.label || `${t.set} ${i + 1}`;
-                    const isInvalidSet = set.failed || set.skipped || !set.done;
-                    const isSuccessfulThirdAttempt = completedWorkoutIsMeet && isCompletedSuccessfulThirdAttempt(set);
-                    const effortLabel = getSetEffortLabel(set.effort, t);
-                    const weightText = `${formatWorkoutWeightFromKg(
-                      set.weight,
-                      weightUnit,
-                      t,
-                      liftBlock.lift,
-                      liftBlock.benchPressVariant || benchPressVariant
-                    )}${set.perSide ? ` ${t.perSideSuffix}` : ''}`;
-                    const key = [
-                      setLabel,
-                      set.reps,
-                      weightText,
-                      isInvalidSet ? 'invalid' : 'done',
-                      isSuccessfulThirdAttempt ? 'successful-third' : '',
-                      effortLabel || '',
-                    ].join('|');
-
-                    const previous = groups[groups.length - 1];
-                    if (previous?.key === key) {
-                      previous.count += 1;
-                      return;
-                    }
-
-                    groups.push({
-                      key,
-                      label: setLabel,
-                      reps: set.reps,
-                      weightText,
-                      isInvalidSet,
-                      isSuccessfulThirdAttempt,
-                      effortLabel,
-                      count: 1,
-                    });
-                  });
-
-                  return groups.map((group, i) => (
-                    <div
-                      key={`force-${liftBlock.lift}-${i}-${group.key}`}
-                      style={{
-                        display: 'grid',
-                        gridTemplateColumns: '1fr auto',
-                        gap: 12,
-                        padding: '4px 0 4px 8px',
-                        opacity: group.isInvalidSet ? 0.75 : 1,
-                        borderLeft: group.isInvalidSet && completedWorkoutIsMeet
-                          ? `3px solid ${FAILED_SET_COLOR}`
-                          : group.isSuccessfulThirdAttempt
-                            ? `3px solid ${THEME.green}`
-                            : '3px solid transparent'
-                      }}
-                    >
-                      <div>
-                        <div style={{
-                          color: group.isSuccessfulThirdAttempt ? THEME.green : THEME.text,
-                          fontWeight: 800
-                        }}>
-                          {group.isInvalidSet ? '✕ ' : '✓ '}
-                          {group.label}
-                        </div>
-
-                        {group.effortLabel && (
-                          <div style={{
-                            color: THEME.muted,
-                            fontSize: responsiveFontSize(12),
-                            fontWeight: 700,
-                            marginTop: 2
-                          }}>
-                            {group.effortLabel}
-                          </div>
-                        )}
-                      </div>
-
-                      <strong style={{
-                        color: group.isInvalidSet
-                          ? FAILED_SET_COLOR
-                          : group.isSuccessfulThirdAttempt
-                            ? THEME.green
-                            : '#ffffff',
-                        whiteSpace: 'nowrap'
-                      }}>
-                        {group.count}×{group.reps}×{group.weightText}
-                      </strong>
-                    </div>
-                  ));
-                })()}
+                <CompletedSets {...{ liftBlock, completedWorkoutIsMeet, weightUnit, benchPressVariant, t }} />
               </div>
             ))}
           </div>
@@ -17840,6 +17886,7 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
         )}
         </div>
 
+      </>}
       </div>
   </div>
 )}
@@ -17883,7 +17930,7 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
       />
 
 {shareCard && (
-  <AchievementShareModal nested={showAboutUpdates || Boolean(activeMilestoneCelebration)} card={shareCard} t={t} onClose={() => setShareCard(null)}
+  <AchievementShareModal nested={sharePreview.nested || showAboutUpdates || Boolean(activeMilestoneCelebration)} card={shareCard} t={t} onClose={() => setShareCard(null)}
     Modal={SettingsModal} buttonStyle={compactModalActionButtonStyle} />
 )}
 

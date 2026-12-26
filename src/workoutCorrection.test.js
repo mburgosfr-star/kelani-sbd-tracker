@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { correctWorkout } from './workoutCorrection';
 import { calculatePrsFromHistory } from './workoutHistoryStats';
 import WorkoutCorrectionSheet from './WorkoutCorrectionSheet';
@@ -93,6 +93,26 @@ test('Program correction persists through reload and leaves a started workout un
   expect(before.lifts[0].sets[0].done).toBe(true);
   const correct = await screen.findByText(translations.en.correctWorkout);
   expect(correct.closest('.workout-completion-slot')).toHaveTextContent(translations.en.workoutCompleted);
+  const review = screen.getByRole('button', { name: translations.en.viewTrainingResult });
+  expect(correct.closest('button').parentElement).toBe(review.parentElement);
+  fireEvent.click(review);
+  const dialog = screen.getByRole('dialog', { name: translations.en.viewTrainingResult });
+  expect(dialog).toBeVisible();
+  const t = translations.en;
+  for (const action of ['arrow', 'Escape', 'android']) {
+    fireEvent.click(within(dialog).getByRole('button', { name: t.shareWorkout }));
+    const preview = screen.getByRole('dialog', { name: t.sharePreviewTitle });
+    const back = within(preview).getByRole('button', { name: t.back });
+    expect(back.closest('header')).toHaveAttribute('data-back', 'true');
+    if (action === 'arrow') fireEvent.click(back);
+    else if (action === 'Escape') fireEvent.keyDown(window, { key: 'Escape' });
+    else fireEvent(window, new Event('kelani-data-back', { cancelable: true }));
+    expect(preview).not.toBeInTheDocument();
+    expect(dialog).toBeVisible();
+  }
+  fireEvent.click(within(dialog).getByRole('button', { name: t.close }));
+  expect(dialog).not.toBeInTheDocument();
+  expect(read().inProgress.workouts[active]).toEqual(before);
   fireEvent.click(correct);
   fireEvent.change(screen.getAllByLabelText(/1 Weight/)[0], { target: { value: '75' } });
   fireEvent.click(screen.getByText(translations.en.save));
