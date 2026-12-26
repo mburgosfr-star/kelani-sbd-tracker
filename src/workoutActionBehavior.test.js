@@ -1,3 +1,4 @@
+import { previousLiftSessions } from './LiftRepRecords';
 import { mergeWorkoutPrepItems } from "./workoutStateMerge";
 import { toggleChecklistItem } from "./workoutSetActions";
 import { fireEvent, render, screen, within } from '@testing-library/react';
@@ -1245,4 +1246,34 @@ test.each(['en', 'ca', 'nl'])('first workout tips follow actual rest and complet
   fireEvent.click(screen.getByRole('button', {name: t.skipWorkoutTips}));
   expect(onSkipTips).toHaveBeenCalledOnce();
   expect(onComplete).not.toHaveBeenCalled();
+});
+
+test.each(['nl','en','ca'])('last time opens only earlier matching work sets in %s', language => {
+  const t = translations[language];
+  const block = { lift: 'Bench', warmups: [], sets: [{ reps: 3, weight: 85 }] };
+  const entry = (workoutNumber, weight, benchPressVariant = 'standard') => ({
+    cycle: 2, workoutNumber, lift: 'Bench',
+    workoutSnapshot: { completed: true, lifts: [{ ...block, benchPressVariant,
+      sets: [{ reps: 4, weight, done: true }, { reps: 2, weight: 95, done: true, failed: true }] }] },
+  });
+  render(<CurrentWorkout t={t} currentCycle={2} trainingModel="smart"
+    workout={{ type: 'training', number: 10, lifts: [block] }}
+    history={[entry(2, 70), entry(8, 80), entry(9, 90, 'machineAlternative'), entry(10, 100)]} />);
+  const button = screen.getByRole('button', { name: new RegExp(t.previousLift + '$') });
+  expect(button.closest('.workout-card-head')).toBeTruthy();
+  expect(button.textContent).toBe('');
+  expect(button.querySelector('svg')).toBeTruthy();
+  fireEvent.click(button);
+  expect(screen.getAllByRole('listitem')).toHaveLength(2);
+  expect(screen.getByText('1 × 4 × 70 kg')).toBeVisible();
+  fireEvent.keyDown(window, { key: 'Escape' });
+  expect(screen.queryByText('1 × 4 × 70 kg')).toBeNull();
+});
+
+test('previous squat sessions distinguish Zercher and belt squats', () => {
+  const block = { lift: 'Squat', squatVariant: 'zercherSquat' };
+  const entry = { cycle: 1, workoutNumber: 1, lift: 'Squat',
+    workoutSnapshot: { completed: true, lifts: [{ ...block, sets: [{ done: true, weight: 60, reps: 5 }] }] } };
+  expect(previousLiftSessions([entry], block, 'standard', 1, 2)).toHaveLength(1);
+  expect(previousLiftSessions([entry], { ...block, squatVariant: 'beltSquat' }, 'standard', 1, 2)).toEqual([]);
 });

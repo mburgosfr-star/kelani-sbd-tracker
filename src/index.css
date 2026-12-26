@@ -2574,3 +2574,18 @@ strong + .route-options { margin-top: 9px; }
   background: #ffffff10;
 }
 .first-workout-tip button:is(:hover, :focus-visible) { color: #ffb170; }
+
+.workout-card-head:has(.previous-lift) { container-type: inline-size; }
+.workout-card-head .previous-lift { padding: 0; }
+@container (max-width: 325px) {
+  .workout-card-head:has(.previous-lift) .workout-card-toggle {
+    grid-template-columns: 16px minmax(0, 1fr);
+    gap: 3px 5px;
+    padding-inline: 3px;
+  }
+  .workout-card-head:has(.previous-lift) .workout-card-progress {
+    grid-column: 2;
+    justify-self: start;
+    padding: 1px 6px;
+  }
+}

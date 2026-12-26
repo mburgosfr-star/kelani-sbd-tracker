@@ -1,4 +1,4 @@
-import LiftRepRecords, { bestGuideSets, guideSessions, isExerciseGuideAvailableForLiftBlock } from './LiftRepRecords';
+import LiftRepRecords, { bestGuideSets, guideSessions, previousLiftSessions, isExerciseGuideAvailableForLiftBlock } from './LiftRepRecords';
 import CompletionVolume, { WorkoutShareButton } from './CompletionVolume';
 import { finishVariants } from './variantSnapshot';
 import VariantPicker from './VariantPicker';
@@ -3442,7 +3442,7 @@ function ExerciseNote({ subpanel, title, text, previous, onChange, t }) {
   );
 }
 
-function WorkoutCard({ enabled, active, title, accent = THEME.primary, summary, progress, info, note, onSelect, timerVisible, children }) {
+function WorkoutCard({ enabled, active, title, accent = THEME.primary, summary, progress, info, recentAction, note, onSelect, timerVisible, children }) {
   const panel = React.useId();
   const [override, setOverride] = useState(null);
   // A new active exercise takes precedence over a previous manual toggle.
@@ -3470,6 +3470,7 @@ function WorkoutCard({ enabled, active, title, accent = THEME.primary, summary, 
           <span className="workout-card-progress">{count}/{progress.length}</span>
         </button>
         {note}
+        {recentAction}
         {info}
       </div>
       {!expanded && <div className="workout-card-summary">{summary}</div>}
@@ -6631,6 +6632,44 @@ function RepRecordSheet({ block, index, logged, history, weightUnit, t, clearLog
   );
 }
 
+function RecentLiftList({ recent, t, weightUnit }) {
+  return <ol className="lift-guide-recent">
+          {recent.map(({ entry, groups, index }) => (
+            <li key={index}>
+              <strong>{t.cycle} {getEntryCycle(entry)} · {t.workout} {getEntryWorkoutNumber(entry)}</strong>
+              {groups.map((group, i) => <div key={i}>
+                {group.count} × {group.reps} × {formatWeightFromKg(group.weight, weightUnit)}
+              </div>)}
+            </li>
+          ))}
+        </ol>;
+}
+
+function PreviousLift({ block, history, variant, cycle, number, t, weightUnit }) {
+  const [open, setOpen] = useState(false);
+  const recent = useMemo(() => previousLiftSessions(history, block, variant, cycle, number),
+    [history, block, variant, cycle, number]);
+  if (!recent.length) return null;
+  return <>
+    <button className="workout-card-info previous-lift" type="button" data-kelani-button-size="contextual"
+      aria-label={workoutLiftBlockLabel(block, t, variant) + ': ' + t.previousLift}
+      aria-haspopup="dialog" onClick={() => setOpen(true)}>
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+        strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M3 11a9 9 0 1 1 2.4 7M3 5v6h6M12 7v5l3 2" />
+      </svg>
+    </button>
+    {open && <SheetOverlay zIndex={950}>
+      <AdaptiveDialogPanel role="dialog" aria-modal="true" aria-labelledby="previous-lift-heading"
+        style={{ width: '100%', maxWidth: 420, background: THEME.card, padding: 18, color: THEME.text }}>
+        <SheetHeader headingId="previous-lift-heading" title={workoutLiftBlockLabel(block, t, variant) + ' · ' + t.guideRecent}
+          closeLabel={t.close} onClose={() => setOpen(false)} />
+        <RecentLiftList {...{ recent, t, weightUnit }} />
+      </AdaptiveDialogPanel>
+    </SheetOverlay>}
+  </>;
+}
+
 function ExerciseGuideModal({ lift, t, onClose, isMeetDay, history, records, weightUnit }) {
   const [page, setPage] = useState('guide');
   const showHistory = page !== 'guide';
@@ -6668,16 +6707,7 @@ function ExerciseGuideModal({ lift, t, onClose, isMeetDay, history, records, wei
           ))}
         </dl>}
         {page === 'records' && best.length > 0 && <LiftRepRecords best={best} t={t} weightUnit={weightUnit} />}
-        {page === 'recent' && (recent.length ? <ol className="lift-guide-recent">
-          {recent.map(({ entry, groups, index }) => (
-            <li key={index}>
-              <strong>{t.cycle} {getEntryCycle(entry)} · {t.workout} {getEntryWorkoutNumber(entry)}</strong>
-              {groups.map((group, i) => <div key={i}>
-                {group.count} × {group.reps} × {formatWeightFromKg(group.weight, weightUnit)}
-              </div>)}
-            </li>
-          ))}
-        </ol> : <p>{t.guideNoSets}</p>)}
+        {page === 'recent' && (recent.length ? <RecentLiftList {...{ recent, t, weightUnit }} /> : <p>{t.guideNoSets}</p>)}
         {page === 'guide' && <>
         {!isMeetDay && t.setSequenceHelp && <p>{t.setSequenceHelp}</p>}
         {guide.videoSrc ? (
@@ -8295,6 +8325,8 @@ export function CurrentWorkout({
                 : activeWorkoutLiftBlockStyle()}
             >
               <WorkoutCard enabled={cards} note={liftNote(liftBlock)} active={!isReadOnly && activeStep?.liftIndex === li}
+                recentAction={editableCards && !workout.completed && <PreviousLift block={liftBlock} history={history}
+                variant={effectiveBenchPressVariant} cycle={currentCycle} number={workout.number} t={t} weightUnit={weightUnit} />}
                 {...(cards && liftCardProps(workout, liftBlock, t, weightUnit, effectiveBenchPressVariant,
                   prepIndices.map(index => workoutPrepItems[index])))}
                 onSelect={openLifts.length > 1 && openLifts.includes(liftBlock)
@@ -8761,6 +8793,8 @@ export function CurrentWorkout({
       <WorkoutWeightLimitNotice workout={workout} t={t} />
 
       <WorkoutCard enabled={cards} note={liftNote(workout)} active={!isReadOnly && !allDone}
+        recentAction={editableCards && !workout.completed && <PreviousLift block={workout} history={history}
+        variant={effectiveBenchPressVariant} cycle={currentCycle} number={workout.number} t={t} weightUnit={weightUnit} />}
         {...(cards && liftCardProps(workout, workout, t, weightUnit, effectiveBenchPressVariant, workout.prepItems || []))}
         timerVisible={isTimerFor({ type: 'warmup' }) || isTimerFor({ type: 'main' })}>
       {loggedSets === 0 && tip('firstSetTip')}
