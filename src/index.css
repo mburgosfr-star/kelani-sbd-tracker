@@ -2589,3 +2589,25 @@ strong + .route-options { margin-top: 9px; }
     padding: 1px 6px;
   }
 }
+
+/* Follow the fixed app header's bottom edge without reserving another row. */
+.workout-progress {
+  position: fixed;
+  inset-inline: 0;
+  top: calc(var(--kelani-header-space, 4px) - 4px);
+  z-index: 101;
+  max-width: 500px;
+  margin-inline: auto;
+  height: 4px;
+  background: #413a34;
+  pointer-events: none;
+}
+.workout-progress > span {
+  display: block;
+  height: 100%;
+  border-radius: 0 3px 3px 0;
+  background: linear-gradient(90deg, #ff553b, #ff8736 65%, #ffd067);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .workout-progress > span { transition: width 240ms ease-out; }
+}

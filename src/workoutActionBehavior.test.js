@@ -1277,3 +1277,25 @@ test('previous squat sessions distinguish Zercher and belt squats', () => {
   expect(previousLiftSessions([entry], block, 'standard', 1, 2)).toHaveLength(1);
   expect(previousLiftSessions([entry], { ...block, squatVariant: 'beltSquat' }, 'standard', 1, 2)).toEqual([]);
 });
+
+test('Smart workout progress follows the dashboard count and stays hidden in previews', () => {
+  const t = translations.nl;
+  const block = { lift: 'Bench', warmups: [{ weight: 20, reps: 5, done: true }],
+    sets: [{ weight: 80, reps: 3, done: false }] };
+  const workout = { type: 'training', number: 2, lifts: [block] };
+  const props = { t, currentCycle: 1, trainingModel: 'smart', workout };
+  const { rerender } = render(<CurrentWorkout {...props} />);
+  const bar = () => screen.getByRole('progressbar', { name: t.workout });
+  const region = screen.getByTestId('screen-scroll-content');
+  expect(region.previousElementSibling).toBe(bar());
+  expect(bar().firstElementChild).toHaveStyle({ width: '50%' });
+  expect(region).toContainElement(screen.getByTestId('workout-header-secondary'));
+  expect(bar()).toHaveAttribute('aria-valuetext', t.dashboardCircleProgress(1, 2));
+  rerender(<CurrentWorkout {...props} workout={{ ...workout, lifts: [
+    { ...block, sets: [{ ...block.sets[0], skipped: true }] },
+  ] }} />);
+  expect(bar()).toHaveAttribute('aria-valuenow', '2');
+  expect(bar().firstElementChild).toHaveStyle({ width: '100%' });
+  rerender(<CurrentWorkout {...props} isReadOnly />);
+  expect(screen.queryByRole('progressbar')).toBeNull();
+});

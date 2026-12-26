@@ -1911,6 +1911,19 @@ function sessionCircleProgress(workout) {
   return circles.length ? { count: circles.filter(Boolean).length, total: circles.length } : null;
 }
 
+function WorkoutProgress({ workout, t }) {
+  const progress = sessionCircleProgress(workout);
+  if (!progress) return null;
+  const { count, total } = progress;
+  return (
+    <div className="workout-progress" role="progressbar" aria-label={t.workout}
+      aria-valuemin={0} aria-valuemax={total} aria-valuenow={count}
+      aria-valuetext={t.dashboardCircleProgress(count, total)}>
+      <span style={{ width: `${100 * count / total}%` }} />
+    </div>
+  );
+}
+
 export function DashboardWorkoutAction({ workout, t, onOpen, preview = false }) {
   if (!workout || workout.completed || workout.type === 'meet') return null;
   const activity = !preview && workout.type !== 'rest' ? sessionCircleProgress(workout) : null;
@@ -8237,6 +8250,7 @@ export function CurrentWorkout({
 
 
 
+        {editableCards && !workout.completed && <WorkoutProgress workout={workout} t={t} />}
         <div
           data-testid="screen-scroll-content"
           style={scrollableScreenContentStyle(isMeetDay ? {
@@ -8769,6 +8783,7 @@ export function CurrentWorkout({
   return (
     <div style={activeWorkoutScreenStyle()}>
       {recordSheet(allWarmupsDone && prepFocus < 0 ? workout : null, workout.sets?.findIndex(set => !set.done))}
+      {editableCards && !workout.completed && <WorkoutProgress workout={workout} t={t} />}
       <div
         data-testid="screen-scroll-content"
           style={scrollableScreenContentStyle({
