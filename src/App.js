@@ -1,4 +1,6 @@
-import LiftRepRecords, { bestGuideSets, guideSessions, isExerciseGuideAvailableForLiftBlock } from './LiftRepRecords';
+import { Trophy } from './TrainingAchievements';
+import WorkoutRecap from './WorkoutRecap';
+import LiftRepRecords, { bestGuideSets, guideSessions, previousLiftSessions, isExerciseGuideAvailableForLiftBlock } from './LiftRepRecords';
 import CompletionVolume, { WorkoutShareButton } from './CompletionVolume';
 import { finishVariants } from './variantSnapshot';
 import VariantPicker from './VariantPicker';
@@ -294,12 +296,15 @@ export function normalizePersistedRestTimerState(value, now = Date.now()) {
   }
 
   const seconds = Number(parsed?.seconds);
+  const pausedMs = parsed?.pausedMs;
+  const paused = pausedMs !== undefined;
   const endTime = Number(parsed?.endTime);
   const id = Number(parsed?.id);
 
   if (
     !Number.isFinite(seconds) || seconds <= 0 ||
-    !Number.isFinite(endTime) || endTime <= Number(now) ||
+    (paused ? !Number.isFinite(pausedMs) || pausedMs <= 0 || pausedMs > seconds * 1000 || parsed.endTime != null
+      : !Number.isFinite(endTime) || endTime <= Number(now)) ||
     !Number.isFinite(id)
   ) {
     return null;
@@ -308,7 +313,7 @@ export function normalizePersistedRestTimerState(value, now = Date.now()) {
   return {
     id,
     seconds,
-    endTime,
+    ...(paused ? { pausedMs } : { endTime }),
     placement: parsed?.placement && typeof parsed.placement === 'object'
       ? parsed.placement
       : null,
@@ -1128,6 +1133,7 @@ async function ensurePendingRestTimerNotification(
   doneTitle,
   doneText
 ) {
+  if (timer?.pausedMs != null) return cancelRestTimerNotification();
   if (isDesktopRuntime()) {
     const active = normalizePersistedRestTimerState(timer);
     if (!active) return false;
@@ -1207,7 +1213,7 @@ export function shouldTriggerRestTimerWebAlert({
   const endTime = Number(timer?.endTime);
 
   return (
-    Number.isFinite(timerId) &&
+    timer?.pausedMs == null && Number.isFinite(timerId) &&
     Number.isFinite(endTime) &&
     endTime <= Number(now) &&
     timerId !== Number(alertedTimerId) &&
@@ -1427,6 +1433,7 @@ export function storeImportedBackup(storage, data) {
   storage.removeItem(PROFILE_SYNC_BASE_KEY);
   replaceProfile(storage, data);
   storage.removeItem(NICKNAME_KEY);
+  storage.removeItem(FIRST_TIPS_KEY);
   storage.removeItem(AUTO_BACKUP_STATUS_KEY);
 }
 
@@ -1910,6 +1917,19 @@ function sessionCircleProgress(workout) {
     ...(workout.cooldownItems || []).map(item => item.done || item.skipped),
   ];
   return circles.length ? { count: circles.filter(Boolean).length, total: circles.length } : null;
+}
+
+function WorkoutProgress({ workout, t }) {
+  const progress = sessionCircleProgress(workout);
+  if (!progress) return null;
+  const { count, total } = progress;
+  return (
+    <div className="workout-progress" role="progressbar" aria-label={t.workout}
+      aria-valuemin={0} aria-valuemax={total} aria-valuenow={count}
+      aria-valuetext={t.dashboardCircleProgress(count, total)}>
+      <span style={{ width: `${100 * count / total}%` }} />
+    </div>
+  );
 }
 
 export function DashboardWorkoutAction({ workout, t, onOpen, preview = false }) {
@@ -2531,7 +2551,19 @@ const RESPONSIVE_WORKOUT_UI = Object.freeze({
 
 
 
+export function toggleRestPause(timer, now = Date.now()) {
+  if (!timer) return timer;
+  const { pausedMs, endTime, ...base } = timer;
+  if (pausedMs > 0) return { ...base, endTime: now + pausedMs };
+  return endTime > now ? { ...base, pausedMs: endTime - now } : timer;
+}
+
 export function adjustRestTimer(timer, delta, now = Date.now()) {
+  if (timer?.pausedMs != null) {
+    const pausedMs = timer.pausedMs + delta * 1000;
+    return [10, -10].includes(delta) && pausedMs > 0
+      ? { ...timer, seconds: timer.seconds + delta, pausedMs } : timer;
+  }
   if (!timer || ![10, -10].includes(delta) || timer.endTime <= now) return timer;
   const endTime = timer.endTime + delta * 1000;
   const seconds = timer.seconds + delta;
@@ -2539,11 +2571,13 @@ export function adjustRestTimer(timer, delta, now = Date.now()) {
   return { ...timer, endTime, seconds };
 }
 
-export function RestTimer({ seconds, endTime, onAdjust, t }) {
-  const [remaining, setRemaining] = useState(() => Math.max(0, Math.ceil(((endTime || Date.now() + seconds * 1000) - Date.now()) / 1000)));
+export function RestTimer({ seconds, endTime, pausedMs, onPause, onAdjust, t, hint }) {
+  const paused = pausedMs != null;
+  const [ticking, setRemaining] = useState(() => Math.max(0, Math.ceil(((endTime || Date.now() + seconds * 1000) - Date.now()) / 1000)));
   const intervalRef = useRef(null);
   const timeoutRef = useRef(null);
   useEffect(() => {
+    if (pausedMs != null) return;
     const clearTick = () => {
       if (intervalRef.current) {
         clearInterval(intervalRef.current);
@@ -2602,8 +2636,10 @@ export function RestTimer({ seconds, endTime, onAdjust, t }) {
   }, [
     seconds,
     endTime,
+    pausedMs,
   ]);
 
+  const remaining = paused ? Math.ceil(pausedMs / 1000) : ticking;
   const mins = Math.floor(remaining / 60);
   const secs = remaining % 60;
   const pct = remaining / seconds;
@@ -2635,11 +2671,15 @@ export function RestTimer({ seconds, endTime, onAdjust, t }) {
   }
 
   return (
+    <>
     <div className="rest-countdown">
       {adjustment(-10, t.shortenRest)}
-      <svg width="54" height="54" style={{ transform: 'rotate(-90deg)' }}>
+      <button type="button" className="rest-toggle" data-kelani-button-size="contextual"
+        disabled={!onPause} onClick={onPause} data-paused={paused}
+        aria-label={paused ? t.resumeRest : t.pauseRest}>
+      <svg aria-hidden="true" width="54" height="54" viewBox="0 0 54 54">
         <circle cx="27" cy="27" r="24" fill="none" stroke={THEME.border} strokeWidth="5" />
-        <circle
+        <circle transform="rotate(-90 27 27)"
           cx="27"
           cy="27"
           r="24"
@@ -2650,11 +2690,12 @@ export function RestTimer({ seconds, endTime, onAdjust, t }) {
           strokeDashoffset={(2 * Math.PI * 24) * (1 - pct)}
           style={{ transition: 'stroke-dashoffset 1s linear' }}
         />
+        <path fill="#ffad68" d={paused
+          ? 'M21 16.5Q21 15 22.5 16L38 26Q39.5 27 38 28L22.5 38Q21 39 21 37.5Z'
+          : 'M18 17h6v20h-6zM30 17h6v20h-6z'} />
       </svg>
 
-      <div>
-        <div data-kelani-timer-tick="true" style={{
-          fontSize: 28,
+        <span data-kelani-timer-tick="true" style={{
           fontWeight: 700,
           color: '#ffffff',
           whiteSpace: 'nowrap',
@@ -2662,14 +2703,12 @@ export function RestTimer({ seconds, endTime, onAdjust, t }) {
           fontFamily: 'monospace'
         }}>
           {mins}:{String(secs).padStart(2, '0')}
-        </div>
-
-        <div style={{ fontSize: 12, color: '#ffffff', opacity: 0.85 }}>
-          {t.restTime}
-        </div>
-      </div>
+        </span>
+      </button>
       {adjustment(10, t.extendRest)}
     </div>
+    {hint}
+    </>
   );
 }
 
@@ -3424,7 +3463,7 @@ function ExerciseNote({ subpanel, title, text, previous, onChange, t }) {
   );
 }
 
-function WorkoutCard({ enabled, active, title, accent = THEME.primary, summary, progress, info, note, onSelect, timerVisible, children }) {
+function WorkoutCard({ enabled, active, title, accent = THEME.primary, summary, progress, info, recentAction, note, onSelect, timerVisible, children }) {
   const panel = React.useId();
   const [override, setOverride] = useState(null);
   // A new active exercise takes precedence over a previous manual toggle.
@@ -3452,6 +3491,7 @@ function WorkoutCard({ enabled, active, title, accent = THEME.primary, summary, 
           <span className="workout-card-progress">{count}/{progress.length}</span>
         </button>
         {note}
+        {recentAction}
         {info}
       </div>
       {!expanded && <div className="workout-card-summary">{summary}</div>}
@@ -4216,9 +4256,10 @@ export function WhatsNewModal({
   onClose,
 }) {
   const items = [
-    t.whatsNewRepBestsItem,
-    t.whatsNewRepMomentItem,
-    t.whatsNewRepSharingItem,
+    t.whatsNewFirstWorkoutItem,
+    t.whatsNewPauseTimerItem,
+    t.whatsNewProgressItem,
+    t.whatsNewWorkoutResultsItem,
   ];
 
   return (
@@ -5173,7 +5214,7 @@ export function MilestoneCelebrationModal({
   );
 }
 
-function AboutSupportModals({
+export function AboutSupportModals({
   newsOpen,
   t, onShare, shareOpen = false, currentVersion, latestVersion, checkStatus,
   checkAutomatically, onCheckAutomaticallyChange, onCheck, onOpenWhatsNew,
@@ -5265,9 +5306,15 @@ function AboutSupportModals({
                 {item.label}
               </button>
             ))}
-            <button type="button" data-kelani-button-size="contextual" onClick={() => openLink('https://github.com/sponsors/mburgosfr-star?frequency=one-time')}>
+            <button type="button" className="support-kelani" data-kelani-button-size="contextual" onClick={() => openLink('https://github.com/sponsors/mburgosfr-star?frequency=one-time')}>
               {t.supportKelani}
             </button>
+            {updateChannel === 'play' && (
+              <button type="button" className="rate-kelani" data-kelani-button-size="contextual"
+                onClick={() => openLink(GOOGLE_PLAY_URL)}>
+                {t.rateKelani}
+              </button>
+            )}
           </div>
         </UpdatesSettingsModal>
       )}
@@ -6640,6 +6687,44 @@ function RepRecordSheet({ block, index, logged, history, weightUnit, t, clearLog
   );
 }
 
+function RecentLiftList({ recent, t, weightUnit }) {
+  return <ol className="lift-guide-recent">
+          {recent.map(({ entry, groups, index }) => (
+            <li key={index}>
+              <strong>{t.cycle} {getEntryCycle(entry)} · {t.workout} {getEntryWorkoutNumber(entry)}</strong>
+              {groups.map((group, i) => <div key={i}>
+                {group.count} × {group.reps} × {formatWeightFromKg(group.weight, weightUnit)}
+              </div>)}
+            </li>
+          ))}
+        </ol>;
+}
+
+function PreviousLift({ block, history, variant, cycle, number, t, weightUnit }) {
+  const [open, setOpen] = useState(false);
+  const recent = useMemo(() => previousLiftSessions(history, block, variant, cycle, number),
+    [history, block, variant, cycle, number]);
+  if (!recent.length) return null;
+  return <>
+    <button className="workout-card-info previous-lift" type="button" data-kelani-button-size="contextual"
+      aria-label={workoutLiftBlockLabel(block, t, variant) + ': ' + t.previousLift}
+      aria-haspopup="dialog" onClick={() => setOpen(true)}>
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+        strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M3 11a9 9 0 1 1 2.4 7M3 5v6h6M12 7v5l3 2" />
+      </svg>
+    </button>
+    {open && <SheetOverlay zIndex={950}>
+      <AdaptiveDialogPanel role="dialog" aria-modal="true" aria-labelledby="previous-lift-heading"
+        style={{ width: '100%', maxWidth: 420, background: THEME.card, padding: 18, color: THEME.text }}>
+        <SheetHeader headingId="previous-lift-heading" title={workoutLiftBlockLabel(block, t, variant) + ' · ' + t.guideRecent}
+          closeLabel={t.close} onClose={() => setOpen(false)} />
+        <RecentLiftList {...{ recent, t, weightUnit }} />
+      </AdaptiveDialogPanel>
+    </SheetOverlay>}
+  </>;
+}
+
 function ExerciseGuideModal({ lift, t, onClose, isMeetDay, history, records, weightUnit }) {
   const [page, setPage] = useState('guide');
   const showHistory = page !== 'guide';
@@ -6677,16 +6762,7 @@ function ExerciseGuideModal({ lift, t, onClose, isMeetDay, history, records, wei
           ))}
         </dl>}
         {page === 'records' && best.length > 0 && <LiftRepRecords best={best} t={t} weightUnit={weightUnit} />}
-        {page === 'recent' && (recent.length ? <ol className="lift-guide-recent">
-          {recent.map(({ entry, groups, index }) => (
-            <li key={index}>
-              <strong>{t.cycle} {getEntryCycle(entry)} · {t.workout} {getEntryWorkoutNumber(entry)}</strong>
-              {groups.map((group, i) => <div key={i}>
-                {group.count} × {group.reps} × {formatWeightFromKg(group.weight, weightUnit)}
-              </div>)}
-            </li>
-          ))}
-        </ol> : <p>{t.guideNoSets}</p>)}
+        {page === 'recent' && (recent.length ? <RecentLiftList {...{ recent, t, weightUnit }} /> : <p>{t.guideNoSets}</p>)}
         {page === 'guide' && <>
         {!isMeetDay && t.setSequenceHelp && <p>{t.setSequenceHelp}</p>}
         {guide.videoSrc ? (
@@ -7739,7 +7815,7 @@ function RestartWorkoutButton({ t, onRestart }) {
   </>;
 }
 
-export function WorkoutActions({ correctionAction, planAction, workout, workoutSetup, onSaveSetup, smartModel, isReadOnly, onRestart,
+export function WorkoutActions({ review, finishTips, correctionAction, planAction, workout, workoutSetup, onSaveSetup, smartModel, isReadOnly, onRestart,
   canChangeReturnTraining, onChooseReturnTraining, t, children }) {
   const [editing, setEditing] = useState(false);
   const legacy = workout?.smartReturnTraining && !workout.liftReductions;
@@ -7760,7 +7836,8 @@ export function WorkoutActions({ correctionAction, planAction, workout, workoutS
     ? <WorkoutSetupSection inWorkout lifts={workout.lifts?.map(block => block.lift)} workoutSetup={workoutSetup} onSave={onSaveSetup} t={t} /> : null;
   const secondary = [restart, adjust, setup].filter(Boolean);
   const inline = !planAction && secondary.length === 2;
-  const compactCompletion = (inline || planAction) && !isReadOnly && children.props.children === t.completeWorkout;
+  const pair = !planAction && !correctionAction && secondary.length === 1;
+  const compactCompletion = (smartModel || inline || pair || planAction) && !isReadOnly && children.props.children === t.completeWorkout;
   return (
     <div className="kelani-button-grid workout-actions" data-testid="workout-actions" data-inline-completion={inline} style={{
       display: 'flex', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'stretch',
@@ -7768,9 +7845,15 @@ export function WorkoutActions({ correctionAction, planAction, workout, workoutS
       flexShrink: 0, padding: '4px 0', boxSizing: 'border-box',
       minHeight: 'calc(var(--kelani-button-height) + 8px)',
     }}>
+      {finishTips && <FirstWorkoutTip step="firstFinishTip" t={t} onSkip={finishTips}
+        label={compactCompletion ? t.footerComplete : t.completeWorkout} />}
       {inline && secondary[0]}
-      <div className="workout-completion-slot">
-        {React.cloneElement(children, {
+      <div className="workout-completion-slot" data-pair={pair}>
+        {review ? (
+          <span className="recap-status">
+            <span className="kelani-program-completed-mark" aria-hidden="true">✓</span> {t.workoutCompleted}
+          </span>
+        ) : React.cloneElement(children, {
           style: { ...children.props.style, margin: 0 },
           ...(compactCompletion && {
             'aria-label': t.completeWorkout,
@@ -7778,10 +7861,12 @@ export function WorkoutActions({ correctionAction, planAction, workout, workoutS
             children: <><FooterIcon name="complete" /><span>{t.footerComplete}</span></>,
           }),
         })}
+        {pair && secondary[0]}
+        {review}
         {correctionAction}
         {planAction}
       </div>
-      {inline ? secondary[1] : <>{restart}{adjust}{setup}</>}
+      {!pair && (inline ? secondary[1] : <>{restart}{adjust}{setup}</>)}
       {canChoose && editing && <LiftLoadDialog workout={workout} t={t} close={() => setEditing(false)} save={onChooseReturnTraining} />}
     </div>
   );
@@ -7799,10 +7884,149 @@ function WorkoutWeightLimitNotice({ workout, t }) {
   </p>;
 }
 
+function FirstWorkoutTip({ step, t, onSkip, label }) {
+  const icons = {
+    firstSetTip: <><circle cx="12" cy="12" r="9" /><path d="m8 12 3 3 5-6" /></>,
+    firstRestTip: <><circle cx="12" cy="14" r="8" /><path d="M10 2h4m-2 0v4m6 2 2-2m-8 4v4l3 2" /></>,
+    firstFinishTip: <path d="M7 3h10v6a5 5 0 0 1-10 0Zm0 2H3q0 6 5 6m9-6h4q0 6-5 6m-4 3v6m-4 1h8" />,
+  };
+  return <aside className="first-workout-tip">
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{icons[step]}</svg>
+    <span role="status">{label ? t[step].replace('{action}', label) : t[step]}</span>
+    <button type="button" data-kelani-button-size="contextual" onClick={onSkip}
+      aria-label={t.skipWorkoutTips} title={t.skipWorkoutTips}>
+      <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor"
+        strokeWidth="1.8" strokeLinecap="round"><path d="m5 5 10 10M15 5 5 15" /></svg>
+    </button>
+  </aside>;
+}
+
+function CompletedSets({ liftBlock, completedWorkoutIsMeet, weightUnit, benchPressVariant, t }) {
+  const groups = [];
+
+  (liftBlock.sets || []).forEach((set, i) => {
+    const setLabel = set.labelKey ? t[set.labelKey] : set.label || `${t.set} ${i + 1}`;
+    const isInvalidSet = set.failed || set.skipped || !set.done;
+    const isSuccessfulThirdAttempt = completedWorkoutIsMeet && isCompletedSuccessfulThirdAttempt(set);
+    const effortLabel = getSetEffortLabel(set.effort, t);
+    const weightText = `${formatWorkoutWeightFromKg(
+      set.weight,
+      weightUnit,
+      t,
+      liftBlock.lift,
+      liftBlock.benchPressVariant || benchPressVariant
+    )}${set.perSide ? ` ${t.perSideSuffix}` : ''}`;
+    const key = [
+      setLabel,
+      set.reps,
+      weightText,
+      isInvalidSet ? 'invalid' : 'done',
+      isSuccessfulThirdAttempt ? 'successful-third' : '',
+      effortLabel || '',
+    ].join('|');
+
+    const previous = groups[groups.length - 1];
+    if (previous?.key === key) {
+      previous.count += 1;
+      return;
+    }
+
+    groups.push({
+      key,
+      label: setLabel,
+      reps: set.reps,
+      weightText,
+      isInvalidSet,
+      isSuccessfulThirdAttempt,
+      effortLabel,
+      count: 1,
+    });
+  });
+
+  return groups.map((group, i) => (
+    <div
+      key={`force-${liftBlock.lift}-${i}-${group.key}`}
+      style={{
+        display: 'grid',
+        gridTemplateColumns: '1fr auto',
+        gap: 12,
+        padding: '4px 0 4px 8px',
+        opacity: group.isInvalidSet ? 0.75 : 1,
+        borderLeft: group.isInvalidSet && completedWorkoutIsMeet
+          ? `3px solid ${FAILED_SET_COLOR}`
+          : group.isSuccessfulThirdAttempt
+            ? `3px solid ${THEME.green}`
+            : '3px solid transparent'
+      }}
+    >
+      <div>
+        <div style={{
+          color: group.isSuccessfulThirdAttempt ? THEME.green : THEME.text,
+          fontWeight: 800
+        }}>
+          {group.isInvalidSet ? '✕ ' : '✓ '}
+          {group.label}
+        </div>
+
+        {group.effortLabel && (
+          <div style={{
+            color: THEME.muted,
+            fontSize: responsiveFontSize(12),
+            fontWeight: 700,
+            marginTop: 2
+          }}>
+            {group.effortLabel}
+          </div>
+        )}
+      </div>
+
+      <strong style={{
+        color: group.isInvalidSet
+          ? FAILED_SET_COLOR
+          : group.isSuccessfulThirdAttempt
+            ? THEME.green
+            : '#ffffff',
+        whiteSpace: 'nowrap'
+      }}>
+        {group.count}×{group.reps}×{group.weightText}
+      </strong>
+    </div>
+  ));
+}
+
+function TrainingResult({ workout, t, unit, variant, ...props }) {
+  const count = !workout.workoutEffortManuallyChosen && ['hard', 'tooMuch', 'veryhard', 'max'].includes(workout.workoutEffort)
+    ? countFailedOrSkippedSetsFromSnapshot(workout) : 0;
+  return <WorkoutRecap {...props} {...{ workout, t, unit, variant }} accent={getLiftThemeColor}
+    effort={getWorkoutEffortLabel(workout.workoutEffort, t)}
+    effortNotice={count > 0 && (count === 1 ? t.workoutEffortAutoTooMuchOne
+      : t.workoutEffortAutoTooMuch.replace('{count}', count))}
+    renderSets={block => <CompletedSets liftBlock={block} weightUnit={unit} benchPressVariant={variant} t={t} />} />;
+}
+
+function ReviewTraining({ t, onShare, ...props }) {
+  const [open, setOpen] = useState(false);
+  return <>
+    <button className="workout-correct-action review-training" type="button" aria-expanded={open}
+      aria-haspopup="dialog" onClick={() => setOpen(true)}>
+      <Trophy /><span>{t.viewTrainingResult}</span>
+    </button>
+    {open && <SheetOverlay>
+      <AdaptiveDialogPanel role="dialog" aria-modal="true" aria-label={t.viewTrainingResult}
+        style={{ width: '100%', maxWidth: 500, background: THEME.bg, padding: 14, color: THEME.text }}>
+        <SheetHeader title={t.viewTrainingResult} closeLabel={t.close} onClose={() => setOpen(false)} />
+        <TrainingResult {...props} t={t} onShare={onShare && (card => onShare(card, true))} />
+      </AdaptiveDialogPanel>
+    </SheetOverlay>}
+  </>;
+}
+
 export function CurrentWorkout({
+  onSkipTips,
   onShareWorkoutCard,
   history = [], onNoteChange, correction, liftRecords, onReplaceLift, variantStep = 0.5,
-  trainingModel = TRAINING_MODELS.CLASSIC, workout, currentCycle, totalWorkouts, onRestart, onSaveSetup, onTogglePrepItem, onToggleWarmup, onWarmupWeight, onExtraWarmup, onExtraSet, weightLimits, onToggleSet, onMarkSetFailed, onRestoreSetWeight, onToggleAccessorySet, onMarkAccessorySetFailed, onRestoreAccessoryWeight, onToggleCooldownItem, onToggleMeetWarmup, onToggleMeetSet, onMarkLiftBlockSetFailed, onRestoreLiftBlockSetWeight, onLiftBlockWeightChange, onWeightChange, onAccessoryWeightChange, onToggleWeightLimit, onComplete, onViewAll, onActivateWorkout, onChooseReturnTraining, daysSinceLastWorkout = null, canChangeReturnTraining = false, showNewCycle, newCyclePRs, onStartNewCycle, isReadOnly, t, weightUnit = WEIGHT_UNITS.KG, benchPressVariant = 'standard', preparationMode = 'basicFirst', workoutSetup = null, timer, onAdjustTimer, onShowPlateCalculator, athleteLevel, eStrengthRatio, eStrengthMax, latestBodyWeight, currentE1RMs = {}, meetProjectionDateLabel = '', scheduledDateKey = '', scheduleToday = new Date(), language = 'en' }) {
+  trainingModel = TRAINING_MODELS.CLASSIC, workout, currentCycle, totalWorkouts, onRestart, onSaveSetup, onTogglePrepItem, onToggleWarmup, onWarmupWeight, onExtraWarmup, onExtraSet, weightLimits, onToggleSet, onMarkSetFailed, onRestoreSetWeight, onToggleAccessorySet, onMarkAccessorySetFailed, onRestoreAccessoryWeight, onToggleCooldownItem, onToggleMeetWarmup, onToggleMeetSet, onMarkLiftBlockSetFailed, onRestoreLiftBlockSetWeight, onLiftBlockWeightChange, onWeightChange, onAccessoryWeightChange, onToggleWeightLimit, onComplete, onViewAll, onActivateWorkout, onChooseReturnTraining, daysSinceLastWorkout = null, canChangeReturnTraining = false, showNewCycle, newCyclePRs, onStartNewCycle, isReadOnly, t, weightUnit = WEIGHT_UNITS.KG, benchPressVariant = 'standard', preparationMode = 'basicFirst', workoutSetup = null, timer, onAdjustTimer, onPauseTimer, onShowPlateCalculator, athleteLevel, eStrengthRatio, eStrengthMax, latestBodyWeight, currentE1RMs = {}, meetProjectionDateLabel = '', scheduledDateKey = '', scheduleToday = new Date(), language = 'en' }) {
   const smartModel = isSmartTrainingModel(trainingModel);
   const effectiveBenchPressVariant = workout?.type === 'meet' ? 'standard' : benchPressVariant;
   const [showActivateConfirm, setShowActivateConfirm] = useState(false);
@@ -7812,7 +8036,21 @@ export function CurrentWorkout({
   const [selectedAccessory, setSelectedAccessory] = useState(null);
   const groups = workout?.accessories || [];
   const cards = smartModel && workout?.type === 'training';
+  const review = cards && isReadOnly && workout.completed && (
+    <ReviewTraining {...{ workout, t, history, language }} cycle={currentCycle} unit={weightUnit}
+      variant={effectiveBenchPressVariant} onShare={onShareWorkoutCard} />
+  );
   const editableCards = cards && !isReadOnly;
+  const tips = editableCards && !workout.completed && onSkipTips;
+  const [firstTimerId, setFirstTimerId] = useState(null);
+  const runningId = tips && timer?.placement?.workoutNumber === workout.number ? timer.id : null;
+  useEffect(() => {
+    if (runningId != null) setFirstTimerId(previous => previous ?? runningId);
+  }, [runningId]);
+  const loggedSets = tips ? (workout.lifts || [workout]).reduce((total, block) =>
+    total + (block.warmups || []).filter(set => set.done).length +
+    (block.sets || []).filter(set => set.done).length, 0) : 0;
+  const tip = step => tips ? <FirstWorkoutTip step={step} t={t} onSkip={onSkipTips} /> : null;
   const openLifts = editableCards ? (workout.lifts || []).filter(block =>
     block.warmups?.some(set => !set.done) || block.sets?.some(set => !set.done)) : [];
   const preferredLift = selectedMainLift && selectedMainLift.cycle === currentCycle && selectedMainLift?.number === workout?.number &&
@@ -7893,8 +8131,11 @@ export function CurrentWorkout({
     return (
       <RestTimer
         key={timer.id}
+        hint={runningId != null && (firstTimerId ?? runningId) === runningId && tip('firstRestTip')}
         seconds={timer.seconds}
         endTime={timer.endTime}
+        pausedMs={timer.pausedMs}
+        onPause={onPauseTimer}
         onAdjust={onAdjustTimer}
         t={t}
       />
@@ -8180,6 +8421,7 @@ export function CurrentWorkout({
 
 
 
+        {editableCards && !workout.completed && <WorkoutProgress workout={workout} t={t} />}
         <div
           data-testid="screen-scroll-content"
           style={scrollableScreenContentStyle(isMeetDay ? {
@@ -8268,6 +8510,8 @@ export function CurrentWorkout({
                 : activeWorkoutLiftBlockStyle()}
             >
               <WorkoutCard enabled={cards} note={liftNote(liftBlock)} active={!isReadOnly && activeStep?.liftIndex === li}
+                recentAction={editableCards && !workout.completed && <PreviousLift block={liftBlock} history={history}
+                variant={effectiveBenchPressVariant} cycle={currentCycle} number={workout.number} t={t} weightUnit={weightUnit} />}
                 {...(cards && liftCardProps(workout, liftBlock, t, weightUnit, effectiveBenchPressVariant,
                   prepIndices.map(index => workoutPrepItems[index])))}
                 onSelect={openLifts.length > 1 && openLifts.includes(liftBlock)
@@ -8281,6 +8525,7 @@ export function CurrentWorkout({
                     <span aria-hidden="true">i</span>
                   </button>
                 )}>
+              {activeStep?.liftIndex === li && loggedSets === 0 && tip('firstSetTip')}
               {!cards && <div style={{
                 padding: '2px 10px 4px',
                 textAlign: 'center',
@@ -8656,10 +8901,10 @@ export function CurrentWorkout({
           />
         )}
 
-      {isReadOnly && workout.completed && (
+      {!smartModel && isReadOnly && workout.completed && (
         <CompletionVolume onShare={onShareWorkoutCard} workout={workout} history={history} cycle={currentCycle} unit={weightUnit} language={language} t={t} />
       )}
-      <WorkoutActions planAction={renderPlanShare()} correctionAction={renderCorrectionAction()} workoutSetup={workoutSetup} onSaveSetup={onSaveSetup} onRestart={onRestart} workout={workout} smartModel={smartModel} isReadOnly={isReadOnly}
+      <WorkoutActions review={review} finishTips={requiredSetsDone && tips} planAction={renderPlanShare()} correctionAction={renderCorrectionAction()} workoutSetup={workoutSetup} onSaveSetup={onSaveSetup} onRestart={onRestart} workout={workout} smartModel={smartModel} isReadOnly={isReadOnly}
         canChangeReturnTraining={canChangeReturnTraining}
         onChooseReturnTraining={onChooseReturnTraining} t={t}>
         <WorkoutCompletionButton
@@ -8709,6 +8954,7 @@ export function CurrentWorkout({
   return (
     <div style={activeWorkoutScreenStyle()}>
       {recordSheet(allWarmupsDone && prepFocus < 0 ? workout : null, workout.sets?.findIndex(set => !set.done))}
+      {editableCards && !workout.completed && <WorkoutProgress workout={workout} t={t} />}
       <div
         data-testid="screen-scroll-content"
           style={scrollableScreenContentStyle({
@@ -8733,8 +8979,11 @@ export function CurrentWorkout({
       <WorkoutWeightLimitNotice workout={workout} t={t} />
 
       <WorkoutCard enabled={cards} note={liftNote(workout)} active={!isReadOnly && !allDone}
+        recentAction={editableCards && !workout.completed && <PreviousLift block={workout} history={history}
+        variant={effectiveBenchPressVariant} cycle={currentCycle} number={workout.number} t={t} weightUnit={weightUnit} />}
         {...(cards && liftCardProps(workout, workout, t, weightUnit, effectiveBenchPressVariant, workout.prepItems || []))}
         timerVisible={isTimerFor({ type: 'warmup' }) || isTimerFor({ type: 'main' })}>
+      {loggedSets === 0 && tip('firstSetTip')}
       {(workout.prepItems || []).length > 0 && (
         <div style={{ background: 'transparent', border: 'none', borderRadius: 8, overflow: 'hidden', marginBottom: 10 }}>
           <div style={{
@@ -8979,10 +9228,10 @@ export function CurrentWorkout({
       )}
 
 
-      {isReadOnly && workout.completed && (
+      {!smartModel && isReadOnly && workout.completed && (
         <CompletionVolume onShare={onShareWorkoutCard} workout={workout} history={history} cycle={currentCycle} unit={weightUnit} language={language} t={t} />
       )}
-      <WorkoutActions planAction={renderPlanShare()} correctionAction={renderCorrectionAction()} workoutSetup={workoutSetup} onSaveSetup={onSaveSetup} onRestart={onRestart} workout={workout} smartModel={smartModel} isReadOnly={isReadOnly}
+      <WorkoutActions review={review} finishTips={allDone && allAccessoriesDone && tips} planAction={renderPlanShare()} correctionAction={renderCorrectionAction()} workoutSetup={workoutSetup} onSaveSetup={onSaveSetup} onRestart={onRestart} workout={workout} smartModel={smartModel} isReadOnly={isReadOnly}
         canChangeReturnTraining={canChangeReturnTraining}
         onChooseReturnTraining={onChooseReturnTraining} t={t}>
       <WorkoutCompletionButton
@@ -11068,6 +11317,7 @@ export function AllWorkouts({ workouts, timeline = null, planningUnavailable = f
   );
 }
 
+const FIRST_TIPS_KEY = 'kelani-first-workout-tips';
 const NICKNAME_KEY = 'kelani-device-nickname';
 
 export function Onboarding({ onStart, t, syncEntry, onWelcome, onName }) {
@@ -11899,6 +12149,16 @@ export function PlanReadyTransition({ t, setVisible }) {
 }
 
 export default function App({ syncService = null } = {}) {
+  const [firstTips, setFirstTips] = useState(() => localStorage.getItem(FIRST_TIPS_KEY) === 'active');
+  function changeFirstTips(enabled) {
+    setFirstTips(enabled);
+    try {
+      if (enabled) localStorage.setItem(FIRST_TIPS_KEY, 'active');
+      else localStorage.removeItem(FIRST_TIPS_KEY);
+    } catch (error) {
+      console.warn('Could not persist workout tips preference', error);
+    }
+  }
   const [nickname, setNickname] = useState(() => localStorage.getItem(NICKNAME_KEY) || '');
   const [showPlanReady, setShowPlanReady] = useState(false);
   const [showWelcome, setShowWelcome] = useState(true);
@@ -11946,7 +12206,7 @@ export default function App({ syncService = null } = {}) {
   const restTimerAlertedIdRef = useRef(null);
 
   useEffect(() => {
-    if (!timer) return undefined;
+    if (!timer || timer.pausedMs != null) return undefined;
 
     let deadlineTimeout = null;
 
@@ -12051,7 +12311,11 @@ export default function App({ syncService = null } = {}) {
     setShowCalendarSettings(false);
   }, []);
   const [showAboutUpdates, setShowAboutUpdates] = useState(false);
-  const [shareCard, setShareCard] = useState(null);
+  const [sharePreview, setSharePreview] = useState(null);
+  const shareCard = sharePreview?.card;
+  function setShareCard(card, nested = false) {
+    setSharePreview(card ? { card, nested } : null);
+  }
   const [showProjectVerification, setShowProjectVerification] = useState(false);
   const [showUpdateAvailable, setShowUpdateAvailable] = useState(false);
   const [latestAvailableVersion, setLatestAvailableVersion] = useState(null);
@@ -12093,6 +12357,10 @@ export default function App({ syncService = null } = {}) {
 
     persistRestTimerState(nextTimer);
     setTimer(nextTimer);
+    if (nextTimer.pausedMs != null) {
+      restTimerNotificationQueueRef.current(cancelRestTimerNotification);
+      return;
+    }
 
     restTimerNotificationQueueRef.current(async () => {
       const scheduled = await scheduleRestTimerNotification(
@@ -13773,6 +14041,7 @@ export default function App({ syncService = null } = {}) {
     setSelectedIndex(0);
     setCurrentCycle(1);
 
+    changeFirstTips(true);
     setHistory(profile.startingSets.filter(set => set.topWeight > 0).map(set => ({
       ...set, workoutNumber: 0, cycle: 0, seedMax: true, date: today,
     })));
@@ -13834,6 +14103,7 @@ async function handleResetApp() {
   stopTimer();
   clearProfile(localStorage);
   localStorage.removeItem(NICKNAME_KEY);
+  changeFirstTips(false);
   setNickname('');
   setShowWelcome(true);
   persistedProfile.current = null;
@@ -15203,6 +15473,7 @@ setHistory(nextHistory);
       )
   );
 
+  if (firstTips) changeFirstTips(false);
   queuePlayReview(history, currentCycle, finishedWorkout);
   setCompletedWorkout(finishedWorkout);
   setCompletedWorkoutIndex(selectedIndex);
@@ -16744,6 +17015,8 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
       {profileSyncEntry()}
       {screen === 'current' && (
         <CurrentWorkout
+          onSkipTips={firstTips && currentCycle === 1 && currentIndex === 0 && selectedIndex === 0 &&
+            !history.some(entry => entry.workoutSnapshot?.completed) ? () => changeFirstTips(false) : undefined}
           onShareWorkoutCard={setShareCard}
           liftRecords={liftRecords}
           correction={{ prs, oneRMs, onSave: saveWorkoutCorrection }}
@@ -16813,6 +17086,10 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
           t={t}
           weightUnit={weightUnit}
           timer={timer}
+          onPauseTimer={() => {
+            const next = toggleRestPause(timer);
+            if (next !== timer) applyRestTimer(next);
+          }}
           onAdjustTimer={changeRestTime}
           onToggleMeetWarmup={toggleMeetWarmup}
           onToggleMeetSet={toggleMeetSet}
@@ -17359,7 +17636,7 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
         weightUnit={weightUnit}
         theme={THEME}
         header={<><CompletedScreenHeader greeting={!profileSaveFailed && greet(t.nicknameCycle)} title={t.cycleCompleted} message={profileSaveFailed ? '' : t.cycleCompletedSaved} />
-          <CompletionVolume onShare={setShareCard} workout={completedWorkout} history={history} cycle={currentCycle} unit={weightUnit} language={language} t={t} /></>}
+          <CompletionVolume shareWorkout={isSmartTrainingModel(trainingModel)} variant={benchPressVariant} onShare={setShareCard} workout={completedWorkout} history={history} cycle={currentCycle} unit={weightUnit} language={language} t={t} /></>}
         containerStyle={completedWorkoutScreenStyle()}
         contentStyle={scrollableScreenContentStyle()}
         buttonStyle={compactModalActionButtonStyle}
@@ -17374,6 +17651,12 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
           ? restDayCompletedScreenStyle()
           : { background: 'transparent', border: 'none', borderRadius: 12, padding: '4px 0', boxSizing: 'border-box', textAlign: 'center' })}
       >
+      {isSmartTrainingModel(trainingModel) && completedWorkout?.completed && completedWorkout.type === 'training' && !completedWorkoutIsMeet ? (
+        <TrainingResult workout={completedWorkout} cycle={currentCycle} unit={weightUnit} variant={benchPressVariant}
+          {...{ history, language, t }} onShare={setShareCard}
+          greeting={!profileSaveFailed && greet(t.nicknameWorkout)}
+          message={profileSaveFailed ? '' : nickname ? t.nicknameSaved : t.goodJobSaved} />
+      ) : <>
       {completedWorkout?.type !== 'rest' && (
         <CompletedScreenHeader
           greeting={!profileSaveFailed && !completedWorkoutIsMeet && greet(completedWorkoutCanStartNewCycle ? t.nicknameCycle : t.nicknameWorkout)}
@@ -17403,7 +17686,7 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
           />
         )}
 
-        <CompletionVolume onShare={setShareCard} workout={completedWorkout} history={history} cycle={currentCycle} unit={weightUnit} language={language} t={t} />
+        <CompletionVolume shareWorkout={isSmartTrainingModel(trainingModel)} variant={benchPressVariant} onShare={setShareCard} workout={completedWorkout} history={history} cycle={currentCycle} unit={weightUnit} language={language} t={t} />
 
         {completedWorkoutIsMeet && (
           <div style={{
@@ -17633,98 +17916,7 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
                   {workoutLiftBlockLabel(liftBlock, t, benchPressVariant)}
                 </div>
 
-                {(() => {
-                  const groups = [];
-
-                  (liftBlock.sets || []).forEach((set, i) => {
-                    const setLabel = set.labelKey ? t[set.labelKey] : set.label || `${t.set} ${i + 1}`;
-                    const isInvalidSet = set.failed || set.skipped || !set.done;
-                    const isSuccessfulThirdAttempt = completedWorkoutIsMeet && isCompletedSuccessfulThirdAttempt(set);
-                    const effortLabel = getSetEffortLabel(set.effort, t);
-                    const weightText = `${formatWorkoutWeightFromKg(
-                      set.weight,
-                      weightUnit,
-                      t,
-                      liftBlock.lift,
-                      liftBlock.benchPressVariant || benchPressVariant
-                    )}${set.perSide ? ` ${t.perSideSuffix}` : ''}`;
-                    const key = [
-                      setLabel,
-                      set.reps,
-                      weightText,
-                      isInvalidSet ? 'invalid' : 'done',
-                      isSuccessfulThirdAttempt ? 'successful-third' : '',
-                      effortLabel || '',
-                    ].join('|');
-
-                    const previous = groups[groups.length - 1];
-                    if (previous?.key === key) {
-                      previous.count += 1;
-                      return;
-                    }
-
-                    groups.push({
-                      key,
-                      label: setLabel,
-                      reps: set.reps,
-                      weightText,
-                      isInvalidSet,
-                      isSuccessfulThirdAttempt,
-                      effortLabel,
-                      count: 1,
-                    });
-                  });
-
-                  return groups.map((group, i) => (
-                    <div
-                      key={`force-${liftBlock.lift}-${i}-${group.key}`}
-                      style={{
-                        display: 'grid',
-                        gridTemplateColumns: '1fr auto',
-                        gap: 12,
-                        padding: '4px 0 4px 8px',
-                        opacity: group.isInvalidSet ? 0.75 : 1,
-                        borderLeft: group.isInvalidSet && completedWorkoutIsMeet
-                          ? `3px solid ${FAILED_SET_COLOR}`
-                          : group.isSuccessfulThirdAttempt
-                            ? `3px solid ${THEME.green}`
-                            : '3px solid transparent'
-                      }}
-                    >
-                      <div>
-                        <div style={{
-                          color: group.isSuccessfulThirdAttempt ? THEME.green : THEME.text,
-                          fontWeight: 800
-                        }}>
-                          {group.isInvalidSet ? '✕ ' : '✓ '}
-                          {group.label}
-                        </div>
-
-                        {group.effortLabel && (
-                          <div style={{
-                            color: THEME.muted,
-                            fontSize: responsiveFontSize(12),
-                            fontWeight: 700,
-                            marginTop: 2
-                          }}>
-                            {group.effortLabel}
-                          </div>
-                        )}
-                      </div>
-
-                      <strong style={{
-                        color: group.isInvalidSet
-                          ? FAILED_SET_COLOR
-                          : group.isSuccessfulThirdAttempt
-                            ? THEME.green
-                            : '#ffffff',
-                        whiteSpace: 'nowrap'
-                      }}>
-                        {group.count}×{group.reps}×{group.weightText}
-                      </strong>
-                    </div>
-                  ));
-                })()}
+                <CompletedSets {...{ liftBlock, completedWorkoutIsMeet, weightUnit, benchPressVariant, t }} />
               </div>
             ))}
           </div>
@@ -17743,6 +17935,7 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
         )}
         </div>
 
+      </>}
       </div>
   </div>
 )}
@@ -17786,7 +17979,7 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
       />
 
 {shareCard && (
-  <AchievementShareModal nested={showAboutUpdates || Boolean(activeMilestoneCelebration)} card={shareCard} t={t} onClose={() => setShareCard(null)}
+  <AchievementShareModal nested={sharePreview.nested || showAboutUpdates || Boolean(activeMilestoneCelebration)} card={shareCard} t={t} onClose={() => setShareCard(null)}
     Modal={SettingsModal} buttonStyle={compactModalActionButtonStyle} />
 )}
 

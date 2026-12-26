@@ -66,6 +66,8 @@ test('completed work counts once without recording a false main lift', () => {
   const view = render(<CurrentWorkout {...props} workout={draft} />);
   expect(screen.queryByRole('table', { name: translations.en.statsVolume })).toBeNull();
   view.rerender(<CurrentWorkout {...props} workout={workoutSnapshot} />);
+  expect(screen.queryByRole('table', { name: translations.en.statsVolume })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: translations.en.viewTrainingResult }));
   const volume = within(screen.getByRole('table', { name: translations.en.statsVolume }));
   expect(volume.getAllByText('360')).toHaveLength(2);
 });

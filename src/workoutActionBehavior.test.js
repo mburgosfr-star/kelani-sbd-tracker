@@ -1,3 +1,4 @@
+import { previousLiftSessions } from './LiftRepRecords';
 import { mergeWorkoutPrepItems } from "./workoutStateMerge";
 import { toggleChecklistItem } from "./workoutSetActions";
 import { fireEvent, render, screen, within } from '@testing-library/react';
@@ -858,7 +859,7 @@ test.each(['en', 'nl', 'ca'])('completion is the middle action when a workout is
   const row = screen.getByTestId('workout-actions');
   expect(row).toHaveAttribute('data-inline-completion', 'false');
   expect(within(row).getAllByRole('button').map(button => button.textContent))
-    .toEqual([t.completeWorkout, t.footerRestart, t.footerLoad, t.footerOptions]);
+    .toEqual([t.footerComplete, t.footerRestart, t.footerLoad, t.footerOptions]);
   view.rerender(actions(true));
   expect(row).toHaveAttribute('data-inline-completion', 'true');
   expect(within(row).getAllByRole('button').map(button => button.textContent))
@@ -1203,4 +1204,139 @@ test('rep PR sheets follow warm-up, successful logging and the next opportunity 
   fireEvent.click(screen.getByText('3').closest('button'));
   rerender(view(true, true, true));
   expect(screen.queryByText(t.repRecordWon)).toBeNull();
+});
+
+test.each(['en', 'ca', 'nl'])('first workout tips follow actual rest and completion in %s', language => {
+  const t = translations[language];
+  const onSkipTips = vi.fn();
+  const onComplete = vi.fn();
+  const view = (count, id, props = {}) => (
+    <CurrentWorkout {...{ t, language, onSkipTips, onComplete }} trainingModel="smart" currentCycle={1}
+      workout={{ number: 1, type: 'training', lifts: [{ lift: 'Squat',
+        warmups: [20, 40].map((weight, i) => ({weight, reps: 5, done: i < count})),
+        sets: [{weight: 65, reps: 5, pct: 0.75, done: count === 3}] }] }}
+      timer={id && { id, seconds: 60, endTime: Date.now() + 60000,
+        placement: { workoutNumber: 1, type: 'meetWarmup', liftIndex: 0, index: 1 } }}
+      {...props} />
+  );
+  const { rerender } = render(view(0, null, {onSkipTips: undefined}));
+  expect(screen.queryByText(t.firstSetTip)).toBeNull();
+  rerender(view(0, null, {isReadOnly: true}));
+  expect(screen.queryByText(t.firstSetTip)).toBeNull();
+  rerender(view(0));
+  expect(screen.getByText(t.firstSetTip)).toBeVisible();
+  const initialButton = screen.getByRole('button', {name: t.completeWorkout});
+  expect(initialButton).toBeDisabled();
+  expect(initialButton).toHaveClass('workout-finish');
+  expect(initialButton).toHaveTextContent(t.footerComplete);
+  expect(initialButton.querySelector('svg')).toBeTruthy();
+  rerender(view(1));
+  expect(screen.queryByText(t.firstSetTip)).toBeNull();
+  rerender(view(2, 42));
+  expect(screen.getByText(t.firstRestTip)).toBeVisible();
+  rerender(view(2, 43));
+  expect(screen.queryByText(t.firstRestTip)).toBeNull();
+  rerender(view(3));
+  expect(screen.getByText(t.firstFinishTip.replace('{action}', t.footerComplete))).toBeVisible();
+  rerender(view(3, null, {onRestart: vi.fn()}));
+  expect(screen.getByText(t.firstFinishTip.replace('{action}', t.footerComplete))).toBeVisible();
+  const pair = screen.getByText(t.footerComplete).closest('.workout-completion-slot');
+  expect(within(pair).getByText(t.footerRestart)).toBeVisible();
+  expect(pair.querySelectorAll('button svg')).toHaveLength(2);
+  fireEvent.click(screen.getByRole('button', {name: t.skipWorkoutTips}));
+  expect(onSkipTips).toHaveBeenCalledOnce();
+  expect(onComplete).not.toHaveBeenCalled();
+});
+
+test.each(['nl','en','ca'])('last time opens only earlier matching work sets in %s', language => {
+  const t = translations[language];
+  const block = { lift: 'Bench', warmups: [], sets: [{ reps: 3, weight: 85 }] };
+  const entry = (workoutNumber, weight, benchPressVariant = 'standard') => ({
+    cycle: 2, workoutNumber, lift: 'Bench',
+    workoutSnapshot: { completed: true, lifts: [{ ...block, benchPressVariant,
+      sets: [{ reps: 4, weight, done: true }, { reps: 2, weight: 95, done: true, failed: true }] }] },
+  });
+  render(<CurrentWorkout t={t} currentCycle={2} trainingModel="smart"
+    workout={{ type: 'training', number: 10, lifts: [block] }}
+    history={[entry(2, 70), entry(8, 80), entry(9, 90, 'machineAlternative'), entry(10, 100)]} />);
+  const button = screen.getByRole('button', { name: new RegExp(t.previousLift + '$') });
+  expect(button.closest('.workout-card-head')).toBeTruthy();
+  expect(button.textContent).toBe('');
+  expect(button.querySelector('svg')).toBeTruthy();
+  fireEvent.click(button);
+  expect(screen.getAllByRole('listitem')).toHaveLength(2);
+  expect(screen.getByText('1 × 4 × 70 kg')).toBeVisible();
+  fireEvent.keyDown(window, { key: 'Escape' });
+  expect(screen.queryByText('1 × 4 × 70 kg')).toBeNull();
+});
+
+test('previous squat sessions distinguish Zercher and belt squats', () => {
+  const block = { lift: 'Squat', squatVariant: 'zercherSquat' };
+  const entry = { cycle: 1, workoutNumber: 1, lift: 'Squat',
+    workoutSnapshot: { completed: true, lifts: [{ ...block, sets: [{ done: true, weight: 60, reps: 5 }] }] } };
+  expect(previousLiftSessions([entry], block, 'standard', 1, 2)).toHaveLength(1);
+  expect(previousLiftSessions([entry], { ...block, squatVariant: 'beltSquat' }, 'standard', 1, 2)).toEqual([]);
+});
+
+test('Smart workout progress follows the dashboard count and stays hidden in previews', () => {
+  const t = translations.nl;
+  const block = { lift: 'Bench', warmups: [{ weight: 20, reps: 5, done: true }],
+    sets: [{ weight: 80, reps: 3, done: false }] };
+  const workout = { type: 'training', number: 2, lifts: [block] };
+  const props = { t, currentCycle: 1, trainingModel: 'smart', workout };
+  const { rerender } = render(<CurrentWorkout {...props} />);
+  const bar = () => screen.getByRole('progressbar', { name: t.workout });
+  const region = screen.getByTestId('screen-scroll-content');
+  expect(region.previousElementSibling).toBe(bar());
+  expect(bar().firstElementChild).toHaveStyle({ width: '50%' });
+  expect(region).toContainElement(screen.getByTestId('workout-header-secondary'));
+  expect(bar()).toHaveAttribute('aria-valuetext', t.dashboardCircleProgress(1, 2));
+  rerender(<CurrentWorkout {...props} workout={{ ...workout, lifts: [
+    { ...block, sets: [{ ...block.sets[0], skipped: true }] },
+  ] }} />);
+  expect(bar()).toHaveAttribute('aria-valuenow', '2');
+  expect(bar().firstElementChild).toHaveStyle({ width: '100%' });
+  rerender(<CurrentWorkout {...props} isReadOnly />);
+  expect(screen.queryByRole('progressbar')).toBeNull();
+});
+
+test.each(['nl','ca','en'])('completed Smart workout shows a read-only recap from the footer in %s', language => {
+  const t = translations[language];
+  const set = { reps: 3, weight: 80, done: true };
+  const block = { lift: 'Bench', warmups: [], sets: [set, { ...set, weight: 90, failed: true }] };
+  const workout = { number: 2, completed: true, completedAt: '2026-12-10', type: 'training', lifts: [block],
+    completedSummary: { results: [{ lift: 'Bench', previousBest1RM: 85, previousBestE1RM: 86 }] } };
+  const history = [2,3].map(workoutNumber => ({ cycle: 1, workoutNumber, lift: 'Bench',
+    workoutSnapshot: { ...workout, number: workoutNumber } }));
+  const share = vi.fn();
+  const complete = vi.fn();
+  render(<CurrentWorkout {...{ t, language, workout, history }} trainingModel="smart" isReadOnly
+    currentCycle={1} onShareWorkoutCard={share} onComplete={complete} />);
+  expect(screen.queryByRole('table', { name: t.statsVolume })).toBeNull();
+  expect(screen.queryByRole('button', { name: t.shareWorkout })).toBeNull();
+  const button = screen.getByRole('button', { name: t.viewTrainingResult });
+  expect(screen.getByTestId('workout-actions')).toContainElement(button);
+  const open = () => {
+    fireEvent.click(button);
+    return within(screen.getByRole('dialog', { name: t.viewTrainingResult }));
+  };
+  const recap = open();
+  expect(recap.getByText('240 kg')).toBeVisible();
+  expect(recap.getByText(t.workSets).nextElementSibling).toHaveTextContent('1/2');
+  expect(recap.getByText(t.liftRecords).nextElementSibling).toHaveTextContent('1');
+  expect(recap.queryByText('480')).toBeNull();
+  const top = recap.getByText('3 × 80 kg');
+  fireEvent.click(top);
+  expect(recap.getByText(t.bestE1RM)).toBeVisible();
+  fireEvent.click(recap.getByRole('button', { name: t.shareWorkout }));
+  expect(share).toHaveBeenCalledTimes(1);
+  expect(recap.getByRole('table', { name: t.statsVolume })).toBeVisible();
+  expect(share.mock.calls[0][0].kind).toBe('recap');
+  expect(share.mock.calls[0][0].rows[0].value).toContain('1×3×80 kg');
+  fireEvent.keyDown(window, { key: 'Escape' });
+  expect(screen.queryByRole('dialog')).toBeNull();
+  open();
+  fireEvent(window, new Event('kelani-data-back', { cancelable: true }));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(complete).not.toHaveBeenCalled();
 });

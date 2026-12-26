@@ -1,7 +1,7 @@
 import React from 'react';
 import { WorkoutShareButton } from './CompletionVolume';
 import { LIFT_ORDER, getAbsoluteWorkoutIndex, getEntryCycle, getEntryWorkoutNumber, isCompletedHistoryEntry } from './workoutHistoryStats';
-import { isSquatBeltAlternativeLiftBlock, isDeadliftAlternativeLiftBlock, isBenchMachineAlternativeLiftBlock, normalizeBenchPressVariant } from './programProfiles';
+import { isSquatBeltAlternativeLiftBlock, isDeadliftAlternativeLiftBlock, isBenchMachineAlternativeLiftBlock, isBenchHomeAlternativeLiftBlock, normalizeBenchPressVariant } from './programProfiles';
 import { formatWeightFromKg } from './workoutUnits';
 
 export function isExerciseGuideAvailableForLiftBlock(liftBlock, benchPressVariant = 'standard') {
@@ -18,7 +18,34 @@ export function isExerciseGuideAvailableForLiftBlock(liftBlock, benchPressVarian
   return true;
 }
 
+function variantKey(block, benchVariant) {
+  if (block.plannedLift) return block.exerciseId || null;
+  if (block.lift === 'Bench') {
+    const variant = normalizeBenchPressVariant(block.benchPressVariant || benchVariant);
+    if (variant !== 'standard') return variant;
+    if (isBenchHomeAlternativeLiftBlock(block)) return null;
+    return isBenchMachineAlternativeLiftBlock(block) ? 'machineAlternative' : 'standard';
+  }
+  if (block.lift === 'Squat') {
+    if (block.squatVariant && block.squatVariant !== 'standard') return block.squatVariant;
+    return isSquatBeltAlternativeLiftBlock(block) ? null : 'standard';
+  }
+  if (block.deadliftVariant && block.deadliftVariant !== 'standard') return block.deadliftVariant;
+  return isDeadliftAlternativeLiftBlock(block) ? null : 'standard';
+}
+
+export function previousLiftSessions(history, target, benchVariant, cycle, workoutNumber) {
+  const key = variantKey(target, benchVariant);
+  if (!key) return [];
+  const before = getAbsoluteWorkoutIndex({ cycle, workoutNumber });
+  return collectSessions(history, target.lift, (block, variant) => variantKey(block, variant) === key, before).slice(0, 5);
+}
+
 export function guideSessions(history, lift) {
+  return collectSessions(history, lift, isExerciseGuideAvailableForLiftBlock);
+}
+
+function collectSessions(history, lift, matches, before = Infinity) {
   const sessions = new Map();
   for (const entry of history) {
     if (entry?.lift !== lift || !isCompletedHistoryEntry(entry) || entry.manualMax ||
@@ -27,7 +54,8 @@ export function guideSessions(history, lift) {
     if (snapshot.completed === false) continue;
     const block = snapshot.lifts?.find(item => item.lift === lift) ||
       (!snapshot.lifts?.length && snapshot.lift === lift ? snapshot : null);
-    if (!isExerciseGuideAvailableForLiftBlock(block, snapshot.benchPressVariant || entry.benchPressVariant)) continue;
+    if (!block || getAbsoluteWorkoutIndex(entry) >= before ||
+        !matches(block, snapshot.benchPressVariant || entry.benchPressVariant)) continue;
     const groups = [];
     for (const set of block.sets || []) {
       if (!set?.done || set.failed || set.skipped || set.isWarmup || set.warmup ||

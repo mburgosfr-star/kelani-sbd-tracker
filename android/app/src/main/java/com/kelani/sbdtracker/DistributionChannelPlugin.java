@@ -34,40 +34,57 @@ public class DistributionChannelPlugin extends Plugin {
         }
     }
 
+    private static final PlayReviewGate reviews = new PlayReviewGate();
+
+    private void reviewFailed(PluginCall call, Exception error) {
+        reviews.failed();
+        call.reject("Play review unavailable", error);
+    }
+
     @PluginMethod
     public void requestReview(PluginCall call) {
         Activity activity = getActivity();
         if (activity == null) {
+            call.reject("Play review needs an active window");
+            return;
+        }
+        File marker = new File(getContext().getNoBackupFilesDir(), "play-review-requested");
+        if (!reviews.begin(marker)) {
             call.resolve();
             return;
         }
-        // Atomic, installation-local and excluded from Android backup and sync.
         try {
-            if (!new File(getContext().getNoBackupFilesDir(), "play-review-requested").createNewFile()) {
-                call.resolve();
-                return;
-            }
             ReviewManager manager = ReviewManagerFactory.create(getContext());
             manager.requestReviewFlow().addOnCompleteListener(request -> {
                 if (!request.isSuccessful()) {
-                    call.reject("Play review request unavailable", request.getException());
+                    reviewFailed(call, request.getException());
                     return;
                 }
                 if (activity.isFinishing() || activity.isDestroyed() || !activity.hasWindowFocus()) {
-                    call.resolve();
+                    reviews.failed();
+                    call.reject("Play review window no longer active");
                     return;
                 }
                 try {
                     manager.launchReviewFlow(activity, request.getResult()).addOnCompleteListener(flow -> {
-                        if (flow.isSuccessful()) call.resolve();
-                        else call.reject("Play review flow unavailable", flow.getException());
+                        if (!flow.isSuccessful()) {
+                            reviewFailed(call, flow.getException());
+                            return;
+                        }
+                        // Play deliberately does not report whether a dialog was displayed.
+                        try {
+                            reviews.succeeded(marker);
+                            call.resolve();
+                        } catch (IOException | RuntimeException error) {
+                            call.reject("Could not save Play review status", error);
+                        }
                     });
                 } catch (RuntimeException error) {
-                    call.reject("Could not launch Play review", error);
+                    reviewFailed(call, error);
                 }
             });
-        } catch (IOException | RuntimeException error) {
-            call.reject("Could not request Play review", error);
+        } catch (RuntimeException error) {
+            reviewFailed(call, error);
         }
     }
 }

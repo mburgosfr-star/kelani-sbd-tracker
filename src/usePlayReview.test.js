@@ -35,7 +35,7 @@ test.each([
   ['android', 'play', history, session(6)],
   ['android', 'play', history, session(9, 'rest')],
   ['android', 'play', history.slice(0, 6), session(9)],
-  ['android', 'play', [...history, session(8)], session(9)],
+  ['android', 'play', [...history, session(8)], session(8)],
 ])('skips ineligible summary %s %s %#', (platform, channel, entries, next) => {
   native.platform = platform;
   const { result, rerender } = renderHook(screen => usePlayReview(screen, channel), { initialProps: 'current' });
@@ -43,4 +43,25 @@ test.each([
   rerender('completed');
   rerender('all');
   expect(native.request).not.toHaveBeenCalled();
+});
+
+test('existing users retry only on a later completion after a technical failure', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  native.request.mockRejectedValueOnce(new Error('offline'));
+  const { result, rerender } = renderHook(screen => usePlayReview(screen, 'play'), { initialProps: 'current' });
+  const entries = [...history, session(8)];
+  try {
+    for (const number of [9, 10, 11]) {
+      rerender('current');
+      result.current(entries, 1, session(number).workoutSnapshot);
+      rerender('completed');
+      rerender('all');
+      await Promise.resolve();
+      entries.push(session(number));
+      expect(native.request).toHaveBeenCalledTimes(number === 9 ? 1 : 2);
+    }
+    expect(warn).toHaveBeenCalledTimes(1);
+  } finally {
+    warn.mockRestore();
+  }
 });

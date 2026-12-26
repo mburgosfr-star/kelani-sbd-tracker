@@ -186,6 +186,12 @@ On the Progressive SBD Route, open **Training Focus** on Dashboard to see which 
 
 Warm-ups prepare for the first work set or opening meet attempt. Automatically planned warm-ups use multiples of 10 kg and only 1, 3 or 5 repetitions. The final warm-up aims for about 85% of that weight and never exceeds 90%. From 40 kg onward, the final warm-up leaves at least 10 kg to the work set. Kelani skips an extra warm-up before sets of four or more repetitions if the 70 kg warm-up already leaves a final jump of at most 25 kg. Before a single, three warm-ups use 5/3/1 repetitions and four use 5/5/3/1, consistently across lifts and loads. Longer ladders distribute sets across the 5/3/1 groups, with extra sets assigned to the earlier groups. Before doubles or triples, two warm-ups use 5/3, three use 5/5/3 and four use 5/5/3/3. Longer ladders distribute sets evenly across the 5/3 groups, assigning any extra set to the group of five. Before sets of four or more reps, warm-ups retain their repetition floor. Recorded warm-ups and completed workouts keep their saved weights and repetitions.
 
+After a Smart training session, the recap shows total volume, successful main work sets out of all main work sets, and new 1RM and e1RM records. Tap a lift to expand its sets and strength details. To revisit a result, open a completed training day in **Program** and tap **View results** at the bottom. The monthly volume in this recap runs through the selected workout. Viewing a result leaves your current workout unchanged.
+
+The progress line along the bottom of the app header stays visible as you scroll and counts steps the same way as the Dashboard, including preparation, warm-ups, work sets, accessories and cooldown. Skipped and failed steps also advance the bar.
+
+In your current Smart workout, tap the history icon beside the exercise name to see up to five previous sessions for the same exercise variation. Only successful work sets count. The icon appears when matching sessions are available.
+
 Before logging the first work set of a lift in your current Smart workout, choose **Add warm-up** on its card. Choose a weight in 10 kg steps from 20 kg up to the equipment limit and below the first work weight. Enter the reps and save. Kelani inserts the extra circle before the next heavier warm-up, leaving logged sets in place. Use **−** to remove the most recently added unfinished warm-up. Restarting clears added warm-ups. They apply only to this workout.
 
 Choose **Add work set** on a lift card, enter the weight and reps, and save. An open circle appears after the planned work sets. Tap it when you finish the set. You can edit, restore or skip it like a regular work set. Use **−** to remove the last unfinished extra work set. Restarting clears added sets. Successful extra sets count toward training volume, records for tracked lifts and future Smart Training prescriptions.
@@ -217,6 +223,8 @@ Tap a top set, work set, backoff or rep-based accessory circle to record all pla
 
 ## Rest Timer
 
+Tap the countdown to pause the rest timer and cancel its reminder. Tap **Resume** to continue from the remaining time and reschedule the reminder. Paused timers stay paused when you reopen the app.
+
 Tap **−10 s** or **+10 s** beside the countdown to adjust just this break. The reminder moves with the timer. With 10 seconds or less left, you can only add time. Your next break uses your usual settings.
 
 In Settings, **Rest Timer** lets you override each recovery interval independently, from 30 seconds to 15 minutes. Each selector shows its duration in minutes and seconds. Defaults are 5:00 after the final warm-up, a top set or a failed work set, 3:00 after ordinary work, 1:30 after accessory work and 8:00 for meet attempts. No timer starts between warm-ups. Meet or attempt rest takes priority. Changes apply to the next timer and are included in profile sync.
@@ -226,6 +234,8 @@ On iPhone, open **Settings → Rest Timer → Rest timer alerts** and tap **Chec
 The timer provides sound and Android notifications. After the final warm-up before a top single, double or triple, including Classic heavy singles, the default gives five minutes of rest. Default meet-day rest is eight minutes. On Android, the ready-for-next-set message remains visible when you return after the timer finishes.
 
 ## Workout Setup and Progress
+
+After setup, your first Smart workout shows tips for logging a set, adjusting the rest timer and finishing the workout. Tap the × button (**Skip tips**) to hide the remaining tips on this device.
 
 Closing Body Data or Workout Setup with the X saves your changes. Opening Body Data without entering a value does not record a measurement.
 
@@ -255,7 +265,7 @@ In **Program**, open a current or future Smart training day and tap **Share work
 
 ### Workout and Monthly Volume
 
-After training or when you reopen a completed workout from **Program**, the volume table shows the weight lifted in this workout and in its calendar month, including this workout. Kelani counts completed reps × recorded weight for each successful work set. The lifts row includes replacement exercises. Weighted accessories appear separately. For weights recorded per side, both sides count. The total combines both rows. Warm-ups, missed or skipped sets, timed and bodyweight exercises, and meet attempts are excluded. Choose **Share training volume** to preview a card with the workout and calendar month totals, including the breakdown by lifts and accessories. The card omits dates and notes. Correcting a saved workout updates the figures the next time Kelani calculates the monthly total.
+After Smart Training, find the volume table in the results. To reopen it, select a completed workout in **Program** and tap **View results**. The table shows the weight lifted in this workout and in its calendar month, including this workout. Kelani counts completed reps × recorded weight for each successful work set. The lifts row includes replacement exercises. Weighted accessories appear separately. For weights recorded per side, both sides count. The total combines both rows. Warm-ups, missed or skipped sets, timed and bodyweight exercises, and meet attempts are excluded. In Smart Training, **Share workout** previews successful work sets, recorded accessories, lift results, stars for new 1RM and e1RM records, and the volume breakdown for the workout and month. Classic Training keeps **Share training volume**. The card omits dates and notes. Correcting a saved workout updates the figures the next time Kelani calculates the monthly total.
 
 ### Correct a Completed Workout
 
@@ -320,6 +330,8 @@ The header logo and version open **About & Updates** over the current screen. Cl
 **Share Kelani** is available after completing a meet or cycle, on strength-milestone dialogs, and in About & Updates. Review the image and download text before choosing **Share**. From About & Updates, the card shows your Dashboard’s 1RM and e1RM lift records and total, including any recent improvements shown for those records. Cycle cards include the cycle review and progress chart. Result cards use successful recorded sets and achievements, not planned or failed weights. Estimated records remain labeled e1RM. Meet totals require a successful result for all three lifts. Cards include your level, cycle and workout number and follow your interface language and weight unit. They exclude names, body measurements, notes and full training backups.
 
 On Android, choose an app and recipient in the system share sheet. The download address is shared as separate text with a clickable link, outside the image. The [download page](https://kelani.app/) highlights a store when it recognizes the recipient’s platform. All download options stay visible. The receiving app decides how image and text appear. Canceling does not change your saved workout. In browsers that do not support image sharing, download the image and use **Copy download link** to include the text when you send it.
+
+On Google Play installations, **About & Updates → Rate Kelani** opens the store listing. After at least five workouts, closing a training summary may also prompt you for a review. Google Play decides whether to show the prompt. Test versions accept private feedback only.
 
 In **About & Updates**, select **What's new?** for the release highlights or **Contact** to open an email draft. **About Kelani → Technical Information** contains the project link and, on Android, release verification details. Update options depend on your installation channel. On iPhone, use the App Store for regular updates or TestFlight for beta updates. **Support Kelani** remains a separate, optional GitHub Sponsors action. Completing training or reaching a milestone no longer prompts you to email feedback.
 
