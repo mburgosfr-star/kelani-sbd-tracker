@@ -4250,9 +4250,10 @@ export function WhatsNewModal({
   onClose,
 }) {
   const items = [
-    t.whatsNewRepBestsItem,
-    t.whatsNewRepMomentItem,
-    t.whatsNewRepSharingItem,
+    t.whatsNewFirstWorkoutItem,
+    t.whatsNewPauseTimerItem,
+    t.whatsNewProgressItem,
+    t.whatsNewWorkoutResultsItem,
   ];
 
   return (
