@@ -50,3 +50,11 @@ footer nav{gap:0 22px}
 .sample .actions{margin:22px 0 8px}
 .sample iframe{display:block;width:100%;height:min(900px,94dvh);border:1px solid #514438;border-radius:32px;background:black;box-shadow:0 12px 50px #0008}
 @media(max-width:780px){.sample main{display:flex;flex-direction:column;max-width:480px;padding:8px 0 18px;gap:12px}.sample .intro{display:contents}.sample .intro .lead,.sample .intro .brand{display:none}.sample h1{margin:6px 0;font-size:1.5rem}.sample p{margin:0;font-size:.95rem}.sample iframe{height:80dvh;min-height:490px;border-radius:18px}.sample .actions,.sample .intro small{order:2;margin:0;text-align:center}.sample .actions{width:100%}#android .actions{width:100%}}
+#android{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+#android .actions{width:100%;max-width:420px}
+#android small,.offer small{color:#ffe0bf;font-size:1rem}
+.offer{width:100%;order:1;margin-top:18px}
+.offer .actions{margin:8px 0 0}
+.offer .try{flex:0 0 auto}
+.offer.won a:last-child{box-shadow:0 4px 24px #ff852338;min-height:54px}
+@media(max-width:780px){.sample .offer{text-align:center;margin:0;scroll-margin-bottom:14px}.sample .offer .actions{margin:6px 0 0;font-size:clamp(.875rem,4vw,1rem)}.offer a{padding:10px}.offer a:last-child{flex:1 1 0;min-width:0}}

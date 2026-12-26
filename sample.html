@@ -1,11 +1,30 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Try a workout · Kelani</title><link rel="stylesheet" href="style.css"></head>
 <body class="sample"><main>
-<div class="intro"><a class="brand" href="./"><img src="brand.png" alt="">Kelani</a>
+<div class="intro"><a class="brand" href="./index.html"><img src="brand.png" alt="">Kelani</a>
 <h1>Beat your <span>best triple</span></h1>
 <p class="lead">Try logging a squat set in Kelani.</p>
 <p>Your best squat for three reps is 105 kg. Close the preview and tap the red <strong>3</strong> under <strong>112.5 kg</strong> to see your new record and rest timer.</p>
 <small>Sample data only. Your own workouts stay untouched.</small>
-<div class="actions"><a class="try" href="./">Back to downloads</a><a href="https://play.google.com/store/apps/details?id=com.kelani.sbdtracker&amp;referrer=utm_source%3Dkelani_download%26utm_medium%3Dreferral%26utm_campaign%3Dkelani_sample">Google Play</a></div>
-<small>One-time purchase on Android. No subscription.</small></div>
-<iframe title="Interactive Kelani workout" src="./try/" allow="web-share"></iframe>
-</main></body></html>
+<div class="offer"><small>Buy once. No subscription.</small><div class="actions"><a class="try" href="./index.html">Back</a><a target="_blank" rel="noopener" href="https://play.google.com/store/apps/details?id=com.kelani.sbdtracker&amp;referrer=utm_source%3Dkelani_download%26utm_medium%3Dreferral%26utm_campaign%3Dkelani_sample">Google Play</a></div>
+</div></div>
+<iframe title="Interactive Kelani workout" src="./try/index.html" allow="web-share"></iframe>
+</main><script>
+const demo=document.querySelector('iframe'), offer=document.querySelector('.offer'), play=offer.querySelector('a:last-child');
+function observeDemo(){
+  const doc=demo.contentDocument;
+  if(!doc)return;
+  function update(){
+    const moment=doc.querySelector('.rep-moment');
+    if(!moment)return;
+    const won=moment.dataset.won==='true';
+    if(offer.classList.contains('won')===won)return;
+    offer.classList.toggle('won',won);
+    play.textContent=won?'Get Kelani on Google Play':'Google Play';
+    if(won && matchMedia('(max-width:780px)').matches)requestAnimationFrame(()=>offer.scrollIntoView({block:'nearest',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'}));
+  }
+  new MutationObserver(update).observe(doc,{childList:true,subtree:true,attributes:true,attributeFilter:['data-won']});
+  update();
+}
+demo.addEventListener('load',observeDemo);
+if(demo.contentDocument?.readyState==='complete')observeDemo();
+</script></body></html>
