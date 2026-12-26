@@ -211,6 +211,8 @@ Tap a top set, work set, backoff or rep-based accessory circle to record all pla
 
 ## Rest Timer
 
+Tap the countdown to pause the rest timer and cancel its reminder. Tap **Resume** to continue from the remaining time and reschedule the reminder. Paused timers stay paused when you reopen the app.
+
 Tap **−10 s** or **+10 s** beside the countdown to adjust just this break. The reminder moves with the timer. With 10 seconds or less left, you can only add time. Your next break uses your usual settings.
 
 In Settings, **Rest Timer** lets you override each recovery interval independently, from 30 seconds to 15 minutes. Each selector shows its duration in minutes and seconds. Defaults are 5:00 after the final warm-up, a top set or a failed work set, 3:00 after ordinary work, 1:30 after accessory work and 8:00 for meet attempts. No timer starts between warm-ups. Meet or attempt rest takes priority. Changes apply to the next timer and are included in profile sync.

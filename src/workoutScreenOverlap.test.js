@@ -92,7 +92,10 @@ test('multi-lift workout preserves spacing when a rest timer is active', () => {
     />
   );
 
-  expect(getByText(t.restTime)).toBeInTheDocument();
+  const toggle = container.querySelector('.rest-toggle');
+  expect(toggle).toHaveAccessibleName(t.pauseRest);
+  expect(toggle.querySelector('svg path')).toBeInTheDocument();
+  expect(toggle.textContent.trim()).toMatch(/^\d+:\d{2}$/);
 
   const blocks = container.querySelectorAll('div[style*="border-radius: 8px"]');
   const hasNegativeMargin = Array.from(blocks).some(block => block.style && block.style.marginTop === '-40px');

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import {
-  RestTimer, adjustRestTimer,
+  RestTimer, adjustRestTimer, toggleRestPause,
   classifyRestTimerTestStatus,
   createRestTimerNotificationQueue,
   getRestTimerNotificationChannelStatus,
@@ -467,4 +467,45 @@ test.each(['nl', 'en', 'ca'])('inline rest controls handle repeated taps and exp
   } finally {
     vi.useRealTimers();
   }
+});
+
+test('paused rest survives reload without an active deadline or web alert', () => {
+  const running = { id: 8, seconds: 60, endTime: 61000, placement: { workoutNumber: 3 } };
+  const paused = toggleRestPause(running, 50450);
+  expect(paused.pausedMs).toBe(10550);
+  expect(paused.endTime).toBeUndefined();
+  expect(normalizePersistedRestTimerState(JSON.stringify(paused), 90000)).toEqual(paused);
+  expect(shouldTriggerRestTimerWebAlert({timer: paused, now: 90000, isNativePlatform: false, isDocumentHidden: false})).toBe(false);
+  expect(toggleRestPause(paused, 90000)).toEqual({...running, endTime: 100550});
+  expect(toggleRestPause(running, 61000)).toBe(running);
+  for (const pausedMs of [0, -1, 60001, '5000', NaN]) {
+    expect(normalizePersistedRestTimerState({...paused, pausedMs})).toBeNull();
+  }
+});
+
+test.each(['nl','en','ca'])('pause, adjust and resume the countdown in %s', language => {
+  vi.useFakeTimers();
+  const t = translations[language];
+  function Break() {
+    const [timer, update] = useState({seconds: 30, endTime: Date.now() + 30000});
+    return <RestTimer {...timer} t={t} onPause={() => update(toggleRestPause(timer))}
+      onAdjust={delta => update(adjustRestTimer(timer, delta))} />;
+  }
+  try {
+    render(<Break />);
+    const button = name => screen.getByRole('button', {name});
+    act(() => vi.advanceTimersByTime(20000));
+    fireEvent.click(button(t.pauseRest));
+    act(() => vi.advanceTimersByTime(60000));
+    expect(screen.getByText('0:10')).toBeVisible();
+    expect(button(t.shortenRest)).toBeDisabled();
+    fireEvent.click(button(t.extendRest));
+    expect(screen.getByText('0:20')).toBeVisible();
+    fireEvent.click(button(t.shortenRest));
+    fireEvent.click(button(t.resumeRest));
+    act(() => vi.advanceTimersByTime(9000));
+    expect(screen.getByText('0:01')).toBeVisible();
+    act(() => vi.advanceTimersByTime(1000));
+    expect(screen.getByText(t.readyNextSet)).toBeVisible();
+  } finally { vi.useRealTimers(); }
 });

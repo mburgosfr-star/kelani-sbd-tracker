@@ -2448,6 +2448,22 @@ strong + .route-options { margin-top: 9px; }
   color: white;
 }
 
+.rest-countdown .rest-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 54px;
+  padding: 0;
+  background: transparent;
+  color: #fff;
+  border: none;
+  border-radius: 12px;
+  font: inherit;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+.rest-toggle [data-kelani-timer-tick] { font-size: 28px; }
 .rest-countdown .rest-adjust {
   min-height: 46px;
   min-width: 52px;
@@ -2470,7 +2486,12 @@ strong + .route-options { margin-top: 9px; }
 }
 
 @container (max-width: 289px) {
-  .rest-countdown > svg { display: none; }
+  .rest-countdown .rest-toggle { gap: 4px; }
+  .rest-toggle > svg { width: 42px; height: 42px; }
+  .rest-toggle [data-kelani-timer-tick] { font-size: 22px; }
+}
+@container (max-width: 235px) {
+  .rest-countdown .rest-toggle { flex-direction: column; }
 }
 
 .workout-share svg { flex: none; }

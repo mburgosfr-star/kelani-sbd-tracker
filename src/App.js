@@ -290,12 +290,15 @@ export function normalizePersistedRestTimerState(value, now = Date.now()) {
   }
 
   const seconds = Number(parsed?.seconds);
+  const pausedMs = parsed?.pausedMs;
+  const paused = pausedMs !== undefined;
   const endTime = Number(parsed?.endTime);
   const id = Number(parsed?.id);
 
   if (
     !Number.isFinite(seconds) || seconds <= 0 ||
-    !Number.isFinite(endTime) || endTime <= Number(now) ||
+    (paused ? !Number.isFinite(pausedMs) || pausedMs <= 0 || pausedMs > seconds * 1000 || parsed.endTime != null
+      : !Number.isFinite(endTime) || endTime <= Number(now)) ||
     !Number.isFinite(id)
   ) {
     return null;
@@ -304,7 +307,7 @@ export function normalizePersistedRestTimerState(value, now = Date.now()) {
   return {
     id,
     seconds,
-    endTime,
+    ...(paused ? { pausedMs } : { endTime }),
     placement: parsed?.placement && typeof parsed.placement === 'object'
       ? parsed.placement
       : null,
@@ -1122,6 +1125,7 @@ async function ensurePendingRestTimerNotification(
   doneTitle,
   doneText
 ) {
+  if (timer?.pausedMs != null) return cancelRestTimerNotification();
   if (isDesktopRuntime()) {
     const active = normalizePersistedRestTimerState(timer);
     if (!active) return false;
@@ -1201,7 +1205,7 @@ export function shouldTriggerRestTimerWebAlert({
   const endTime = Number(timer?.endTime);
 
   return (
-    Number.isFinite(timerId) &&
+    timer?.pausedMs == null && Number.isFinite(timerId) &&
     Number.isFinite(endTime) &&
     endTime <= Number(now) &&
     timerId !== Number(alertedTimerId) &&
@@ -2526,7 +2530,19 @@ const RESPONSIVE_WORKOUT_UI = Object.freeze({
 
 
 
+export function toggleRestPause(timer, now = Date.now()) {
+  if (!timer) return timer;
+  const { pausedMs, endTime, ...base } = timer;
+  if (pausedMs > 0) return { ...base, endTime: now + pausedMs };
+  return endTime > now ? { ...base, pausedMs: endTime - now } : timer;
+}
+
 export function adjustRestTimer(timer, delta, now = Date.now()) {
+  if (timer?.pausedMs != null) {
+    const pausedMs = timer.pausedMs + delta * 1000;
+    return [10, -10].includes(delta) && pausedMs > 0
+      ? { ...timer, seconds: timer.seconds + delta, pausedMs } : timer;
+  }
   if (!timer || ![10, -10].includes(delta) || timer.endTime <= now) return timer;
   const endTime = timer.endTime + delta * 1000;
   const seconds = timer.seconds + delta;
@@ -2534,11 +2550,13 @@ export function adjustRestTimer(timer, delta, now = Date.now()) {
   return { ...timer, endTime, seconds };
 }
 
-export function RestTimer({ seconds, endTime, onAdjust, t, hint }) {
-  const [remaining, setRemaining] = useState(() => Math.max(0, Math.ceil(((endTime || Date.now() + seconds * 1000) - Date.now()) / 1000)));
+export function RestTimer({ seconds, endTime, pausedMs, onPause, onAdjust, t, hint }) {
+  const paused = pausedMs != null;
+  const [ticking, setRemaining] = useState(() => Math.max(0, Math.ceil(((endTime || Date.now() + seconds * 1000) - Date.now()) / 1000)));
   const intervalRef = useRef(null);
   const timeoutRef = useRef(null);
   useEffect(() => {
+    if (pausedMs != null) return;
     const clearTick = () => {
       if (intervalRef.current) {
         clearInterval(intervalRef.current);
@@ -2597,8 +2615,10 @@ export function RestTimer({ seconds, endTime, onAdjust, t, hint }) {
   }, [
     seconds,
     endTime,
+    pausedMs,
   ]);
 
+  const remaining = paused ? Math.ceil(pausedMs / 1000) : ticking;
   const mins = Math.floor(remaining / 60);
   const secs = remaining % 60;
   const pct = remaining / seconds;
@@ -2633,9 +2653,12 @@ export function RestTimer({ seconds, endTime, onAdjust, t, hint }) {
     <>
     <div className="rest-countdown">
       {adjustment(-10, t.shortenRest)}
-      <svg width="54" height="54" style={{ transform: 'rotate(-90deg)' }}>
+      <button type="button" className="rest-toggle" data-kelani-button-size="contextual"
+        disabled={!onPause} onClick={onPause} data-paused={paused}
+        aria-label={paused ? t.resumeRest : t.pauseRest}>
+      <svg aria-hidden="true" width="54" height="54" viewBox="0 0 54 54">
         <circle cx="27" cy="27" r="24" fill="none" stroke={THEME.border} strokeWidth="5" />
-        <circle
+        <circle transform="rotate(-90 27 27)"
           cx="27"
           cy="27"
           r="24"
@@ -2646,11 +2669,12 @@ export function RestTimer({ seconds, endTime, onAdjust, t, hint }) {
           strokeDashoffset={(2 * Math.PI * 24) * (1 - pct)}
           style={{ transition: 'stroke-dashoffset 1s linear' }}
         />
+        <path fill="#ffad68" d={paused
+          ? 'M21 16.5Q21 15 22.5 16L38 26Q39.5 27 38 28L22.5 38Q21 39 21 37.5Z'
+          : 'M18 17h6v20h-6zM30 17h6v20h-6z'} />
       </svg>
 
-      <div>
-        <div data-kelani-timer-tick="true" style={{
-          fontSize: 28,
+        <span data-kelani-timer-tick="true" style={{
           fontWeight: 700,
           color: '#ffffff',
           whiteSpace: 'nowrap',
@@ -2658,12 +2682,8 @@ export function RestTimer({ seconds, endTime, onAdjust, t, hint }) {
           fontFamily: 'monospace'
         }}>
           {mins}:{String(secs).padStart(2, '0')}
-        </div>
-
-        <div style={{ fontSize: 12, color: '#ffffff', opacity: 0.85 }}>
-          {t.restTime}
-        </div>
-      </div>
+        </span>
+      </button>
       {adjustment(10, t.extendRest)}
     </div>
     {hint}
@@ -7796,7 +7816,7 @@ export function CurrentWorkout({
   onSkipTips,
   onShareWorkoutCard,
   history = [], onNoteChange, correction, liftRecords, onReplaceLift, variantStep = 0.5,
-  trainingModel = TRAINING_MODELS.CLASSIC, workout, currentCycle, totalWorkouts, onRestart, onSaveSetup, onTogglePrepItem, onToggleWarmup, onWarmupWeight, onExtraWarmup, onExtraSet, weightLimits, onToggleSet, onMarkSetFailed, onRestoreSetWeight, onToggleAccessorySet, onMarkAccessorySetFailed, onRestoreAccessoryWeight, onToggleCooldownItem, onToggleMeetWarmup, onToggleMeetSet, onMarkLiftBlockSetFailed, onRestoreLiftBlockSetWeight, onLiftBlockWeightChange, onWeightChange, onAccessoryWeightChange, onToggleWeightLimit, onComplete, onViewAll, onActivateWorkout, onChooseReturnTraining, daysSinceLastWorkout = null, canChangeReturnTraining = false, showNewCycle, newCyclePRs, onStartNewCycle, isReadOnly, t, weightUnit = WEIGHT_UNITS.KG, benchPressVariant = 'standard', preparationMode = 'basicFirst', workoutSetup = null, timer, onAdjustTimer, onShowPlateCalculator, athleteLevel, eStrengthRatio, eStrengthMax, latestBodyWeight, currentE1RMs = {}, meetProjectionDateLabel = '', scheduledDateKey = '', scheduleToday = new Date(), language = 'en' }) {
+  trainingModel = TRAINING_MODELS.CLASSIC, workout, currentCycle, totalWorkouts, onRestart, onSaveSetup, onTogglePrepItem, onToggleWarmup, onWarmupWeight, onExtraWarmup, onExtraSet, weightLimits, onToggleSet, onMarkSetFailed, onRestoreSetWeight, onToggleAccessorySet, onMarkAccessorySetFailed, onRestoreAccessoryWeight, onToggleCooldownItem, onToggleMeetWarmup, onToggleMeetSet, onMarkLiftBlockSetFailed, onRestoreLiftBlockSetWeight, onLiftBlockWeightChange, onWeightChange, onAccessoryWeightChange, onToggleWeightLimit, onComplete, onViewAll, onActivateWorkout, onChooseReturnTraining, daysSinceLastWorkout = null, canChangeReturnTraining = false, showNewCycle, newCyclePRs, onStartNewCycle, isReadOnly, t, weightUnit = WEIGHT_UNITS.KG, benchPressVariant = 'standard', preparationMode = 'basicFirst', workoutSetup = null, timer, onAdjustTimer, onPauseTimer, onShowPlateCalculator, athleteLevel, eStrengthRatio, eStrengthMax, latestBodyWeight, currentE1RMs = {}, meetProjectionDateLabel = '', scheduledDateKey = '', scheduleToday = new Date(), language = 'en' }) {
   const smartModel = isSmartTrainingModel(trainingModel);
   const effectiveBenchPressVariant = workout?.type === 'meet' ? 'standard' : benchPressVariant;
   const [showActivateConfirm, setShowActivateConfirm] = useState(false);
@@ -7900,6 +7920,8 @@ export function CurrentWorkout({
         hint={runningId != null && (firstTimerId ?? runningId) === runningId && tip('firstRestTip')}
         seconds={timer.seconds}
         endTime={timer.endTime}
+        pausedMs={timer.pausedMs}
+        onPause={onPauseTimer}
         onAdjust={onAdjustTimer}
         t={t}
       />
@@ -11964,7 +11986,7 @@ export default function App({ syncService = null } = {}) {
   const restTimerAlertedIdRef = useRef(null);
 
   useEffect(() => {
-    if (!timer) return undefined;
+    if (!timer || timer.pausedMs != null) return undefined;
 
     let deadlineTimeout = null;
 
@@ -12111,6 +12133,10 @@ export default function App({ syncService = null } = {}) {
 
     persistRestTimerState(nextTimer);
     setTimer(nextTimer);
+    if (nextTimer.pausedMs != null) {
+      restTimerNotificationQueueRef.current(cancelRestTimerNotification);
+      return;
+    }
 
     restTimerNotificationQueueRef.current(async () => {
       const scheduled = await scheduleRestTimerNotification(
@@ -16831,6 +16857,10 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
           t={t}
           weightUnit={weightUnit}
           timer={timer}
+          onPauseTimer={() => {
+            const next = toggleRestPause(timer);
+            if (next !== timer) applyRestTimer(next);
+          }}
           onAdjustTimer={changeRestTime}
           onToggleMeetWarmup={toggleMeetWarmup}
           onToggleMeetSet={toggleMeetSet}
