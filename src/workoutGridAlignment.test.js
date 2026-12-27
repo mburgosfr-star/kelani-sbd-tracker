@@ -1,5 +1,6 @@
 import { render } from '@testing-library/react';
-import { BackoffGroup, SetRow, WarmupGrid, WorkoutLiftGrid, centeredMeetItemStyle } from './App';
+import { translations } from './translations';
+import { CurrentWorkout, BackoffGroup, SetRow, WarmupGrid, WorkoutLiftGrid, centeredMeetItemStyle } from './App';
 
 beforeAll(() => {
   Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
@@ -130,4 +131,23 @@ test('warm-ups use the lift max even after a work set changes or is skipped', ()
   />);
   expect(view.getByTestId('warmup-row-0')).toHaveTextContent('13.3%');
   expect(view.getByTestId('warmup-row-1')).toHaveTextContent('48.3%');
+});
+
+test.each([[3, 3], [4, 2], [3, 2]])('Smart snapshots without route metadata center %i warm-ups and %i work sets', (warmups, work) => {
+  const block = {
+    lift: 'Squat',
+    warmups: [20, 70, 90, 100].slice(0, warmups).map(weight => ({ weight, reps: 5 })),
+    sets: [
+      { labelKey: 'topTriple', weight: 105, reps: 3 },
+      ...Array.from({ length: work - 1 }, () => ({ labelKey: 'backoff', weight: 90, reps: 5 })),
+    ],
+  };
+  const view = render(<CurrentWorkout trainingModel="smart" currentCycle={3} totalWorkouts={30}
+    workout={{ type: 'training', number: 1, lifts: [block] }} t={translations.en} />);
+  const cells = view.getByTestId('workout-lift-grid-0').querySelectorAll('[data-workout-circle-item="true"]');
+  const rows = warmups + work <= 5 ? [warmups + work] : [warmups, work];
+  expect(Array.from(cells, cell => [cell.style.gridRow, cell.style.gridColumn])).toEqual(
+    rows.flatMap((count, row) => Array.from({ length: count }, (_, i) =>
+      [String(row + 1), (1 + i * 60 / count) + ' / span ' + 60 / count]))
+  );
 });

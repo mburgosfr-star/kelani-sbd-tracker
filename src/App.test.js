@@ -3617,6 +3617,18 @@ test.each(['en', 'nl', 'ca'])('rest day uses its real scheduled day and keeps th
   view.rerender(<CurrentWorkout {...props} scheduledDateKey="2026-11-18" isReadOnly />);
   expect(screen.getByTestId('complete-rest-day-button')).toBeDisabled();
   expect(screen.queryByTestId('rest-workout-schedule-badge')).not.toBeInTheDocument();
+  const activate = vi.fn();
+  view.rerender(<CurrentWorkout {...props} isReadOnly onActivateWorkout={activate} />);
+  const start = () => fireEvent.click(screen.getByRole('button', { name: t.activateWorkout }));
+  start();
+  fireEvent.click(screen.getByRole('button', { name: t.cancel }));
+  expect(activate).not.toHaveBeenCalled();
+  start();
+  start();
+  expect(activate).toHaveBeenCalledOnce();
+  view.rerender(<CurrentWorkout {...props} workout={{ ...props.workout, completed: true }} isReadOnly />);
+  expect(screen.getByRole('heading', { name: t.restDayCompleted })).toBeVisible();
+  expect(screen.queryByTestId('rest-workout-actions')).toBeNull();
 });
 
 test.each(['en', 'nl', 'ca'])('body data keeps units inside a separate centered field column and saves decimal values (%s)', language => {

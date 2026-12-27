@@ -192,7 +192,7 @@ Choose **Add work set** on a lift card, enter the weight and reps, and save. An 
 
 Use the pencil on a Smart workout card to write a note or read the last note for that exercise. Notes save automatically. Open a completed workout in Program to read its notes.
 
-During a Smart workout, tap the heading of another unfinished main lift to work on it first. Switch back at any time to resume at its next open circle. This keeps the planned order, logged results and rest timer intact. Once the selected lift is complete, Kelani returns to the first unfinished lift. Tap the active heading to show or hide its sets. The counter includes every circle on the card, including preparation, warm-ups and work sets. Skipped circles count toward progress and stay red. The next exercise opens automatically. A card with a running rest timer stays open until the timer clears. After the main lifts, tap an accessory heading to select it. Opening a card does not log a set.
+During a Smart workout, tap the heading of another unfinished main lift to work on it first. Switch back at any time to resume at its next open circle. This keeps the planned order, logged results and rest timer intact. Once the selected lift is complete, Kelani returns to the first unfinished lift. Tap the active heading to show or hide its sets. The counter includes every circle on the card, including preparation, warm-ups and work sets. Skipped circles count toward progress and stay red. The next exercise opens automatically. You can collapse the card while the rest timer stays visible above the exercises. After the main lifts, tap an accessory heading to select it. Opening a card does not log a set.
 
 In Smart Powerlifting, a top set is followed by one triple, two sets of four or three sets of five, according to the prescribed backoff reps. Warm-ups and work appear on separate centered rows of up to five circles. Sessions consisting only of work sets retain their existing 3–7-set rule. Started workouts and completed history keep their saved prescriptions.
 
@@ -217,7 +217,7 @@ Tap a top set, work set, backoff or rep-based accessory circle to record all pla
 
 ## Rest Timer
 
-Tap the countdown to pause the rest timer and cancel its reminder. Tap **Resume** to continue from the remaining time and reschedule the reminder. Paused timers stay paused when you reopen the app.
+During a Smart workout, the rest timer stays above the progress bar while you scroll. Use −10 s or +10 s to adjust your rest. Tap the countdown to pause the rest timer and cancel its reminder. Tap **Resume** to continue from the remaining time and reschedule the reminder. Paused timers stay paused when you reopen the app.
 
 Tap **−10 s** or **+10 s** beside the countdown to adjust just this break. The reminder moves with the timer. With 10 seconds or less left, you can only add time. Your next break uses your usual settings.
 
@@ -239,7 +239,7 @@ In Smart Training, open **Settings → Workout setup → Presets**. Core Stabili
 
 For the active preparation exercise or bodyweight accessory, **Edit** opens its sets and reps or seconds directly. For example, change Dead bug from two sets of eight per side to one set of sixteen per side before logging the first set. For timed accessories, enter the seconds per set. Logged sets keep their original reps or duration. **Restore** returns that exercise to its values before the first change in this workout. Both actions update the same exercise for that lift in future workouts. **Skip** only applies to the current workout.
 
-After logging progress, choose **Restart workout** at the bottom of the current workout. **Cancel** keeps your progress. Confirming stops the rest timer, clears logged exercises and resets manual set edits for this workout. The selected load reductions and equipment limits remain in place. Earlier workouts are unchanged.
+After logging progress, choose **Options** → **Restart workout**. If the workout has no **Options** button, use **Restart** at the bottom of the workout. **Cancel** keeps your progress. Confirming stops the rest timer, clears logged exercises and resets manual set edits for this workout. The selected load reductions and equipment limits remain in place. Earlier workouts are unchanged.
 
 In **Settings → Workout setup**, choose whether to include meet day, whether preparation and accessories are enabled, which exercises belong to each lift, and their sets and reps. Kelani places the selected exercises into relevant workouts and chooses their training intensity. Meet Day contains only the competition lifts.
 
@@ -253,11 +253,11 @@ Enter a weight for each set the first time. After a successful work set in a com
 
 ### Share a Planned Workout
 
-In **Program**, open a current or future Smart training day and tap **Share workout plan** below the exercises. Preview the scheduled date, work sets and accessories before sharing. The card reflects the plan at that moment. It excludes warm-ups, cooldowns and private notes. Sharing does not start or complete a workout.
+In **Program**, open a Smart training day. Below the exercises, tap **Share** for the current workout or **Share workout plan** for a future workout. Preview the scheduled date, work sets and accessories before sharing. The card reflects the plan at that moment. It excludes warm-ups, cooldowns and private notes. Sharing does not start or complete a workout.
 
 ### Workout and Monthly Volume
 
-After Smart Training, find the volume table in the results. To reopen it, select a completed workout in **Program** and tap **View results**. The table shows the weight lifted in this workout and in its calendar month, including this workout. Kelani counts completed reps × recorded weight for each successful work set. The lifts row includes replacement exercises. Weighted accessories appear separately. For weights recorded per side, both sides count. The total combines both rows. Warm-ups, missed or skipped sets, timed and bodyweight exercises, and meet attempts are excluded. In Smart Training, **Share workout** previews successful work sets, recorded accessories, lift results, stars for new 1RM and e1RM records, and the volume breakdown for the workout and month. Classic Training keeps **Share training volume**. The card omits dates and notes. Correcting a saved workout updates the figures the next time Kelani calculates the monthly total.
+After Smart Training, find the volume table in the results. To reopen it, select a completed workout in **Program** and tap **View results**. The table shows the weight lifted in this workout and in its calendar month, including this workout. Kelani counts completed reps × recorded weight for each successful work set. The lifts row includes replacement exercises. Weighted accessories appear separately. For weights recorded per side, both sides count. The total combines both rows. Warm-ups, missed or skipped sets, timed and bodyweight exercises, and meet attempts are excluded. In Smart Training, **Share workout** below the volume table previews successful work sets, recorded accessories, lift results, stars for new 1RM and e1RM records, and the volume breakdown for the workout and month. Classic Training keeps **Share training volume**. The card omits dates and notes. Correcting a saved workout updates the figures the next time Kelani calculates the monthly total.
 
 ### Correct a Completed Workout
 

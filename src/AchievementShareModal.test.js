@@ -25,6 +25,8 @@ test('opening a preview never sends anything; the shown image is the shared imag
   expect(Share.share).not.toHaveBeenCalled();
   expect(await screen.findByAltText(translations.en.sharePreviewAlt)).toHaveAttribute('src', image);
   expect(screen.getByRole('link', { name: translations.en.shareDownload })).toHaveAttribute('href', card.url);
+  expect(screen.queryByText(translations.en.sharePrivacyHint)).not.toBeInTheDocument();
+  expect(screen.getByRole('link').parentElement).toContainElement(screen.getByRole('button', { name: 'Share' }));
   expect(screen.queryByText(card.title)).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Share' }));
   await waitFor(() => expect(Share.share).toHaveBeenCalledWith(expect.objectContaining({ files: ['file:///cache/card.png'], text: expect.stringContaining(card.url) })));

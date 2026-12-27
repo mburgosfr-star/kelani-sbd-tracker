@@ -61,7 +61,15 @@ export default function CompletionVolume({ workout, history, cycle, unit, langua
   const { session, month, date } = data;
   const value = kg => formatWeightDisplayValue(kgToDisplayWeight(kg, unit), unit);
   const monthName = month && new Date(date + 'T12:00:00').toLocaleDateString(language, { month: 'short' });
-  return <table className="completion-volume" aria-label={t.statsVolume}>
+  const share = onShare && (
+    <WorkoutShareButton onClick={() => onShare(buildAchievementCard({
+      kind: shareWorkout ? 'recap' : 'volume', workout: shareWorkout ? workout : undefined,
+      variant, stats: data, cycle, workoutNumber: workout.number, weightUnit: unit, t,
+    }))}>
+      {shareWorkout ? t.shareWorkout : t.shareVolume}
+    </WorkoutShareButton>
+  );
+  const table = <table className="completion-volume" aria-label={t.statsVolume}>
     <thead><tr>
       <th scope="col">{t.statsVolume} ({unit})</th>
       <th scope="col">{t.workout}</th>
@@ -73,18 +81,16 @@ export default function CompletionVolume({ workout, history, cycle, unit, langua
         <td>{value(session[key])}</td>
         {month && <td>{value(month[key])}</td>}
       </tr>)}</tbody>
-    {onShare && <tfoot><tr><td colSpan={month ? 3 : 2}>
-      <WorkoutShareButton onClick={() => onShare(buildAchievementCard({
-        kind: shareWorkout ? 'recap' : 'volume', workout: shareWorkout ? workout : undefined, variant, stats: data, cycle, workoutNumber: workout.number, weightUnit: unit, t,
-      }))}>
-        {shareWorkout ? t.shareWorkout : t.shareVolume}
-      </WorkoutShareButton>
-    </td></tr></tfoot>}
+    {!shareWorkout && share && <tfoot><tr><td colSpan={month ? 3 : 2}>{share}</td></tr></tfoot>}
   </table>;
+  return shareWorkout && share ? <>
+    {table}
+    <div className="recap-share-action">{share}</div>
+  </> : table;
 }
 
-export function WorkoutShareButton({ children, onClick, label }) {
-  return <button type="button" data-kelani-button-size="contextual" className="workout-share" aria-label={label} onClick={onClick}>
+export function WorkoutShareButton({ children, onClick, label, disabled = false }) {
+  return <button type="button" data-kelani-button-size="contextual" className="workout-share" disabled={disabled} aria-label={label} onClick={onClick}>
         <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <path d="M12 15V3m-5 5 5-5 5 5M5 12H3v9h18v-9h-2" />
         </svg>
