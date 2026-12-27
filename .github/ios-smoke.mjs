@@ -69,6 +69,25 @@ async function checkKeychain(restarted, invoke) {
   if ((await invoke('loadCredential')).credential) throw new Error('Keychain removal');
 }
 
+async function checkRestTimer(restarted) {
+  const control = label => document.querySelector(`button[aria-label="${label}"]`);
+  const pause = () => control('Pause rest timer');
+  const resume = () => control('Resume');
+  const button = await waitFor('Pinned rest timer', restarted ? resume : pause);
+  const list = circles()[0]?.closest('[data-testid="screen-scroll-content"]');
+  if (!list || list.contains(button)) throw new Error('Timer inside workout list');
+  if (list.scrollHeight > list.clientHeight && list.clientHeight > 0) {
+    const top = button.getBoundingClientRect().top;
+    list.scrollTop = list.scrollHeight;
+    await delay(250);
+    if (!list.scrollTop || top < 0 || Math.abs(button.getBoundingClientRect().top - top) > 1)
+      throw new Error('Timer moved during scroll');
+    list.scrollTop = 0;
+  }
+  button.click();
+  await waitFor(restarted ? 'Resume rest' : 'Pause rest', restarted ? pause : resume);
+}
+
 export async function exercise(invoke = nativeCredential) {
   const expected = localStorage.getItem(marker);
   await checkKeychain(Boolean(expected), invoke);
@@ -77,6 +96,7 @@ export async function exercise(invoke = nativeCredential) {
     if (!circles().length) await press('Resume workout');
     await waitFor('Restored set', () => circles().some(button =>
       button.title === expected && button.textContent.includes('✓')));
+    await checkRestTimer(true);
     return 'Progress restored';
   }
 
@@ -109,6 +129,7 @@ export async function exercise(invoke = nativeCredential) {
   first.click();
   await waitFor('Completed set', () => circles().some(el => el.title === label && el.textContent.includes('✓')));
   await delay(1000);
+  await checkRestTimer(false);
   localStorage.setItem(marker, label);
   return 'Workout started';
 }

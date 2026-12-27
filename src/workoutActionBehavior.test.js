@@ -1,3 +1,4 @@
+import { WorkoutShareButton } from './CompletionVolume';
 import { previousLiftSessions } from './LiftRepRecords';
 import { mergeWorkoutPrepItems } from "./workoutStateMerge";
 import { toggleChecklistItem } from "./workoutSetActions";
@@ -9,6 +10,7 @@ import {
   BackoffGroup,
   CurrentWorkout,
   WorkoutActions,
+  WorkoutEffortSheet,
   resolveWorkoutEffortForCompletion,
   WarmupGrid,
   WorkoutCompletionButton,
@@ -849,7 +851,7 @@ test('editing only the current accessory reps leaves the remaining weights untou
   expect(handlers.onAccessoryWeightChange).toHaveBeenCalledWith(0, 1, 35, 12);
 });
 
-test.each(['en', 'nl', 'ca'])('completion is the middle action when a workout is ready in %s', language => {
+test.each(['en', 'nl', 'ca'])('completion stays first as the workout progresses in %s', language => {
   const t = translations[language];
   const actions = done => <WorkoutActions workout={{ type: 'training', lifts: [
     { lift: 'Squat', warmups: [{ done: true }], sets: [{ done }] },
@@ -857,13 +859,11 @@ test.each(['en', 'nl', 'ca'])('completion is the middle action when a workout is
     onRestart={vi.fn()} onSaveSetup={vi.fn()}><WorkoutCompletionButton>{t.completeWorkout}</WorkoutCompletionButton></WorkoutActions>;
   const view = render(actions(false));
   const row = screen.getByTestId('workout-actions');
-  expect(row).toHaveAttribute('data-inline-completion', 'false');
   expect(within(row).getAllByRole('button').map(button => button.textContent))
-    .toEqual([t.footerComplete, t.footerRestart, t.footerLoad, t.footerOptions]);
+    .toEqual([t.footerComplete, t.footerLoad, t.footerOptions]);
   view.rerender(actions(true));
-  expect(row).toHaveAttribute('data-inline-completion', 'true');
   expect(within(row).getAllByRole('button').map(button => button.textContent))
-    .toEqual([t.footerRestart, t.footerComplete, t.footerOptions]);
+    .toEqual([t.footerComplete, t.footerOptions]);
   expect(within(row).getByRole('button', { name: t.completeWorkout }).querySelector('svg')).toBeTruthy();
 });
 
@@ -940,6 +940,15 @@ test('a rest timer stays visible during the handoff between Smart cards', () => 
   const card = lift => screen.getByTestId('workout-lift-' + lift).querySelector('button[aria-expanded]');
   expect(card('Bench')).toHaveAttribute('aria-expanded', 'true');
   expect(screen.getByText(/^(1:00|0:59)$/)).toBeVisible();
+  const bar = screen.getByRole('progressbar');
+  const list = screen.getByTestId('screen-scroll-content');
+  const countdown = screen.getByRole('button', { name: translations.en.pauseRest }).parentElement;
+  expect(countdown.nextElementSibling).toBe(bar);
+  expect(list).not.toContainElement(countdown);
+  fireEvent.scroll(list, { target: { scrollTop: 400 } });
+  expect(countdown).toBeVisible();
+  rerender(view({ ...timer, placement: { ...timer.placement, workoutNumber: 2 } }));
+  expect(screen.queryByRole('button', { name: translations.en.pauseRest })).toBeNull();
   rerender(view(null));
   expect(card('Squat')).toHaveAttribute('aria-expanded', 'false');
   expect(card('Bench')).toHaveAttribute('aria-expanded', 'true');
@@ -983,7 +992,8 @@ test('Smart lift selection can resume a partial lift without moving its running 
   expect(circle('Bench', 0)).toBeEnabled();
   expect(circle('Bench', 1)).toBeDisabled();
   expect(circle('Squat', 1)).toBeDisabled();
-  expect(section('Squat').getByText(/^(1:00|0:59)$/)).toBeVisible();
+  const clock = screen.getByText(/^(1:00|0:59)$/);
+  expect(screen.getByRole('progressbar').parentElement).toContainElement(clock);
   fireEvent.click(circle('Bench', 0));
   expect(props.onToggleMeetSet).toHaveBeenLastCalledWith(1, 0);
   day.lifts[1].sets[0].done = true;
@@ -995,24 +1005,30 @@ test('Smart lift selection can resume a partial lift without moving its running 
   day.lifts[1].sets[1].done = true;
   view.rerender(<CurrentWorkout {...props} />);
   expect(circle('Squat', 1)).toBeEnabled();
+  expect(screen.getByText(/^(1:00|0:59)$/)).toBe(clock);
   expect(props.setTimer).not.toHaveBeenCalled();
   expect(screen.getByRole('button', { name: translations.en.completeWorkout })).toBeDisabled();
 });
 
-test('accessory rest follows its exercise key after a change of position', () => {
+test('accessory rest stays above the list when its exercise changes position', () => {
   const timer = { id: 17, seconds: 60, endTime: Date.now() + 60000,
-    placement: { workoutNumber: 1, type: 'accessory', accIndex: 0, accessoryKey: 'Row', index: 0 } };
+    placement: { workoutNumber: 1, type: 'accessory', accIndex: 0, accessoryKey: 'Row', index: 1 } };
   const view = names => <CurrentWorkout trainingModel="smart" currentCycle={1} totalWorkouts={1}
     t={translations.en} timer={timer} setTimer={vi.fn()} workout={{
       number: 1, type: 'training', lifts: [{ lift: 'Squat', warmups: [], sets: [{ reps: 1, weight: 60, done: true }] }],
-      accessories: names.map(name => ({ name, key: name, reps: 8, weights: [20, 20], done: [name === 'Row', false] })),
+      accessories: names.map(name => ({ name, key: name, reps: 8, weights: [20, 20], done: [name === 'Row', name === 'Row'] })),
     }} />;
   const { rerender } = render(view(['Row', 'Curl']));
-  const groups = () => screen.getAllByTestId('workout-accessory-group');
-  expect(within(groups()[0]).getByText(/^(1:00|0:59)$/)).toBeVisible();
+  const clock = screen.getByText(/^(1:00|0:59)$/);
+  expect(screen.getByRole('progressbar').parentElement).toContainElement(clock);
+  const row = () => screen.getByRole('button', { name: 'Row' });
+  expect(row()).toHaveAttribute('aria-expanded', 'true');
   rerender(view(['Curl', 'Row']));
-  expect(within(groups()[1]).getByText(/^(1:00|0:59)$/)).toBeVisible();
-  expect(within(groups()[0]).queryByText(/^(1:00|0:59)$/)).toBeNull();
+  expect(row()).toHaveAttribute('aria-expanded', 'true');
+  fireEvent.click(row());
+  expect(row()).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.getByText(/^(1:00|0:59)$/)).toBe(clock);
+  expect(screen.getByTestId('screen-scroll-content')).not.toContainElement(clock);
 });
 
 test.each(['nl', 'en', 'ca'])('Deadlift preparation uses the library names on circles and in help (%s)', language => {
@@ -1287,7 +1303,7 @@ test('Smart workout progress follows the dashboard count and stays hidden in pre
   const { rerender } = render(<CurrentWorkout {...props} />);
   const bar = () => screen.getByRole('progressbar', { name: t.workout });
   const region = screen.getByTestId('screen-scroll-content');
-  expect(region.previousElementSibling).toBe(bar());
+  expect(region.previousElementSibling.lastElementChild).toBe(bar());
   expect(bar().firstElementChild).toHaveStyle({ width: '50%' });
   expect(region).toContainElement(screen.getByTestId('workout-header-secondary'));
   expect(bar()).toHaveAttribute('aria-valuetext', t.dashboardCircleProgress(1, 2));
@@ -1339,4 +1355,87 @@ test.each(['nl','ca','en'])('completed Smart workout shows a read-only recap fro
   fireEvent(window, new Event('kelani-data-back', { cancelable: true }));
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(complete).not.toHaveBeenCalled();
+});
+
+test.each(['en', 'nl', 'ca'])('active workout groups four actions without enabling completion in %s', language => {
+  const t = translations[language];
+  const share = vi.fn();
+  const complete = vi.fn();
+  const actions = disabled => <WorkoutActions workout={{ type: 'training', lifts: [
+    { lift: 'Squat', warmups: [], sets: [{ done: false }] },
+  ] }} t={t} smartModel canChangeReturnTraining onChooseReturnTraining={vi.fn()}
+    onSaveSetup={vi.fn()} planAction={<WorkoutShareButton label={t.shareWorkoutPlan} onClick={share}>
+      <span>{t.shareAction}</span></WorkoutShareButton>}>
+    <WorkoutCompletionButton disabled={disabled} onClick={complete}>{t.completeWorkout}</WorkoutCompletionButton>
+  </WorkoutActions>;
+  const view = render(actions(true));
+  const row = screen.getByTestId('workout-actions');
+  expect(row).toHaveAttribute('data-action-grid', 'true');
+  const buttons = within(row).getAllByRole('button');
+  expect(buttons.map(b => b.textContent)).toEqual([t.footerComplete, t.shareAction, t.footerLoad, t.footerOptions]);
+  expect(buttons[0]).toBeDisabled();
+  fireEvent.click(buttons[0]);
+  expect(complete).not.toHaveBeenCalled();
+  fireEvent.click(buttons[1]);
+  expect(share).toHaveBeenCalledOnce();
+  view.rerender(actions(false));
+  fireEvent.click(within(row).getByRole('button', { name: t.completeWorkout }));
+  expect(complete).toHaveBeenCalledOnce();
+});
+
+test.each(['en', 'nl', 'ca'])('effort sheet distinguishes feedback from dismissal in %s', language => {
+  const t = translations[language];
+  const choose = vi.fn();
+  const cancel = vi.fn();
+  render(<WorkoutEffortSheet t={t} onChoose={choose} onCancel={cancel} />);
+  fireEvent.click(screen.getByRole('button', { name: t.cancel }));
+  fireEvent.keyDown(window, { key: 'Escape' });
+  fireEvent(window, new Event('kelani-data-back', { cancelable: true }));
+  expect(cancel).toHaveBeenCalledTimes(3);
+  expect(choose).not.toHaveBeenCalled();
+  for (const name of [t.workoutEffortEasy, t.workoutEffortGood, t.workoutEffortHard]) {
+    fireEvent.click(screen.getByRole('button', { name }));
+  }
+  expect(choose.mock.calls).toEqual([['easy'], ['good'], ['hard']]);
+});
+
+test.each(['en', 'nl', 'ca'])('workout footer keeps sharing and restart available as sets change in %s', language => {
+  const t = translations[language];
+  const restart = vi.fn();
+  const share = vi.fn();
+  const actions = count => <WorkoutActions workout={{ type: 'training', lifts: [
+    { lift: 'Squat', warmups: [], sets: [1, 2].map(n => ({ done: n <= count, reps: 3, weight: 100 })) },
+  ] }} t={t} smartModel canChangeReturnTraining onChooseReturnTraining={vi.fn()}
+    onRestart={restart} onSaveSetup={vi.fn()}
+    planAction={<WorkoutShareButton label={t.shareWorkoutPlan} onClick={share}><span>{t.shareAction}</span></WorkoutShareButton>}>
+    <WorkoutCompletionButton disabled={count < 2}>{t.completeWorkout}</WorkoutCompletionButton>
+  </WorkoutActions>;
+  const view = render(actions(0));
+  const row = screen.getByTestId('workout-actions');
+  const labels = () => within(row).getAllByRole('button').map(button => button.textContent);
+  const primary = [t.footerComplete, t.shareAction];
+  expect(labels()).toEqual([...primary, t.footerLoad, t.footerOptions]);
+  view.rerender(actions(1));
+  expect(labels()).toEqual([...primary, t.footerLoad, t.footerOptions]);
+  expect(within(row).getByRole('button', { name: t.completeWorkout })).toBeDisabled();
+  fireEvent.click(within(row).getByRole('button', { name: t.shareWorkoutPlan }));
+  expect(share).toHaveBeenCalledOnce();
+  expect(restart).not.toHaveBeenCalled();
+  view.rerender(actions(2));
+  expect(labels()).toEqual([...primary, t.footerOptions]);
+  expect(within(row).getByRole('button', { name: t.completeWorkout })).toBeEnabled();
+  expect(row).toHaveAttribute('data-action-grid', 'false');
+  fireEvent.click(screen.getByText(t.footerOptions));
+  const openRestart = () => fireEvent.click(screen.getByRole('button', { name: t.restartWorkout }));
+  openRestart();
+  fireEvent.click(screen.getByText(t.cancel));
+  openRestart();
+  fireEvent.keyDown(document, { key: 'Escape' });
+  openRestart();
+  fireEvent(window, new Event('kelani-data-back', { cancelable: true }));
+  expect(restart).not.toHaveBeenCalled();
+  openRestart();
+  fireEvent.click(screen.getByText(t.confirmRestart));
+  expect(restart).toHaveBeenCalledOnce();
+  expect(screen.queryByRole('alertdialog')).toBeNull();
 });

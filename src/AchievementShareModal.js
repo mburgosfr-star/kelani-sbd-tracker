@@ -1,6 +1,6 @@
 import SheetHeader from './SheetHeader';
 import { beginActivity } from './AppActivity';
-import { responsiveFontSize } from './responsiveTypography';
+import { WorkoutShareButton } from './CompletionVolume';
 import React, { useEffect, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { Filesystem, Directory } from '@capacitor/filesystem';
@@ -38,7 +38,7 @@ export default function AchievementShareModal({ card, t, onClose, Modal, buttonS
     return () => { if (previous?.isConnected) previous.focus(); };
   }, []);
   return <Modal onClose={onClose} zIndex={750}>
-    <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={t.sharePreviewTitle} tabIndex={-1}
+    <div ref={dialogRef} className="achievement-preview" role="dialog" aria-modal="true" aria-label={t.sharePreviewTitle} tabIndex={-1}
       style={{ outline: 'none', textAlign: 'center' }} onKeyDown={event => {
         if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onClose(); }
         if (event.key === 'Tab') {
@@ -78,15 +78,14 @@ export function SharePreview({ card, t, buttonStyle }) {
     } finally { setBusy(false); }
   }
   return <>
-    <p style={{ fontSize: responsiveFontSize(14), lineHeight: 1.4, margin: '0 0 12px' }}>{t.sharePrivacyHint}</p>
-    {image ? <div style={{ border: '2px solid #8a623f', borderRadius: 8, background: '#000', overflow: 'hidden' }}><img src={image} alt={card.kind === 'medal' ? card.rows[0].value + ' · ' + card.rows[0].label : t.sharePreviewAlt} style={{ display: 'block', width: '100%', height: 'auto' }} /></div>
-      : null}
-    <p style={{ fontSize: responsiveFontSize(14), margin: '14px 0' }}><a href={card.url} target="_blank" rel="noopener noreferrer" style={{ color: '#ff8a3d', fontWeight: 700 }}>{card.downloadLabel}</a></p>
+    {image && <img className="share-card-preview" src={image}
+      alt={card.kind === 'medal' ? card.rows[0].value + ' · ' + card.rows[0].label : t.sharePreviewAlt} />}
+    <div className="share-preview-actions">
+      <a href={card.url} target="_blank" rel="noopener noreferrer">{card.downloadLabel}</a>
+      <WorkoutShareButton disabled={!image || busy} onClick={share}>{t.shareAction}</WorkoutShareButton>
+    </div>
     {error && <p role="alert">{error}</p>}
     {notice && <p role="status">{notice}</p>}
-    <div className="kelani-button-grid">
-      <button type="button" disabled={!image || busy} onClick={share} style={{ ...buttonStyle('secondary', '0'), width: '100%', minWidth: 0, maxWidth: 160 }}>{t.shareAction}</button>
-    </div>
     {notice && <div style={{ marginTop: 8, display: 'flex', justifyContent: 'center' }}><button type="button" style={buttonStyle('secondary', '0')} onClick={async () => {
       try { await navigator.clipboard.writeText(achievementShareText(card)); setNotice(t.shareLinkCopied); }
       catch { setError(t.shareCopyError); }

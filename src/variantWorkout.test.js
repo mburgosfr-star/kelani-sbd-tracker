@@ -219,8 +219,8 @@ test.each(['en', 'nl', 'ca'])('planned share uses the scheduled day and actual v
     expect(button()).toHaveTextContent(t.shareAction);
     expect(button().parentElement).toBe(finish.parentElement);
     expect(finish).toBeDisabled();
-    expect(screen.getByTestId('workout-actions')).toHaveAttribute('data-inline-completion', 'false');
-    if (onRestart) expect(screen.getByText(t.footerRestart)).toBeVisible();
+    expect(screen.getByText(t.footerOptions)).toBeVisible();
+    expect(screen.queryByText(t.footerRestart)).toBeNull();
   }
   fireEvent.click(button());
   expect(onShareWorkoutCard.mock.lastCall[0].rows[0].value).toContain('lb');

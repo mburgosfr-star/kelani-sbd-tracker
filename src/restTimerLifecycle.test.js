@@ -509,3 +509,27 @@ test.each(['nl','en','ca'])('pause, adjust and resume the countdown in %s', lang
     expect(screen.getByText(t.readyNextSet)).toBeVisible();
   } finally { vi.useRealTimers(); }
 });
+
+test('the pinned timer releases its space at expiration, including after a pause', () => {
+  vi.useFakeTimers();
+  const t = translations.en;
+  function Break() {
+    const [timer, update] = useState({seconds: 30, endTime: Date.now() + 30000});
+    return <RestTimer pinned {...timer} t={t} onPause={() => update(toggleRestPause(timer))}
+      onAdjust={delta => update(adjustRestTimer(timer, delta))} />;
+  }
+  try {
+    const { container } = render(<Break />);
+    const click = name => fireEvent.click(screen.getByRole('button', { name }));
+    act(() => vi.advanceTimersByTime(5000));
+    click(t.pauseRest);
+    act(() => vi.advanceTimersByTime(40000));
+    expect(screen.getByText('0:25')).toBeVisible();
+    click(t.extendRest);
+    expect(screen.getByText('0:35')).toBeVisible();
+    click(t.shortenRest);
+    click(t.resumeRest);
+    act(() => vi.advanceTimersByTime(25000));
+    expect(container).toBeEmptyDOMElement();
+  } finally { vi.useRealTimers(); }
+});
