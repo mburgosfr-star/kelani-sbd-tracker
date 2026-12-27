@@ -30,7 +30,7 @@ See the [user guide](docs/user-guide.md) for training rules and settings.
 <details>
 <summary>View Dashboard, Program, Workout and Statistics</summary>
 
-Version 2.0.63, with fictional demo data.
+Kelani 2.15.0 with fictional training data.
 
 | Dashboard | Program |
 |---|---|

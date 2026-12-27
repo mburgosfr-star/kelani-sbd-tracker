@@ -4,13 +4,13 @@ Kelani helps you plan Squat, Bench Press and Deadlift workouts and track strengt
 
 ## Installation and Backups
 
-**Windows x64.** Install [Kelani from the Microsoft Store](https://apps.microsoft.com/detail/9P8L4HZD8BFD?cid=kelani-github). To move your training history, export a JSON backup from your old installation and import it into the Windows app. Importing replaces any training data already in the Windows app.
-
 Install Kelani from [Google Play](https://play.google.com/store/apps/details?id=com.kelani.sbdtracker&referrer=utm_source%3Dgithub_guide%26utm_medium%3Dreferral%26utm_campaign%3Dkelani_android) on Android 7.0 or later. The official package is `com.kelani.sbdtracker`; [verify the download and publisher](../VERIFY.md).
 
 On a new device, choose **Get started** to train offline. Enter a first name or nickname, or choose **Skip**. On the starting strength screen, tap **Unsure About Your Starting Weight?** to see how Kelani estimates your one-rep max (e1RM) from a set. For a new lift, you can enter a light set, for example with an empty bar. Kelani keeps the weight and reps you entered and uses the estimated maximum for planning. If you have no set to enter, use zero for weight and leave reps at one. Enter your starting strength, choose a training route and review the plan. **Start training** opens the dashboard.
 
 To restore an existing profile, choose **Import backup** on the welcome screen or, where available, **Sign in** with your Kelani Account. An existing local profile opens directly without repeating setup.
+
+Moving from Windows or Ubuntu to Android? Export a JSON backup from your desktop app, then choose **Import backup** on the Android welcome screen. Importing replaces any training data already on the destination device.
 
 Export an independent JSON backup before updating. Existing 2.x users can update a compatible installation normally. Do not uninstall the app to bypass an installation error. Installations delivered by Play open Google Play for updates and do not check GitHub for newer APKs. For existing direct installations, use your original update channel. Optional GitHub update checks are disabled by default. Kelani never installs updates itself. If the installation source cannot be determined, it offers Google Play rather than falling back to an APK. During the Play test, pause Obtainium or other APK updates for Kelani so they do not replace the Play-delivered version.
 
@@ -328,5 +328,3 @@ In **About & Updates**, select **What's new?** for the release highlights or **C
 Report bugs and suggestions through [GitHub Issues](https://github.com/mburgosfr-star/kelani-sbd-tracker/issues). Do not attach personal training backups publicly.
 
 You can [support development through GitHub Sponsors](https://github.com/sponsors/mburgosfr-star?frequency=one-time). Contributions are optional, require GitHub sign-in and unlock no additional training features.
-
-Download Kelani for [Ubuntu](ubuntu-prototype.md#install-and-update-with-apt) or [Windows](https://apps.microsoft.com/detail/9P8L4HZD8BFD).
