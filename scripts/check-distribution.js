@@ -151,12 +151,32 @@ function assertIzzyPage(html, version, repository) {
     fail(`IzzyOnDroid does not list version ${version}.`);
   }
 
-  const apkPath = html.match(
-    new RegExp(`href='([^']*${packageName}_[0-9]+\\.apk)'`)
-  )?.[1];
-
+  const apkPath = html.match(/href=['"](\/fdroid\/repo\/com\.kelani\.sbdtracker_\d+\.apk)['"]/)?.[1];
   if (!apkPath) fail('Could not find the IzzyOnDroid APK download link.');
   return new URL(apkPath, izzyBaseUrl).toString();
+}
+
+function izzyTarget(html, latest, repository) {
+  const version = html.match(/<h4\b[^>]*>\s*Version (\d+\.\d+\.\d+) \(/)?.[1];
+  if (!version) fail('Cannot identify the current IzzyOnDroid version.');
+  const url = assertIzzyPage(html, version, repository);
+  if (version !== latest) {
+    const target = latest.split('.').map(Number);
+    const difference = version.split('.').map((part, i) => Number(part) - target[i]).find(n => n !== 0);
+    if (!(difference < 0) || izzyListsVersion(html, latest)) {
+      fail('Unexpected IzzyOnDroid version or download order.');
+    }
+  }
+  return { version, url };
+}
+
+function verifyIzzyMatch(latest, reference, metadata, hash) {
+  assertSameMetadata({ name: reference.packageName, versionName: reference.version,
+    versionCode: reference.versionCode }, metadata, reference.version);
+  if (reference.apkSha256 !== hash) fail('APK hash differs between IzzyOnDroid and its GitHub release.');
+  if (reference.version !== latest.version && Number(reference.versionCode) >= Number(latest.versionCode)) {
+    fail('Older IzzyOnDroid release must have a lower versionCode.');
+  }
 }
 
 function assertApkMetadata(metadata, version, label) {
@@ -444,52 +464,22 @@ async function checkDistribution({
       ? await checkItchDistribution({ workDir: path.join(workDir, 'itch'), version, release, githubRepository })
       : undefined;
     const izzyHtml = await fetchResponse(izzyPageUrl, { accept: 'text/html', consume: r => r.text() });
-    assertIzzyIdentity(izzyHtml, trustedSourceRepository);
-
-    if (!izzyListsVersion(izzyHtml, version)) {
-      if (isWithinIzzyPropagationGrace(release, nowMs)) {
-        const publishedAtMs = Date.parse(release.published_at);
-        const ageHours = (nowMs - publishedAtMs) / (60 * 60 * 1000);
-        const remainingHours = (
-          (izzyPropagationGraceMs - (nowMs - publishedAtMs)) /
-          (60 * 60 * 1000)
-        );
-
-        console.log('\n⚠️ IzzyOnDroid synchronization is still pending');
-        console.log(`✅ GitHub release v${version} is public and structurally valid`);
-        console.log(`⚠️ Published ${ageHours.toFixed(1)} hours ago`);
-        console.log(
-          `⚠️ IzzyOnDroid has up to ${remainingHours.toFixed(1)} hours ` +
-          'remaining in the propagation grace period'
-        );
-
-        return {
-          version,
-          packageName,
-          status: 'pending-izzy-propagation',
-          itch,
-        };
-      }
-
-      fail(`IzzyOnDroid does not list version ${version}.`);
-    }
-
-    const izzyApkUrl = assertIzzyPage(
-      izzyHtml,
-      version,
-      trustedSourceRepository
-    );
+    const target = izzyTarget(izzyHtml, version, trustedSourceRepository);
+    const behind = target.version !== version;
+    // The GitHub-only branch verifies the exact public tag, APK, checksum and signer.
+    const reference = behind
+      ? await checkDistribution({ channel: 'github', githubRepository, version: target.version })
+      : verified;
     const izzyApkPath = path.join(workDir, 'izzy.apk');
-    await download(izzyApkUrl, izzyApkPath);
-    const izzyHash = sha256File(izzyApkPath);
-
-    if (githubHash !== izzyHash) {
-      fail(`APK hash differs: GitHub ${githubHash}, IzzyOnDroid ${izzyHash}.`);
-    }
-
-    const izzyMetadata = getApkMetadata(izzyApkPath, sdkDir);
-    assertSameMetadata(githubMetadata, izzyMetadata, version);
+    await download(target.url, izzyApkPath);
+    const metadata = getApkMetadata(izzyApkPath, sdkDir);
+    verifyIzzyMatch(verified, reference, metadata, sha256File(izzyApkPath));
     assertSignedV2(izzyApkPath, sdkDir);
+    if (behind) {
+      const status = isWithinIzzyPropagationGrace(release, nowMs) ? 'pending-izzy-propagation' : 'verified-older-release';
+      console.warn(`::warning::IzzyOnDroid v${target.version} matches its official GitHub APK. Latest GitHub release is v${version}.`);
+      return { ...verified, izzy: reference, status, itch };
+    }
     console.log(`✅ IzzyOnDroid matches GitHub: ${izzyPageUrl}`);
     return { ...verified, itch };
   } finally {
@@ -516,6 +506,8 @@ module.exports = {
   izzyListsVersion,
   isWithinIzzyPropagationGrace,
   assertIzzyPage,
+  izzyTarget,
+  verifyIzzyMatch,
   assertSameMetadata,
   parseItchDownloads,
   assertItchExternalRelease,
