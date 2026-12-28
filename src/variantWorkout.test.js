@@ -216,7 +216,7 @@ test.each(['en', 'nl', 'ca'])('planned share uses the scheduled day and actual v
     view.rerender(<CurrentWorkout {...props} isReadOnly={false} weightUnit="lb"
       onRestart={onRestart} onSaveSetup={vi.fn()} canChangeReturnTraining onChooseReturnTraining={vi.fn()} />);
     const finish = screen.getByRole('button', { name: t.completeWorkout });
-    expect(button()).toHaveTextContent(t.shareAction);
+    expect(button().textContent).toBe(t.shareAction);
     expect(button().parentElement).toBe(finish.parentElement);
     expect(finish).toBeDisabled();
     expect(screen.getByText(t.footerOptions)).toBeVisible();

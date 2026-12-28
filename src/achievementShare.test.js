@@ -199,7 +199,9 @@ test('mini-dashboard renderer has four colored quadrants and no advertising pane
     expect(drawings.filter(item => item.value === 'e1RM')).toHaveLength(4);
     expect(drawings.find(item => item.value === t.squat).x).toBeLessThan(drawings.find(item => item.value === t.bench).x);
     expect(drawings.find(item => item.value === t.deadlift).y).toBeGreaterThan(drawings.find(item => item.value === t.squat).y);
-    expect(ctx.roundRect).toHaveBeenCalledTimes(4);
+    expect(ctx.roundRect.mock.calls[0].slice(0, 4)).toEqual([52, 40, 100, 100]); // Logo frame
+    expect(ctx.roundRect.mock.calls.slice(1)).toHaveLength(4);
+    expect(drawings.some(item => item.value === t.strengthRecordsTitle)).toBe(true);
     const record = drawings.find(item => item.value === t.newE1RMPR);
     expect(record.y).toBeGreaterThan(drawings.find(item => item.value === '104 kg').y);
     expect(drawings.find(item => item.value === '+1.6 kg')).toMatchObject({ y: record.y, color: '#46e597' });

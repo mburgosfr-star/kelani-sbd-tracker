@@ -63,7 +63,11 @@ test('share preview includes only displayed volume and workout identifiers', () 
   render(<CompletionVolume workout={{ ...day, notes: 'PRIVATE' }} history={[]} cycle={3}
     unit="kg" language="nl" t={t} onShare={onShare} />);
   expect(onShare).not.toHaveBeenCalled();
-  screen.getByRole('button', { name: t.shareVolume }).click();
+  const table = screen.getByRole('table', { name: t.statsVolume });
+  const button = screen.getByRole('button', { name: t.shareVolume });
+  expect(table).not.toContainElement(button);
+  expect(table.nextElementSibling).toContainElement(button);
+  button.click();
   const card = onShare.mock.calls[0][0];
   expect(card.rows.map(r => r.value)).toEqual(['440 kg', '440 kg']);
   expect(card.rows[0].details).toEqual([[t.lifts, '300 kg'], [t.accessories, '140 kg']]);

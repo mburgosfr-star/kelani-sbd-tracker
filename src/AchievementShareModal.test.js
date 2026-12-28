@@ -1,20 +1,25 @@
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { vi } from 'vitest';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { vi, onTestFinished } from 'vitest';
 import { Capacitor } from '@capacitor/core';
 import { Filesystem } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
-import AchievementShareModal, { shareAchievementImage } from './AchievementShareModal';
+import AchievementShareModal, { shareAchievementImage, shareAppLink } from './AchievementShareModal';
 import { renderAchievementCard, buildAchievementCard } from './achievementShare';
 import { translations } from './translations';
 vi.mock('./achievementShare', async importOriginal => ({ ...await importOriginal(), renderAchievementCard: vi.fn() }));
-vi.mock('@capacitor/core', () => ({ Capacitor: { isNativePlatform: vi.fn(() => false) } }));
+vi.mock('@capacitor/core', async importOriginal => {
+  const core = await importOriginal();
+  return { ...core, Capacitor: {
+    ...core.Capacitor, getPlatform: vi.fn(() => 'web'), isNativePlatform: vi.fn(() => false),
+  } };
+});
 vi.mock('@capacitor/filesystem', () => ({ Filesystem: { writeFile: vi.fn() }, Directory: { Cache: 'CACHE' } }));
 vi.mock('@capacitor/share', () => ({ Share: { share: vi.fn() } }));
 const image = 'data:image/png;base64,YWJj';
 const card = buildAchievementCard({ t: translations.en });
 const Modal = ({ title, children }) => <section><h3>{title}</h3>{children}</section>;
-beforeEach(() => { vi.clearAllMocks(); Capacitor.isNativePlatform.mockReturnValue(false); renderAchievementCard.mockResolvedValue(image); });
+beforeEach(() => { vi.clearAllMocks(); Capacitor.getPlatform.mockReturnValue('web'); Capacitor.isNativePlatform.mockReturnValue(false); renderAchievementCard.mockResolvedValue(image); });
 
 test('opening a preview never sends anything; the shown image is the shared image', async () => {
   Capacitor.isNativePlatform.mockReturnValue(true);
@@ -24,9 +29,9 @@ test('opening a preview never sends anything; the shown image is the shared imag
   render(<AchievementShareModal card={card} t={translations.en} onClose={close} Modal={Modal} buttonStyle={() => ({})} />);
   expect(Share.share).not.toHaveBeenCalled();
   expect(await screen.findByAltText(translations.en.sharePreviewAlt)).toHaveAttribute('src', image);
-  expect(screen.getByRole('link', { name: translations.en.shareDownload })).toHaveAttribute('href', card.url);
+  expect(screen.queryByRole('link')).toBeNull();
   expect(screen.queryByText(translations.en.sharePrivacyHint)).not.toBeInTheDocument();
-  expect(screen.getByRole('link').parentElement).toContainElement(screen.getByRole('button', { name: 'Share' }));
+  expect(screen.getByRole('button', { name: 'Close' }).closest('header')).toContainElement(screen.getByRole('button', { name: 'Share' }));
   expect(screen.queryByText(card.title)).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Share' }));
   await waitFor(() => expect(Share.share).toHaveBeenCalledWith(expect.objectContaining({ files: ['file:///cache/card.png'], text: expect.stringContaining(card.url) })));
@@ -81,9 +86,12 @@ test('earned medals open a private preview and return to the collection one leve
     cycle: 1, workoutNumber: i + 1, date: '2025-01-03', lift: 'Squat', topWeight: 70, notes: 'PRIVATE',
   }));
   render(<TrainingAchievements t={t} history={history} unit="kg" actual={{}} estimated={{}} />);
-  const medal = n => screen.getByRole('button', { name: [t.shareMedal, t.trainingCount, n].join(' · ') });
+  const medal = n => screen.getByRole('button', { name: [t.viewMedal, t.trainingCount, n].join(' · ') });
   fireEvent.click(medal(100));
+  expect(screen.getByText(t.medalTitle)).toBeVisible();
+  expect(screen.queryByRole('link')).toBeNull();
   expect(await screen.findByAltText('100 · ' + t.trainingCount)).toBeVisible();
+  expect(screen.getByText(t.medalTitle).closest('header')).toContainElement(screen.getByRole('button', { name: t.shareAction }));
   fireEvent.click(screen.getByRole('button', { name: t.close }));
   expect(screen.queryByRole('dialog')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: t.allMedals + ' · ' + t.trainingCount }));
@@ -94,6 +102,7 @@ test('earned medals open a private preview and return to the collection one leve
   ]) {
     fireEvent.click(medal(1));
     expect(await screen.findByAltText('1 · ' + t.firstWorkoutMedal)).toBeVisible();
+    expect(screen.getByText(t.medalTitle).closest('header')).toContainElement(screen.getByRole('button', { name: t.shareAction }));
     dismiss();
     expect(screen.getByText(t.medalShareHint)).toBeVisible();
   }
@@ -158,15 +167,212 @@ test.each(['nl','en','ca'])('record totals and list sharing in %s', async langua
   const share = async label => {
     click(label);
     await screen.findByAltText(t.sharePreviewAlt);
+    expect(screen.queryByRole('link')).toBeNull();
+    expect(screen.getByRole('button', { name: t.back }).closest('header'))
+      .toContainElement(screen.getByRole('button', { name: t.shareAction }));
     const result = renderAchievementCard.mock.calls.at(-1)[0];
     click(t.back);
     return result;
   };
-  expect((await share(t.shareRepList)).rows).toEqual([{ label: '3', values: ['325'] }]);
+  expect((await share(t.shareRepList + " · " + t.total)).rows).toEqual([{ label: '3', values: ['325'] }]);
   click(t.bench);
-  expect((await share(t.shareRepList)).rows.map(r => r.values)).toEqual([['75'], ['65']]);
+  expect((await share(t.shareRepList + " · " + t.bench)).rows.map(r => r.values)).toEqual([['75'], ['65']]);
   const all = await share(t.shareAllLifts);
   expect(all.rows).toEqual([{ label: '3', values: ['100','75','150','325'] }, { label: '5', values: ['90','65','–','–'] }]);
   expect(JSON.stringify(all)).not.toContain('PRIVATE');
   expect(Share.share).not.toHaveBeenCalled();
+});
+
+test('Share Kelani sends only the app link on Android', async () => {
+  Capacitor.isNativePlatform.mockReturnValue(true);
+  Share.share.mockResolvedValue({});
+  await shareAppLink();
+  expect(Share.share.mock.calls).toEqual([[{ url: 'https://kelani.app/' }]]);
+  expect(Filesystem.writeFile).not.toHaveBeenCalled();
+  expect(renderAchievementCard).not.toHaveBeenCalled();
+});
+
+test('a browser without sharing copies only the app link', async () => {
+  const writeText = vi.fn();
+  vi.stubGlobal('navigator', { clipboard: { writeText } });
+  try {
+    expect(await shareAppLink()).toBe('copied');
+    expect(writeText.mock.calls).toEqual([['https://kelani.app/']]);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+test.each(['consistency', 'plan', 'recap', 'rest', 'workout', 'volume', 'cycle', 'meet', 'milestone', 'repRecord'])(
+  '%s preview has only the header share icon and close control', async kind => {
+  const t = translations.en;
+  render(<AchievementShareModal card={{ ...card, kind, title: 'Preview' }} t={t} onClose={vi.fn()} Modal={Modal} />);
+  await screen.findByRole('img');
+  expect(screen.queryByRole('link')).toBeNull();
+  expect(screen.getAllByRole('button')).toHaveLength(2);
+  expect(screen.getByText(kind === 'consistency' ? t.streakTitle : 'Preview').closest('header')).toContainElement(screen.getByRole('button', { name: t.shareAction }));
+});
+
+test.each(['recap', 'repRecord', 'plan'])('Android cancellation keeps the %s preview open for retry', async kind => {
+  const t = translations.en;
+  Capacitor.isNativePlatform.mockReturnValue(true);
+  Filesystem.writeFile.mockResolvedValue({ uri: 'file:///cache/card.png' });
+  Share.share.mockRejectedValueOnce(new Error('Share canceled')).mockResolvedValueOnce({});
+  const close = vi.fn();
+  const nested = kind !== 'plan';
+  render(<AchievementShareModal nested={nested} card={{ ...card, kind, title: 'Preview' }} t={t} onClose={close} Modal={Modal} />);
+  await screen.findByRole('img');
+  const share = screen.getByRole('button', { name: t.shareAction });
+  fireEvent.click(share);
+  expect(share).toBeDisabled();
+  await waitFor(() => expect(share).toBeEnabled());
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(close).not.toHaveBeenCalled();
+  fireEvent.click(share);
+  await waitFor(() => expect(share).toBeEnabled());
+  expect(Share.share).toHaveBeenCalledTimes(2);
+  expect(Share.share.mock.calls[1]).toEqual(Share.share.mock.calls[0]);
+  fireEvent.click(screen.getByRole('button', { name: nested ? t.back : t.close }));
+  expect(close).toHaveBeenCalledOnce();
+});
+
+test.each(['en', 'nl', 'ca'])('Android shares only the selected record or list directly (%s)', async language => {
+  const { default: TrainingAchievements } = await import('./TrainingAchievements');
+  Capacitor.getPlatform.mockReturnValue('android');
+  Capacitor.isNativePlatform.mockReturnValue(true);
+  Filesystem.writeFile.mockResolvedValue({ uri: 'file:///cache/card.png' });
+  Share.share.mockRejectedValueOnce(new Error('Share canceled')).mockResolvedValue({});
+  const t = translations[language];
+  const history = [['Squat',100], ['Deadlift',150], ['Bench',70], ['Bench',80]].map(([lift,weight],i) => ({
+    cycle: 1, workoutNumber: i+1, lift, notes: 'PRIVATE',
+    workoutSnapshot: { lift, completed: true, type: 'training', sets: [{weight,reps:3,done:true}] },
+  }));
+  render(<TrainingAchievements t={t} history={history} unit="kg" actual={{}} estimated={{}} />);
+  const button = name => screen.getByRole('button', { name });
+  const click = name => fireEvent.click(button(name));
+  click(t.squat + ' · ' + t.guideRepBests);
+  const first = button([t.shareAction, t.squat, '3 × 100 kg'].join(' · '));
+  fireEvent.click(first);
+  fireEvent.click(first);
+  await waitFor(() => expect(first).toBeEnabled());
+  expect(Share.share).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.queryByAltText(t.sharePreviewAlt)).toBeNull();
+  for (const lift of [t.squat, t.total]) {
+    click(lift);
+    const list = button(t.shareRepList + ' · ' + lift);
+    fireEvent.click(list);
+    await waitFor(() => expect(list).toBeEnabled());
+    expect(renderAchievementCard.mock.calls.at(-1)[0].columns.map(c => c.label)).toEqual([lift]);
+  }
+  expect(Share.share).toHaveBeenCalledTimes(3);
+  expect(JSON.stringify(Share.share.mock.calls)).not.toContain('PRIVATE');
+  click(t.shareAllLifts);
+  await screen.findByAltText(t.sharePreviewAlt);
+  click(t.back);
+  click(t.bench);
+  click([t.shareAction, t.bench, '3 × 80 kg'].join(' · '));
+  await screen.findByAltText(t.sharePreviewAlt);
+  expect(Share.share).toHaveBeenCalledTimes(3);
+  click(t.back);
+  let resolve;
+  Filesystem.writeFile.mockImplementationOnce(() => new Promise(done => { resolve = done; }));
+  click(t.shareRepList + ' · ' + t.bench);
+  await waitFor(() => expect(resolve).toBeDefined());
+  click(t.close);
+  resolve({ uri: 'file:///cache/card.png' });
+  await Promise.resolve();
+  expect(Share.share).toHaveBeenCalledTimes(3);
+});
+
+test.each(['android', 'web', 'download'])('shares the displayed PR without another preview on %s', async (platform) => {
+  const { CurrentWorkout } = await import('./App');
+  const t = translations.en;
+  const native = platform === 'android';
+  Capacitor.getPlatform.mockReturnValue(platform);
+  Capacitor.isNativePlatform.mockReturnValue(native);
+  Filesystem.writeFile.mockResolvedValue({ uri: 'file:///cache/card.png' });
+  const send = native ? Share.share : vi.fn();
+  const download = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+  if (!native) vi.stubGlobal('navigator', { canShare: () => platform === 'web', share: send });
+  if (platform !== 'download') send.mockRejectedValueOnce(new Error('Share canceled'));
+  const drawImage = vi.fn();
+  const context = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage });
+  const png = vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue(image);
+  vi.stubGlobal('Image', class { async decode() {} });
+  onTestFinished(() => {
+    download.mockRestore();
+    context.mockRestore();
+    png.mockRestore();
+    vi.unstubAllGlobals();
+  });
+  const history = [{ cycle: 1, workoutNumber: 1, lift: 'Bench', workoutSnapshot: {
+    completed: true, lifts: [{ lift: 'Bench', sets: [{ reps: 3, weight: 80, done: true }] }],
+  } }];
+  const view = done => <CurrentWorkout t={t} currentCycle={1} totalWorkouts={12}
+    trainingModel="smart" workout={{ type: 'training', number: 2, lifts: [{ lift: 'Bench',
+      warmups: [], sets: [{ reps: 3, weight: 85, done }, { reps: 5, weight: 70 }] }] }}
+    onToggleMeetSet={vi.fn()} isReadOnly={false} history={history} />;
+  const { rerender } = render(view(false));
+  fireEvent(window, new Event('kelani-data-back', { cancelable: true }));
+  fireEvent.click(screen.getByText('3').closest('button'));
+  rerender(view(true));
+  const result = screen.getByRole('dialog', { name: t.repRecordWon });
+  const button = screen.getByRole('button', { name: t.shareAction });
+  expect(button.nextElementSibling).toBe(within(result).getByRole('button', { name: t.close }));
+  expect(button).toHaveTextContent(/^$/);
+  fireEvent.click(button);
+  await waitFor(() => expect(button).toBeEnabled());
+  expect(renderAchievementCard).not.toHaveBeenCalled();
+  const artwork = within(result).getByRole('img');
+  const source = decodeURIComponent(drawImage.mock.calls[0][0].src.split(',')[1]);
+  expect(new DOMParser().parseFromString(source, "image/svg+xml").documentElement.localName).toBe("svg");
+  expect(source).toBe(new XMLSerializer().serializeToString(artwork));
+  expect(artwork).toHaveTextContent('+5 kg');
+  expect(artwork).toHaveTextContent('3 × 85 kg');
+  expect(artwork).toHaveTextContent('80 kg');
+  expect(platform === 'download' ? download : send).toHaveBeenCalledTimes(1);
+  if (native) expect(Filesystem.writeFile).toHaveBeenCalledWith(expect.objectContaining({ data: 'YWJj' }));
+  if (platform === 'web') expect(send.mock.calls[0][0].files[0].type).toBe('image/png');
+  expect(result).toBeVisible();
+  expect(button).toBeEnabled();
+  expect(screen.queryByAltText(t.sharePreviewAlt)).toBeNull();
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+test.each(['en', 'nl', 'ca'])('Android previews current plans and shares future plans directly in %s', async language => {
+  const { CurrentWorkout } = await import('./App');
+  const t = translations[language];
+  Capacitor.getPlatform.mockReturnValue('android');
+  Capacitor.isNativePlatform.mockReturnValue(true);
+  Filesystem.writeFile.mockResolvedValue({ uri: 'file:///cache/card.png' });
+  Share.share.mockRejectedValueOnce(new Error('Share canceled')).mockRejectedValueOnce(new Error('Unavailable'));
+  const preview = vi.fn();
+  const workout = { type: 'training', number: 2, exerciseNotes: { Bench: 'PRIVATE' },
+    lifts: [{ lift: 'Bench', warmups: [{ weight: 20, reps: 8 }], sets: [{ reps: 3, weight: 85 }] }],
+    accessories: [{ nameKey: 'sidePlank', perSide: true, done: [false, false], bodyweight: true, durationSeconds: 30 }] };
+  const view = future => <CurrentWorkout t={t} currentCycle={1} totalWorkouts={12} language={language}
+    trainingModel="smart" workout={workout} isReadOnly={future} history={[]} scheduledDateKey="2027-01-03"
+    weightUnit="kg" onShareWorkoutCard={preview} />;
+  const { rerender } = render(view(false));
+  const button = () => screen.getByRole('button', { name: t.shareWorkoutPlan });
+  expect(button().textContent).toBe(t.shareAction);
+  fireEvent.click(button());
+  expect(preview).toHaveBeenCalledTimes(1);
+  expect(Share.share).not.toHaveBeenCalled();
+  rerender(view(true));
+  expect(button().textContent).toBe(t.shareWorkoutPlan);
+  fireEvent.click(button());
+  fireEvent.click(button());
+  await waitFor(() => expect(button()).toBeEnabled());
+  expect(Share.share).toHaveBeenCalledTimes(1);
+  expect(preview).toHaveBeenCalledTimes(1);
+  const plan = renderAchievementCard.mock.calls[0][0];
+  expect(plan).toEqual(preview.mock.calls[0][0]);
+  expect(plan.subtitle).toContain('2027');
+  expect(plan.rows).toHaveLength(2);
+  expect(JSON.stringify(plan)).not.toMatch(/PRIVATE|20 kg/);
+  expect(screen.queryByRole('alert')).toBeNull();
+  fireEvent.click(button());
+  expect(await screen.findByRole('alert')).toHaveTextContent(t.shareError);
 });

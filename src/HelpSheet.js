@@ -45,7 +45,7 @@ export default function HelpSheet({ t, title, children, moreLabel, icon, trigger
   );
 }
 
-export function AppSheet({ t, closeLabel = t.close, title, trigger, panelId, setOpen, children, back = false, route = false }) {
+export function AppSheet({ t, action, closeLabel = t.close, title, trigger, panelId, setOpen, children, back = false, route = false }) {
   const dialog = useRef(null);
   useLayoutEffect(() => {
     if (!dialog.current) return;
@@ -75,7 +75,7 @@ export function AppSheet({ t, closeLabel = t.close, title, trigger, panelId, set
         const rect = event.currentTarget.getBoundingClientRect();
         if (event.clientY < rect.top || event.clientY > rect.bottom || event.clientX < rect.left || event.clientX > rect.right) setOpen(false);
       }}>
-      <SheetHeader back={back} heading="h2" headingId={panelId + '-heading'} title={title}
+      <SheetHeader action={action} back={back} heading="h2" headingId={panelId + '-heading'} title={title}
         closeLabel={closeLabel} onClose={() => setOpen(false)} />
       <div className="focus-content">
         {children}

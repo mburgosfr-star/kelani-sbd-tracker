@@ -41,3 +41,19 @@ export async function fetchChannelReleaseVersion(channel, fetchVersion = fetchLa
 export async function requestPlayReview() {
   await DistributionChannel.requestReview();
 }
+
+export async function checkPlayUpdate() {
+  if (webPreviewChannel() === 'play') {
+    return new URLSearchParams(window.location.search).get('previewAvailable') === '1';
+  }
+  if (Capacitor.getPlatform() !== 'android') throw new Error('Play updates require Android');
+  let timeout;
+  const result = await Promise.race([
+    DistributionChannel.checkPlayUpdate(),
+    new Promise((_, reject) => {
+      timeout = setTimeout(() => reject(new Error('Google Play check timed out')), 15000);
+    }),
+  ]).finally(() => clearTimeout(timeout));
+  if (typeof result?.available !== 'boolean') throw new Error('Unknown Play update status');
+  return result.available;
+}

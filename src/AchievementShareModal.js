@@ -5,13 +5,29 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { Filesystem, Directory } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
-import { achievementShareText, renderAchievementCard } from './achievementShare';
+import { KELANI_DOWNLOAD_URL, achievementShareText, renderAchievementCard } from './achievementShare';
 
-export async function shareAchievementImage(card, image) {
+export async function shareAppLink() {
+  const link = { url: KELANI_DOWNLOAD_URL };
+  if (Capacitor.isNativePlatform()) await Share.share(link);
+  else if (navigator.share && (!navigator.canShare || navigator.canShare(link))) await navigator.share(link);
+  else {
+    await navigator.clipboard.writeText(link.url);
+    return 'copied';
+  }
+  return 'shared';
+}
+
+export function shareCancelled(err) {
+  return err?.name === 'AbortError' || /cancel|dismiss/i.test(err?.message || '');
+}
+
+export async function shareAchievementImage(card, image, signal) {
   const text = achievementShareText(card);
   if (Capacitor.isNativePlatform()) {
     // Reuse one app-private cache file, never a backup or public storage path.
     const result = await Filesystem.writeFile({ path: 'kelani-achievement.png', data: image.split(',')[1], directory: Directory.Cache });
+    if (signal?.aborted) return 'cancelled';
     await Share.share({ title: card.title, text, files: [result.uri], dialogTitle: card.title });
     return 'shared';
   }
@@ -30,7 +46,41 @@ export async function shareAchievementImage(card, image) {
   return 'saved';
 }
 
+export function useDirectShare() {
+  const pending = React.useRef(null);
+  const [sharing, setSharing] = React.useState(false);
+  const [failed, setFailed] = React.useState(false);
+  React.useEffect(() => () => pending.current?.abort(), []);
+  const resetShare = React.useCallback(() => {
+    pending.current?.abort();
+    pending.current = null;
+    setSharing(false);
+    setFailed(false);
+  }, []);
+  async function shareDirect(next, render = renderAchievementCard) {
+    if (pending.current) return;
+    setFailed(false);
+    const task = new AbortController();
+    pending.current = task;
+    setSharing(true);
+    try {
+      const image = await render(next);
+      if (!task.signal.aborted) await shareAchievementImage(next, image, task.signal);
+    } catch (error) {
+      if (!task.signal.aborted && !shareCancelled(error)) setFailed(true);
+    } finally {
+      if (pending.current === task) {
+        pending.current = null;
+        setSharing(false);
+      }
+    }
+  }
+  return { shareDirect, resetShare, sharing, failed };
+}
+
 export default function AchievementShareModal({ card, t, onClose, Modal, buttonStyle, nested = false }) {
+  const title = card.kind === 'about' ? t.strengthRecordsTitle
+    : card.kind === 'consistency' ? t.streakTitle : card.title || t.sharePreviewTitle;
   const dialogRef = useRef(null);
   useEffect(() => {
     const previous = document.activeElement;
@@ -38,7 +88,7 @@ export default function AchievementShareModal({ card, t, onClose, Modal, buttonS
     return () => { if (previous?.isConnected) previous.focus(); };
   }, []);
   return <Modal onClose={onClose} zIndex={750}>
-    <div ref={dialogRef} className="achievement-preview" role="dialog" aria-modal="true" aria-label={t.sharePreviewTitle} tabIndex={-1}
+    <div ref={dialogRef} className="achievement-preview" role="dialog" aria-modal="true" aria-label={title} tabIndex={-1}
       style={{ outline: 'none', textAlign: 'center' }} onKeyDown={event => {
         if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onClose(); }
         if (event.key === 'Tab') {
@@ -48,13 +98,13 @@ export default function AchievementShareModal({ card, t, onClose, Modal, buttonS
           else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
         }
       }}>
-    <SheetHeader back={nested} title={t.sharePreviewTitle} closeLabel={nested ? t.back : t.close} onClose={onClose} />
-    <SharePreview card={card} t={t} buttonStyle={buttonStyle} />
+    <SharePreview card={card} t={t} buttonStyle={buttonStyle}
+      header={{ back: nested, title, closeLabel: nested ? t.back : t.close, onClose }} />
     </div>
   </Modal>;
 }
 
-export function SharePreview({ card, t, buttonStyle }) {
+export function SharePreview({ card, t, buttonStyle, header, renderSheet }) {
   const [image, setImage] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -74,16 +124,13 @@ export function SharePreview({ card, t, buttonStyle }) {
       const result = await shareAchievementImage(card, image);
       if (result === 'saved') setNotice(t.shareImageSaved);
     } catch (err) {
-      if (err?.name !== 'AbortError' && !/cancel|dismiss/i.test(err?.message || '')) setError(t.shareError);
+      if (!shareCancelled(err)) setError(t.shareError);
     } finally { setBusy(false); }
   }
-  return <>
+  const action = <WorkoutShareButton disabled={!image || busy} onClick={share} label={t.shareAction} />;
+  const content = <>
     {image && <img className="share-card-preview" src={image}
       alt={card.kind === 'medal' ? card.rows[0].value + ' · ' + card.rows[0].label : t.sharePreviewAlt} />}
-    <div className="share-preview-actions">
-      <a href={card.url} target="_blank" rel="noopener noreferrer">{card.downloadLabel}</a>
-      <WorkoutShareButton disabled={!image || busy} onClick={share}>{t.shareAction}</WorkoutShareButton>
-    </div>
     {error && <p role="alert">{error}</p>}
     {notice && <p role="status">{notice}</p>}
     {notice && <div style={{ marginTop: 8, display: 'flex', justifyContent: 'center' }}><button type="button" style={buttonStyle('secondary', '0')} onClick={async () => {
@@ -91,4 +138,6 @@ export function SharePreview({ card, t, buttonStyle }) {
       catch { setError(t.shareCopyError); }
     }}>{t.shareCopyLink}</button></div>}
   </>;
+  if (renderSheet) return renderSheet(action, content);
+  return <>{header && <SheetHeader {...header} action={action} />}{content}</>;
 }

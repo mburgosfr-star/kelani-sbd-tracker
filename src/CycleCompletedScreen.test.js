@@ -13,7 +13,7 @@ test.each(['en', 'nl', 'ca'])('cycle review in %s offers sharing without a separ
   const t = translations[language];
   const onShare = vi.fn();
   render(<CycleCompletedScreen history={[]} currentCycle={2} t={t} weightUnit="kg" theme={theme}
-    header={<h2>{t.cycleCompleted}</h2>} buttonStyle={() => ({})}
+    header={<h2>{t.cycleCompleted}</h2>}
     onShare={onShare} />);
   expect(screen.getByRole('heading', { name: t.cycleCompleted })).toBeInTheDocument();
   expect(screen.queryByText(t.restDayCompletedSaved)).not.toBeInTheDocument();
@@ -21,6 +21,20 @@ test.each(['en', 'nl', 'ca'])('cycle review in %s offers sharing without a separ
   fireEvent.click(screen.getByRole('button', { name: t.shareCycle }));
   expect(onShare).toHaveBeenCalledOnce();
   expect(screen.queryByRole('button', { name: t.startNewCycle })).not.toBeInTheDocument();
+});
+
+test.each(['en', 'nl', 'ca'])('cycle and meet sharing are separate actions in %s', language => {
+  const t = translations[language];
+  const cycle = vi.fn();
+  const meet = vi.fn();
+  render(<CycleCompletedScreen history={[]} currentCycle={2} t={t} weightUnit="kg" theme={theme}
+    onShare={cycle} onShareMeet={meet} />);
+  fireEvent.click(screen.getByRole('button', { name: t.shareMeetResults }));
+  expect(meet).toHaveBeenCalledOnce();
+  expect(cycle).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: t.shareCycle }));
+  expect(cycle).toHaveBeenCalledOnce();
+  expect(meet).toHaveBeenCalledOnce();
 });
 
 test('finishing the last day without a meet opens the cycle review directly', async () => {

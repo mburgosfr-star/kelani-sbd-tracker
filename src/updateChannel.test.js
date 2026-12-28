@@ -1,10 +1,10 @@
 import { vi } from 'vitest';
-import { initialUpdateChannel, resolveUpdateChannel, fetchChannelReleaseVersion } from './updateChannel';
+import { checkPlayUpdate, initialUpdateChannel, resolveUpdateChannel, fetchChannelReleaseVersion } from './updateChannel';
 
-const native = vi.hoisted(() => ({ platform: 'android', getChannel: vi.fn() }));
+const native = vi.hoisted(() => ({ platform: 'android', getChannel: vi.fn(), check: vi.fn() }));
 vi.mock('@capacitor/core', () => ({
   Capacitor: { getPlatform: () => native.platform },
-  registerPlugin: () => ({ getChannel: native.getChannel }),
+  registerPlugin: () => ({ getChannel: native.getChannel, checkPlayUpdate: native.check }),
 }));
 
 beforeEach(() => {
@@ -64,4 +64,16 @@ test('local preview cannot override native or production installation detection'
   vi.stubEnv('DEV', false);
   expect(initialUpdateChannel()).toBe('direct');
   await expect(resolveUpdateChannel()).resolves.toBe('direct');
+});
+
+test('Play requires a definite answer and times out without an APK fallback', async () => {
+  native.check.mockResolvedValueOnce({ available: true }).mockResolvedValueOnce({ available: false })
+    .mockResolvedValueOnce({}).mockReturnValueOnce(new Promise(() => {}));
+  await expect(checkPlayUpdate()).resolves.toBe(true);
+  await expect(checkPlayUpdate()).resolves.toBe(false);
+  await expect(checkPlayUpdate()).rejects.toThrow('Unknown');
+  vi.useFakeTimers();
+  const timeout = expect(checkPlayUpdate()).rejects.toThrow('timed out');
+  await vi.advanceTimersByTimeAsync(15000);
+  await timeout;
 });

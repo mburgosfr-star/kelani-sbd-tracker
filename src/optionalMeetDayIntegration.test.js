@@ -42,11 +42,18 @@ test.each([false, true])('onboarding saves the meet and taper choice (%s)', asyn
     fireEvent.change(screen.getByRole('spinbutton', { name: `${lift} Weight` }), { target: { value: weight } });
   }
   fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+  expect(screen.getByRole('combobox', { name: 'Training approach' })).toHaveAccessibleDescription('Focus on maximum strength.');
   fireEvent.change(screen.getByRole('combobox', { name: 'Training approach' }), { target: { value: 'powerbuilding' } });
+  expect(screen.getByText('Combine strength training with extra volume for muscle growth.')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Progressive SBD Route' }));
+  expect(screen.queryByRole('combobox', { name: 'Training approach' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Balanced SBD Route' }));
+  expect(screen.getByRole('combobox', { name: 'Training approach' })).toHaveValue('powerbuilding');
   const checkbox = screen.getByRole('checkbox', { name: 'Include meet day and taper week' });
   expect(checkbox).not.toBeChecked();
   if (enabled) fireEvent.click(checkbox);
   fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+  expect(screen.getByText('Powerbuilding')).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Start training' }));
   await waitFor(() => expect(readProfile(localStorage)?.workoutSetup.meetDayEnabled).toBe(enabled));
   expect(readProfile(localStorage).inProgress.workouts.some(workout => workout.type === 'meet')).toBe(enabled);
@@ -61,7 +68,9 @@ test('Settings changes approach and retains it in backups and reload', async () 
   const view = render(<App />);
   fireEvent.click(await screen.findByRole('button', { name: 'Settings' }, { timeout: 5000 }));
   fireEvent.click(screen.getByRole('button', { name: 'Training route', description: 'Balanced SBD Route' }));
+  expect(screen.getByRole('combobox', { name: 'Training approach' })).toHaveAccessibleDescription('Focus on maximum strength.');
   fireEvent.change(screen.getByRole('combobox', { name: 'Training approach' }), { target: { value: 'powerbuilding' } });
+  expect(screen.getByText('Combine strength training with extra volume for muscle growth.')).toBeVisible();
   await waitFor(() => expect(readProfile(localStorage).workoutSetup.trainingApproach).toBe('powerbuilding'));
   const saved = readProfile(localStorage);
   expect(validateImportedBackup(buildBackupPayload(saved))).toBe(true);

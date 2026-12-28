@@ -22,6 +22,7 @@ export function buildAchievementCard({ kind = 'about', variant = 'standard', rep
     const record = (label, gain) => Number.isFinite(gain) && gain > 0
       ? { label, gain: `+${formatEstimatedWeightFromKg(gain, weightUnit)}` } : null;
     dashboardSummary = {
+      heading: t.strengthRecordsTitle,
       columns: [t.oneRM, t.e1RM],
       tiles: ['Squat', 'Bench', 'Deadlift', 'Total'].map(lift => {
         const metrics = lift === 'Total' ? dashboard?.total : dashboard?.lifts?.[lift];
@@ -550,10 +551,23 @@ export async function renderAchievementCard(card) {
     return canvas.toDataURL('image/png');
   }
 
-  // The same compact brand/context header across the other shared results.
-  commands.push(() => ctx.drawImage(logo, 484, 32, 112, 112));
-  text('Kelani', 540, 160, 44, ink, width);
   let y = 232;
+  if (card.dashboardSummary) {
+    commands.push(() => {
+      const glow = ctx.createRadialGradient(540, 80, 0, 540, 80, 910);
+      glow.addColorStop(0, '#502815');
+      glow.addColorStop(1, '#0d0c0b');
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      box(52, 40, 100, 100, 24, '#23201c', '#57432f');
+      ctx.drawImage(logo, 58, 46, 88, 88);
+    });
+    text('Kelani', 176, 61, 46, ink, 180, 'left');
+    y = 166 + text(card.dashboardSummary.heading, 1028, 61, 46, '#ffb369', 650, 'right');
+  } else {
+    commands.push(() => ctx.drawImage(logo, 484, 32, 112, 112));
+    text('Kelani', 540, 160, 44, ink, width);
+  }
   if (card.context?.length) y += text(card.context.join(' · '), 540, y, 34, '#ffd166') + 22;
   rule(y); y += 34;
   if (!card.dashboardSummary) {
@@ -582,7 +596,7 @@ export async function renderAchievementCard(card) {
         + valueHeights.reduce((sum, valueHeight, row) => sum + valueHeight + recordHeights[row], 0) + 16;
       pair.forEach((tile, column) => {
         const x = left + column * (tileWidth + gap);
-        commands.push(() => box(x, top, tileWidth, tileHeight, 26, '#211a16', '#574134'));
+        commands.push(() => box(x, top, tileWidth, tileHeight, 30, index === 2 && column === 1 ? '#302212' : '#211a16', tile.color + '80'));
         text(tile.label, x + padding, top + padding, 55, tile.color, innerWidth, 'left');
         let rowTop = top + padding + headerHeight;
         columns.forEach((label, row) => {
