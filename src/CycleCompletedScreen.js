@@ -1,10 +1,19 @@
 import { responsiveFontSize } from './responsiveTypography';
 import React, { useMemo } from 'react';
+import { WorkoutShareButton } from './CompletionVolume';
 import { buildCycleReview, cycleHighlights } from './cycleReview';
 import { formatWeightFromKg, formatEstimatedWeightFromKg } from './workoutUnits';
 
+export function ResultShareActions({ t, onShareCycle, onShareMeet }) {
+  if (!onShareCycle && !onShareMeet) return null;
+  return <div className="kelani-button-grid recap-share-action result-share-actions">
+    {onShareCycle && <WorkoutShareButton onClick={onShareCycle}>{t.shareCycle}</WorkoutShareButton>}
+    {onShareMeet && <WorkoutShareButton onClick={onShareMeet}>{t.shareMeetResults}</WorkoutShareButton>}
+  </div>;
+}
+
 export default function CycleCompletedScreen({ history, currentCycle, t, weightUnit, theme, header,
-  containerStyle, contentStyle, buttonStyle, onShare }) {
+  containerStyle, contentStyle, onShareMeet, onShare }) {
   const review = useMemo(() => buildCycleReview(history, currentCycle), [history, currentCycle]);
   const label = lift => ({ Squat: t.squat, Bench: t.bench, Deadlift: t.deadlift })[lift];
   const color = lift => ({ Squat: theme.red, Bench: theme.primary, Deadlift: theme.yellow })[lift];
@@ -27,13 +36,13 @@ export default function CycleCompletedScreen({ history, currentCycle, t, weightU
         <div className="kelani-cycle-review" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', minWidth: 0, alignContent: 'start', gap: 10 }}>
           <section style={{ ...panel, background: 'linear-gradient(145deg,#352111,#14110f)', borderColor: theme.primary, textAlign: 'center' }}>
             <strong style={{ color: theme.primary }}>{t.cycle} {review.cycle}</strong>
-            <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 12, margin: '12px 0' }}>
-              {cycleHighlights(review, t).map(stat => <div key={stat.label} style={{ flex: '1 1 98px', fontSize: responsiveFontSize(13) }}>
-                <strong style={{ display: 'block', fontSize: responsiveFontSize(22), color: theme.yellow }}>{stat.value}</strong>{stat.label}
+            <div className="cycle-highlights">
+              {cycleHighlights(review, t).map(stat => <div key={stat.label}>
+                <strong>{stat.value}</strong>{stat.label}
               </div>)}
             </div>
-            <button type="button" onClick={onShare} style={buttonStyle('primary', '0 auto')}>{t.shareCycle}</button>
           </section>
+          <ResultShareActions t={t} onShareCycle={onShare} onShareMeet={onShareMeet} />
           <section style={panel}>
             <h3 style={{ fontSize: responsiveFontSize(17), margin: '0 0 8px', textAlign: 'center', color: theme.primary }}>{t.cycleReviewResults}</h3>
             <p style={{ fontSize: responsiveFontSize(12), color: theme.muted, margin: '0 0 10px', textAlign: 'center' }}>{t.cycleReviewComparison}</p>

@@ -144,15 +144,15 @@
   align-items: baseline;
   flex-wrap: wrap;
   gap: 4px 10px;
-  margin: 10px 0 16px;
+  margin: 0 0 6px;
   color: #cec6be;
   font-size: 15px;
 }
 .route-level strong { color: #ff9a51; }
-.route-fields { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+.route-fields { display: grid; gap: 6px; grid-template-columns: minmax(0, 1fr); }
 .route-fields > label:first-child { margin: 0 !important; }
 .route-fields select {
-  min-height: 48px !important;
+  min-height: 44px !important;
   background: #191716 !important;
   border: 1px solid #806e60 !important;
   border-radius: 9px !important;
@@ -162,19 +162,23 @@
 .welcome-route .route-heading { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .welcome-route .route-heading .note-trigger { flex: 0 0 44px; min-height: 44px; display: grid; place-items: center; padding: 0; border: 0; background: transparent; cursor: pointer; }
 .welcome-route .route-heading h1 { font-size: clamp(22px, 6vw, 28px); }
-.welcome-route .route-level { margin-block: 4px 12px; }
-.welcome-route .route-fields .route-counts { margin-top: 8px; padding-block: 8px; }
-.welcome-route .route-fields { gap: 10px; }
+.welcome-route .name-track { margin-bottom: 6px; }
+.welcome-route .auth-footer { padding-top: 8px; }
+.welcome-route .route-options { gap: 6px; }
+.welcome-route strong + .route-options { margin-top: 5px; }
+.welcome-route .route-options button[data-kelani-button-size] { min-height: 44px; }
+.welcome-route .route-counts { margin-top: 6px; padding-block: 6px; row-gap: 3px; }
+.welcome-route .route-lift-count {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: baseline;
+  gap: 2px 5px;
+}
+.welcome-route .route-lift-count b { font-size: 16px; }
 .route-fields small { font-size: 14px; line-height: 1.35; color: #cec6be; }
 .route-fields .auth-remember { font-weight: 600; min-height: 44px; }
 .route-fields .auth-remember input { flex-shrink: 0; }
-
-@media (max-height: 760px) {
-  .welcome-route .route-fields { gap: 8px; }
-  .welcome-route .route-level { margin-block: 6px 10px; }
-  .welcome-route .name-track { margin-bottom: 12px; }
-  .welcome-route .auth-footer { padding-top: 10px; }
-}
 
 .welcome-plan .name-track span { background: #ff9a51; }
 .plan-summary {
@@ -243,7 +247,7 @@
 
 /* Keep navigation reachable while the route options scroll independently. */
 .welcome-route header, .welcome-route .auth-footer { flex: none; }
-.welcome-route form { flex: 1 1 0; min-height: 0; }
+.welcome-route form { flex: 1 1 0; min-height: 0; padding-top: clamp(8px, 1.4dvh, 16px); }
 .welcome-route .route-fields {
   min-height: 0;
   overflow-y: auto;

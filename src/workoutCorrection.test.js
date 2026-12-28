@@ -102,10 +102,11 @@ test('Program correction persists through reload and leaves a started workout un
   const volume = within(dialog).getByRole('table', { name: t.statsVolume });
   const share = within(dialog).getByRole('button', { name: t.shareWorkout });
   expect(volume).not.toContainElement(share);
-  expect(volume.nextElementSibling).toContainElement(share);
+  expect(share.nextElementSibling).toBe(within(dialog).getByRole('button', { name: t.close }));
+  expect(share).toHaveTextContent(/^$/);
   for (const action of ['arrow', 'Escape', 'android']) {
     fireEvent.click(within(dialog).getByRole('button', { name: t.shareWorkout }));
-    const preview = screen.getByRole('dialog', { name: t.sharePreviewTitle });
+    const preview = screen.getByRole('dialog', { name: t.workoutCompleted });
     const back = within(preview).getByRole('button', { name: t.back });
     expect(back.closest('header')).toHaveAttribute('data-back', 'true');
     if (action === 'arrow') fireEvent.click(back);

@@ -30,7 +30,7 @@ See the [user guide](docs/user-guide.md) for training rules and settings.
 <details>
 <summary>View Dashboard, Program, Workout and Statistics</summary>
 
-Version 2.0.63, with fictional demo data.
+Kelani 2.15.0 with fictional training data.
 
 | Dashboard | Program |
 |---|---|
@@ -44,7 +44,7 @@ Version 2.0.63, with fictional demo data.
 
 ## Privacy
 
-Core training works offline. On builds that offer Kelani Account, you can optionally synchronize your profile. Kelani has no automatic analytics. Optional calendar events may sync through your selected calendar provider; optional update checks contact GitHub. You choose whether to export or share data. Read the [privacy policy](docs/privacy-policy.md).
+Core training works offline. On builds that offer Kelani Account, you can optionally synchronize your profile. Kelani has no automatic analytics. Optional calendar events may sync through your selected calendar provider; Play installations check Google Play for updates by default. Direct installations can opt into GitHub checks. You choose whether to export or share data. Read the [privacy policy](docs/privacy-policy.md).
 
 ## Help and Contribute
 

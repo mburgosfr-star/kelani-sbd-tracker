@@ -121,7 +121,7 @@ export function RepTotals({ rows, t, unit }) {
   </section>;
 }
 
-export default function LiftRepRecords({ best, t, weightUnit, onShare }) {
+export default function LiftRepRecords({ best, t, weightUnit, onShare, sharing = false }) {
   if (!best.length) return <p>{t.guideNoSets}</p>;
   return <section className="lift-rep-bests">
     <h3>{t.guideRepBests}</h3>
@@ -131,7 +131,7 @@ export default function LiftRepRecords({ best, t, weightUnit, onShare }) {
           <dt>{reps} × {formatWeightFromKg(weight, weightUnit)}</dt>
           <dd>
             <span>{t.cycle} {getEntryCycle(entry)} · {t.workout} {getEntryWorkoutNumber(entry)}</span>
-            {onShare && <WorkoutShareButton
+            {onShare && <WorkoutShareButton disabled={sharing}
               label={[t.shareAction, t[entry.lift.toLowerCase()], reps + ' × ' + formatWeightFromKg(weight, weightUnit)].join(' · ')}
               onClick={() => onShare({ lift: entry.lift, reps, weight, benchmark })} />}
           </dd>

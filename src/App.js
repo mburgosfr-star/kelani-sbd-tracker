@@ -1,7 +1,7 @@
 import { Trophy } from './TrainingAchievements';
 import WorkoutRecap from './WorkoutRecap';
 import LiftRepRecords, { bestGuideSets, guideSessions, previousLiftSessions, isExerciseGuideAvailableForLiftBlock } from './LiftRepRecords';
-import CompletionVolume, { WorkoutShareButton } from './CompletionVolume';
+import CompletionVolume, { WorkoutShareButton, buildVolumeCard } from './CompletionVolume';
 import { finishVariants } from './variantSnapshot';
 import VariantPicker from './VariantPicker';
 import { canReplaceLift, replaceLift } from './variantLoads';
@@ -39,9 +39,10 @@ import { responsiveFontSize } from './responsiveTypography';
 import { getDesktopBridge, isDesktopRuntime, DESKTOP_AUTOMATIC_BACKUP_PATH } from './desktopRuntime';
 import { BOTTOM_NAV_SPACE, APP_HEADER_SPACE, NAV_DIVIDER_INSET, SCREEN_HORIZONTAL_INSET, SCREEN_VERTICAL_INSET, screenContentPadding } from './appChromeLayout';
 import { WORKOUT_GRID_COLUMNS } from './workoutGridPolicy';
-import CycleCompletedScreen from './CycleCompletedScreen';
-import AchievementShareModal from './AchievementShareModal';
-import { buildAchievementCard } from './achievementShare';
+import CycleCompletedScreen, { ResultShareActions } from './CycleCompletedScreen';
+import { RepCelebration, exportCelebration } from './RepCelebration';
+import AchievementShareModal, { shareAppLink, shareCancelled, useDirectShare } from './AchievementShareModal';
+import { buildAchievementCard, KELANI_DOWNLOAD_URL } from './achievementShare';
 import { getSmartIntensityRole, roundBarbellWeight } from './smartFrequencyPolicy';
 import {
   TRAINING_MODELS,
@@ -219,6 +220,7 @@ import {
   readUpdateCheckCache,
   shouldShowUpdateNotice,
 } from './appUpdates';
+import { usePlayUpdates } from './usePlayUpdates';
 import { usePlayReview } from './usePlayReview';
 import { GOOGLE_PLAY_URL, initialUpdateChannel, resolveUpdateChannel, canCheckGitHubUpdates, fetchChannelReleaseVersion } from './updateChannel';
 import {
@@ -4057,10 +4059,10 @@ export function WorkoutEffortSheet({ t, onChoose, onCancel }) {
   </SettingsModal>;
 }
 
-function SettingsModal({ back, title, closeLabel, onClose, children, zIndex, inactive, nested }) {
+function SettingsModal({ back, action, title, closeLabel, onClose, children, zIndex, inactive, nested }) {
   return <SheetOverlay {...{ zIndex, inactive, nested }}>
     <AdaptiveDialogPanel style={settingsModalPanelStyle()}>
-      {title && <SheetHeader back={back} title={title} closeLabel={closeLabel} onClose={onClose} />}
+      {title && <SheetHeader action={action} back={back} title={title} closeLabel={closeLabel} onClose={onClose} />}
       {children}
     </AdaptiveDialogPanel>
   </SheetOverlay>;
@@ -4284,10 +4286,10 @@ export function WhatsNewModal({
   onClose,
 }) {
   const items = [
-    t.whatsNewWorkoutControlsItem,
-    t.whatsNewFixedRestTimerItem,
-    t.whatsNewShareCompletedItem,
-    t.whatsNewSetCorrectionsItem,
+    t.whatsNewDirectSharingItem,
+    t.whatsNewAchievementViewsItem,
+    t.whatsNewRoutePreviewItem,
+    t.whatsNewPlayUpdatesItem,
   ];
 
   return (
@@ -4357,7 +4359,14 @@ export function UpdatesSettingsModal({
 }) {
   const desktop = isDesktopRuntime();
   const directUpdates = !desktop && canCheckGitHubUpdates(updateChannel);
-  const statusText = !directUpdates
+  const play = updateChannel === 'play';
+  const canCheck = directUpdates || play;
+  const disabled = updateChannel === 'pending' || (canCheck && checkStatus === 'checking');
+  const statusText = play && checkStatus === 'playAvailable' ? t.updateAvailableTitle
+    : play && checkStatus === 'checking' ? t.updateChecking
+    : play && checkStatus === 'error' ? t.updateCheckFailed
+    : play && checkStatus === 'upToDate' ? t.updateUpToDate
+    : !directUpdates
     ? (updateChannel === 'pending' ? null : updateChannel === 'play' ? t.updateViaGooglePlay : t.updateChannelUnknown)
     : checkStatus === 'checking'
     ? null
@@ -4392,7 +4401,7 @@ export function UpdatesSettingsModal({
         <p style={{ textAlign: 'center', lineHeight: 1.4 }}>{t.updateViaApple}</p>
       ) : (
         <>
-          {directUpdates && <label style={{
+          {canCheck && <label style={{
             display: 'flex',
             alignItems: 'center',
             gap: 10,
@@ -4414,7 +4423,7 @@ export function UpdatesSettingsModal({
 
           {statusText && <p style={{
             margin: '0 0 12px',
-            color: checkStatus === 'available' ? THEME.green : THEME.text,
+            color: checkStatus === 'available' || checkStatus === 'playAvailable' ? THEME.green : THEME.text,
             fontSize: 13,
             fontWeight: 700,
             lineHeight: 1.3,
@@ -4432,22 +4441,46 @@ export function UpdatesSettingsModal({
           )}
 
           <div className="kelani-button-grid" style={{ marginTop: 14 }}>
+            {play && (checkStatus === 'playAvailable' || checkStatus === 'error') && (
+              <button type="button" onClick={() => onOpenLink(GOOGLE_PLAY_URL)} style={modalActionButtonStyle('primary')}>
+                {checkStatus === 'error' ? t.updateOpenGooglePlay : t.playUpdateAction}
+              </button>
+            )}
             <button
               type="button"
-              onClick={directUpdates ? onCheck : () => onOpenLink(GOOGLE_PLAY_URL)}
-              disabled={updateChannel === 'pending' || (directUpdates && checkStatus === 'checking')}
-              style={{
-                ...modalActionButtonStyle('primary'),
-                opacity: updateChannel === 'pending' || (directUpdates && checkStatus === 'checking') ? 0.65 : 1,
-              }}
+              onClick={canCheck ? onCheck : () => onOpenLink(GOOGLE_PLAY_URL)}
+              disabled={disabled}
+              style={{ ...modalActionButtonStyle(play && checkStatus === 'playAvailable' ? undefined : 'primary'),
+                opacity: disabled ? 0.65 : 1 }}
             >
-              {updateChannel === 'pending' || directUpdates ? t.updateCheckNow : t.updateOpenGooglePlay}
+              {updateChannel === 'pending' || canCheck ? t.updateCheckNow : t.updateOpenGooglePlay}
             </button>
           </div>
         </>
       )}
     </SettingsModal>
   );
+}
+
+export function PlayUpdateNotice({ t, dismiss, openStore }) {
+  const trigger = useRef(document.activeElement);
+  const panelId = React.useId();
+  return <AppSheet t={t} title={t.updateAvailableTitle} trigger={trigger} panelId={panelId} setOpen={dismiss}>
+    <div className="play-update-message">
+      <span aria-hidden="true">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+          strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M12 3v12m-5-5 5 5 5-5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" />
+        </svg>
+      </span>
+      <p>{t.playUpdateMessage}</p>
+    </div>
+    <div className="kelani-button-grid play-update-actions">
+      <button type="button" data-kelani-button-size="contextual" onClick={dismiss}>{t.later}</button>
+      <button type="button" data-kelani-button-size="contextual"
+        onClick={() => { dismiss(); openStore(GOOGLE_PLAY_URL); }}>{t.playUpdateAction}</button>
+    </div>
+  </AppSheet>;
 }
 
 export function UpdateAvailableModal({
@@ -5159,15 +5192,9 @@ export function MilestoneCelebrationModal({
     return `${formatAchievementWeight(achievement.value, weightUnit)} (+${formatAchievementWeight(achievement.gain, weightUnit)})`;
   }
 
-  const actions = [
-    {
-      label: t.shareKelani,
-      onClick: onShare,
-    },
-  ];
-
   return (
     <SettingsModal closeLabel={t.close}
+      action={<WorkoutShareButton label={t.shareMilestone} onClick={onShare} />}
       title={hasLevelMilestone
         ? (t.milestoneLevelTitle)
         : (t.milestoneStrengthTitle)}
@@ -5220,31 +5247,13 @@ export function MilestoneCelebrationModal({
         ))}
       </div>
 
-      <div style={{
-        display: 'grid',
-        gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
-        gap: 8,
-      }}>
-        {actions.map((action, index) => (
-          <div key={action.label} style={index === actions.length - 1 && actions.length % 2 === 1 ? {
-            display: 'grid',
-            gridColumn: '1 / -1',
-            width: 'calc(50% - 4px)',
-            justifySelf: 'center',
-          } : { display: 'grid' }}>
-            <SupportActionButton onClick={action.onClick}>
-              {action.label}
-            </SupportActionButton>
-          </div>
-        ))}
-      </div>
     </SettingsModal>
   );
 }
 
 export function AboutSupportModals({
   newsOpen,
-  t, onShare, shareOpen = false, currentVersion, latestVersion, checkStatus,
+  t, shareOpen = false, currentVersion, latestVersion, checkStatus,
   checkAutomatically, onCheckAutomaticallyChange, onCheck, onOpenWhatsNew,
   onOpenUpdateLink, isOpen, onClose,
   projectOpen, onProjectOpen, onProjectBack, updateChannel = 'direct',
@@ -5259,8 +5268,18 @@ export function AboutSupportModals({
     [t.aboutPackage, 'com.kelani.sbdtracker'],
     [t.aboutSigningSha256, '15d23f2e5ee95ebc2a530b48be6f27dad7a568f722bc819f4571b3470a2ff39d'],
   ];
+  const [linkStatus, setLinkStatus] = useState('');
+  useEffect(() => { if (!isOpen) setLinkStatus(''); }, [isOpen]);
+  async function shareLink() {
+    setLinkStatus('busy');
+    try {
+      setLinkStatus(await shareAppLink());
+    } catch (error) {
+      setLinkStatus(shareCancelled(error) ? '' : 'error');
+    }
+  }
   const actions = [
-    { label: t.shareKelani, onClick: onShare },
+    { label: t.shareKelani, onClick: shareLink, disabled: linkStatus === 'busy' },
     { label: t.emailKelani, onClick: () => openLink('mailto:mburgosfr@gmail.com?subject=Kelani') },
   ];
   const projectLinks = [
@@ -5330,7 +5349,7 @@ export function AboutSupportModals({
               {t.projectAndVerification}
             </button>
             {actions.map(item => (
-              <button key={item.label} type="button" data-kelani-button-size="contextual" onClick={item.onClick}>
+              <button key={item.label} type="button" data-kelani-button-size="contextual" disabled={item.disabled} onClick={item.onClick}>
                 {item.label}
               </button>
             ))}
@@ -5344,6 +5363,8 @@ export function AboutSupportModals({
               </button>
             )}
           </div>
+          {linkStatus === 'copied' && <p role="status">{t.appLinkCopied}</p>}
+          {linkStatus === 'error' && <p role="alert">{t.shareError} <a href={KELANI_DOWNLOAD_URL} target="_blank" rel="noopener noreferrer">{KELANI_DOWNLOAD_URL}</a></p>}
         </UpdatesSettingsModal>
       )}
     </>
@@ -6675,27 +6696,33 @@ function RepRecordSheet({ block, index, logged, history, weightUnit, t, clearLog
   const next = repOpportunity(block, index, best);
   const [dismissed, setDismissed] = useState(null);
   const key = next && JSON.stringify([lift, index, next.reps, next.weight, next.benchmark]);
-  const [preview, setPreview] = useState(null);
+  const artwork = useRef(null);
+  const { shareDirect, resetShare, sharing, failed } = useDirectShare();
+  useEffect(() => { resetShare(); }, [logged, resetShare]);
+  function shareWon() {
+    const card = buildAchievementCard({ kind: 'repRecord', repRecord: logged, t, weightUnit });
+    return shareDirect(card, () => exportCelebration(artwork.current));
+  }
   const won = Boolean(logged);
   const record = logged || (key !== dismissed && next);
   if (!record) return null;
-  if (won && preview?.result === logged) {
-    return <AchievementShareModal nested card={preview.card} t={t} onClose={() => setPreview(null)}
-      Modal={SettingsModal} buttonStyle={compactModalActionButtonStyle} />;
-  }
   const { reps, weight, benchmark } = record;
   return (
     <SheetOverlay zIndex={950}>
       <AdaptiveDialogPanel key={won ? 'won' : key} role="dialog" aria-modal="true"
         aria-labelledby="rep-record-heading" style={settingsModalPanelStyle()}>
-        <SheetHeader headingId="rep-record-heading" title={won ? t.repRecordWon : t.repRecordChance}
-          closeLabel={t.close} onClose={won ? clearLogged : () => setDismissed(key)} />
-        <div className="rep-moment" data-won={won}>
+        <SheetHeader action={won && <WorkoutShareButton label={t.shareAction} disabled={sharing} onClick={shareWon} />}
+          headingId="rep-record-heading" title={won ? t.repRecordWon : t.repRecordChance}
+          closeLabel={t.close} onClose={won ? () => { resetShare(); clearLogged(); } : () => setDismissed(key)} />
+        {won ? <RepCelebration artwork={artwork} lift={workoutLiftBlockLabel({ lift: record.lift }, t)}
+          result={reps + ' × ' + formatWeightFromKg(weight, weightUnit)}
+          previous={t.repPrevious + ' ' + formatWeightFromKg(benchmark, weightUnit)}
+          gain={'+' + formatWeightFromKg(weight - benchmark, weightUnit)} />
+          : <div className="rep-moment">
           <div className="rep-emblem" aria-hidden="true">
             <svg viewBox="0 0 32 32" width="36" height="36" fill="none" stroke="currentColor"
               strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
-              {won ? <path d="M8 4h16v7a8 8 0 0 1-16 0zM8 6H3q0 10 7 10M24 6h5q0 10-7 10M16 19v7m-6 2h12" />
-                : <path d="M4 23l8-8 5 5L28 8M18 8h10v10" />}
+              <path d="M4 23l8-8 5 5L28 8M18 8h10v10" />
             </svg>
           </div>
           <strong>{workoutLiftBlockLabel({ lift: record.lift }, t)}</strong>
@@ -6704,12 +6731,8 @@ function RepRecordSheet({ block, index, logged, history, weightUnit, t, clearLog
             <span>{t.repPrevious} <b>{formatWeightFromKg(benchmark, weightUnit)}</b></span>
             <strong>+{formatWeightFromKg(weight - benchmark, weightUnit)}</strong>
           </div>
-        </div>
-        {won && <div className="rep-share">
-          <WorkoutShareButton label={t.shareAction} onClick={() => setPreview({
-            result: logged, card: buildAchievementCard({ kind: 'repRecord', repRecord: logged, t, weightUnit }),
-          })}>{t.shareAction}</WorkoutShareButton>
         </div>}
+        {won && failed && <p role="alert">{t.shareError}</p>}
       </AdaptiveDialogPanel>
     </SheetOverlay>
   );
@@ -7804,6 +7827,8 @@ function FooterIcon({ name }) {
     cancel: 'M5 5l14 14M19 5L5 19',
     activate: 'M6 4l13 8-13 8z',
     view: 'M2 12Q12 -3 22 12Q12 27 2 12 M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+    combinations: 'M3 6h4c5 0 5 12 10 12h4m-3-3 3 3-3 3M3 18h4c1.5 0 2.5-1 3.5-2.5m3-7C14.5 7 15.5 6 17 6h4m-3-3 3 3-3 3',
+    editExercises: 'M4 16 16 4a2.8 2.8 0 0 1 4 4L8 20l-5 1zM14 6l4 4',
     restart: 'M3 4v6h6 M3 10a9 9 0 1 1 2 8',
     complete: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M8 12l3 3 5-6',
     load: 'M2 12h20 M3 9v6 M6 6v12 M18 6v12 M21 9v6',
@@ -7831,7 +7856,8 @@ function RestartWorkoutButton({ t, onRestart, onConfirming }) {
     };
   }, [confirming, onConfirming]);
   return <>
-    <button type="button" style={compactModalActionButtonStyle('secondary', 0)}
+    <button type="button" data-kelani-button-size={onConfirming ? 'contextual' : undefined}
+      style={onConfirming ? undefined : compactModalActionButtonStyle('secondary', 0)}
       aria-label={t.restartWorkout} onClick={() => { setConfirming(true); onConfirming?.(true); }}><FooterIcon name="restart" /><span>{onConfirming ? t.restartWorkout : t.footerRestart}</span></button>
     {confirming && <SettingsModal zIndex={700} title={t.restartWorkout} onClose={close}>
       <div role="alertdialog" aria-modal="true" aria-label={t.restartWorkout} aria-describedby="restart-warning">
@@ -8078,8 +8104,10 @@ function ReviewTraining({ t, onShare, ...props }) {
     {open && <SheetOverlay>
       <AdaptiveDialogPanel role="dialog" aria-modal="true" aria-label={t.viewTrainingResult}
         style={{ width: '100%', maxWidth: 500, background: THEME.bg, padding: 14, color: THEME.text }}>
-        <SheetHeader title={t.viewTrainingResult} closeLabel={t.close} onClose={() => setOpen(false)} />
-        <TrainingResult {...props} t={t} onShare={onShare && (card => onShare(card, true))} />
+        <SheetHeader title={t.viewTrainingResult} closeLabel={t.close} onClose={() => setOpen(false)}
+          action={onShare && <WorkoutShareButton label={t.shareWorkout}
+            onClick={() => onShare(buildVolumeCard({ ...props, t, shareWorkout: true }), true)} />} />
+        <TrainingResult {...props} t={t} />
       </AdaptiveDialogPanel>
     </SheetOverlay>}
   </>;
@@ -8103,6 +8131,8 @@ export function CurrentWorkout({
     <ReviewTraining {...{ workout, t, history, language }} cycle={currentCycle} unit={weightUnit}
       variant={effectiveBenchPressVariant} onShare={onShareWorkoutCard} />
   );
+  const { shareDirect: sharePlan, sharing: sharingPlan, failed: planFailed, resetShare: resetPlan } = useDirectShare();
+  useEffect(() => { resetPlan(); }, [currentCycle, workout?.number, scheduledDateKey, isReadOnly, resetPlan]);
   const editableCards = cards && !isReadOnly;
   const tips = editableCards && !workout.completed && onSkipTips;
   const [firstTimerId, setFirstTimerId] = useState(null);
@@ -8226,7 +8256,7 @@ export function CurrentWorkout({
     if (!onShareWorkoutCard || !smartModel || workout.type !== 'training' || workout.completed) return null;
     const date = parseWorkoutDateKey(scheduledDateKey);
     if (!date) return null;
-    function preview() {
+    function share() {
       const groups = getWorkoutPlanGroups(workout, t, weightUnit, effectiveBenchPressVariant);
       const accessories = (workout.accessories || []).flatMap(acc => {
         const name = t[acc.nameKey];
@@ -8237,10 +8267,12 @@ export function CurrentWorkout({
       const dateLabel = new Intl.DateTimeFormat(workoutScheduleLocale(language), {
         weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
       }).format(new Date(date + 'T12:00:00'));
-      onShareWorkoutCard(buildAchievementCard({ kind: 'plan', cycle: currentCycle, workoutNumber: workout.number,
-        t, plan: { groups, accessories, dateLabel } }));
+      const card = buildAchievementCard({ kind: 'plan', cycle: currentCycle, workoutNumber: workout.number,
+        t, plan: { groups, accessories, dateLabel } });
+      if (isReadOnly && Capacitor.getPlatform() === 'android') return sharePlan(card);
+      onShareWorkoutCard(card);
     }
-    return <WorkoutShareButton onClick={preview} label={t.shareWorkoutPlan}>
+    return <WorkoutShareButton disabled={sharingPlan} onClick={share} label={t.shareWorkoutPlan}>
       <span>{isReadOnly ? t.shareWorkoutPlan : t.shareAction}</span>
     </WorkoutShareButton>;
   }
@@ -8948,6 +8980,7 @@ export function CurrentWorkout({
       {!smartModel && isReadOnly && workout.completed && (
         <CompletionVolume onShare={onShareWorkoutCard} workout={workout} history={history} cycle={currentCycle} unit={weightUnit} language={language} t={t} />
       )}
+      {planFailed && <p role="alert">{t.shareError}</p>}
       <WorkoutActions review={review} finishTips={requiredSetsDone && tips} planAction={renderPlanShare()} correctionAction={renderCorrectionAction()} workoutSetup={workoutSetup} onSaveSetup={onSaveSetup} onRestart={onRestart} workout={workout} smartModel={smartModel} isReadOnly={isReadOnly}
         canChangeReturnTraining={canChangeReturnTraining}
         onChooseReturnTraining={onChooseReturnTraining} t={t}>
@@ -9275,6 +9308,7 @@ export function CurrentWorkout({
       {!smartModel && isReadOnly && workout.completed && (
         <CompletionVolume onShare={onShareWorkoutCard} workout={workout} history={history} cycle={currentCycle} unit={weightUnit} language={language} t={t} />
       )}
+      {planFailed && <p role="alert">{t.shareError}</p>}
       <WorkoutActions review={review} finishTips={allDone && allAccessoriesDone && tips} planAction={renderPlanShare()} correctionAction={renderCorrectionAction()} workoutSetup={workoutSetup} onSaveSetup={onSaveSetup} onRestart={onRestart} workout={workout} smartModel={smartModel} isReadOnly={isReadOnly}
         canChangeReturnTraining={canChangeReturnTraining}
         onChooseReturnTraining={onChooseReturnTraining} t={t}>
@@ -9606,16 +9640,21 @@ export function workoutSetupModalButtonStyle(
   };
 }
 
-function TrainingApproachChoice({ value, onChange, t }) {
-  return <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, margin: '8px 0', fontWeight: 600 }}>
-    <span>{t.trainingApproach}</span>
-    <select aria-label={t.trainingApproach} value={value || 'powerlifting'} onChange={event => onChange(event.target.value)}
-      style={{ minHeight: 44, minWidth: 0, maxWidth: '58%', padding: '6px 8px', background: THEME.bg,
-        color: THEME.text, border: `2px solid ${THEME.primary}`, borderRadius: 6, fontSize: 14 }}>
-      <option value="powerlifting">{t.powerliftingApproach}</option>
-      <option value="powerbuilding">{t.powerbuildingApproach}</option>
-    </select>
-  </label>;
+function TrainingApproachChoice({ value, onChange, progressive, t }) {
+  const hintId = React.useId();
+  if (progressive) return <small role="status">{t.progressiveApproachHelp}</small>;
+  return <div style={{ display: 'grid', gap: 4, minWidth: 0 }}>
+    <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, fontWeight: 600 }}>
+      <span>{t.trainingApproach}</span>
+      <select aria-label={t.trainingApproach} aria-describedby={hintId} value={value || 'powerlifting'} onChange={event => onChange(event.target.value)}
+        style={{ minHeight: 44, minWidth: 0, maxWidth: '58%', padding: '6px 8px', background: THEME.bg,
+          color: THEME.text, border: `2px solid ${THEME.primary}`, borderRadius: 6, fontSize: 14 }}>
+        <option value="powerlifting">{t.powerliftingApproach}</option>
+        <option value="powerbuilding">{t.powerbuildingApproach}</option>
+      </select>
+    </label>
+    <small id={hintId} role="status">{value === 'powerbuilding' ? t.powerbuildingApproachHelp : t.powerliftingApproachHelp}</small>
+  </div>;
 }
 
 function MeetDayOption({ enabled, onChange, t }) {
@@ -9860,10 +9899,10 @@ export function WorkoutSetupSection({ onRestart, inWorkout = false, lifts = [], 
       <CombinedExercises draft={draft} lifts={lifts} t={t} onBack={() => setGroup(null)}
         onChange={next => { setPreset('custom'); setDraft(next); }} />, document.body)}
     {open && group == null && <SettingsModal inactive={confirmingRestart} closeLabel={t.close} title={t.workoutSetup} onClose={saveAndClose}>
-      {inWorkout && <p style={{ margin: '0 0 12px' }}>{t.openExerciseChanges}</p>}
+      {inWorkout && <p className="setup-hint">{t.openExerciseChanges}</p>}
       {!inWorkout && isSmartTrainingModel(trainingModel) && <MeetDayOption enabled={draft.meetDayEnabled}
         onChange={meetDayEnabled => setDraft(current => ({ ...current, meetDayEnabled }))} t={t} />}
-      {smart && <label style={{ display: 'grid', gap: 6, marginTop: 12 }}>
+      {smart && <label className="setup-preset">
         {t.exercisePresets}
         <select value={preset} style={{ width: '100%', minHeight: 44, fontSize: 16 }}
           onChange={event => {
@@ -9887,14 +9926,14 @@ export function WorkoutSetupSection({ onRestart, inWorkout = false, lifts = [], 
           </button>
         ))}
       </div>
-      <div className="kelani-button-grid" style={{ marginTop: 14 }}>
+      <div className="kelani-button-grid setup-actions">
         {smart && (draft.preparation.enabled || draft.accessories.enabled) &&
-          <button type="button" style={compactModalActionButtonStyle('secondary')}
-            onClick={() => setGroup('combined')}>{t.combinedExercises}</button>}
-        {groups.length > 0 && <button type="button" style={compactModalActionButtonStyle('secondary')}
-          onClick={() => { setExerciseQuery(''); setSelectedOnly(false); setGroup(0); }}>{t.editExercises}</button>}
+          <button type="button" data-kelani-button-size="contextual"
+            onClick={() => setGroup('combined')}><FooterIcon name="combinations" /><span>{t.combinedExercises}</span></button>}
+        {groups.length > 0 && <button type="button" data-kelani-button-size="contextual"
+          onClick={() => { setExerciseQuery(''); setSelectedOnly(false); setGroup(0); }}><FooterIcon name="editExercises" /><span>{t.editExercises}</span></button>}
       </div>
-      {onRestart && <div className="kelani-button-grid" style={{ marginTop: 14 }}>
+      {onRestart && <div className="kelani-button-grid setup-actions setup-restart">
         <RestartWorkoutButton t={t} onConfirming={setConfirmingRestart}
           onRestart={() => { saveAndClose(); onRestart(); }} />
       </div>}
@@ -9904,10 +9943,11 @@ export function WorkoutSetupSection({ onRestart, inWorkout = false, lifts = [], 
 
 function WeeklyTrainingDays({ max, value, onChange, t, eightDays = false }) {
   const selected = value && value < max ? value : max;
+  const daysLabel = eightDays && selected === max ? t.trainingDaysEight : t.onboardingPlannedDays;
   return <div style={{ display: 'grid', gap: 4 }}>
     <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, fontWeight: 700 }}>
-      {t.onboardingPlannedDays}
-      <select aria-label={t.onboardingPlannedDays} value={selected}
+      {daysLabel}
+      <select aria-label={daysLabel} value={selected}
         onChange={event => {
           const days = Number(event.target.value);
           onChange(days === max ? undefined : days);
@@ -9920,6 +9960,11 @@ function WeeklyTrainingDays({ max, value, onChange, t, eightDays = false }) {
     </label>
     <small style={{ lineHeight: 1.3 }}>{eightDays ? t.progressiveRhythm : t.weeklyTrainingHint.replace('{days}', max)}</small>
   </div>;
+}
+
+function trainingRouteDescription(t, progressive, practical) {
+  if (progressive) return t.trainingFocusProgressiveExplanation;
+  return practical ? t.trainingFocusPracticalExplanation : t.trainingFocusBalancedExplanation;
 }
 
 function TrainingFocusSection({ progression = 'off', onProgression, activeProgram, weeklyTrainingDays, onWeeklyTrainingDays, trainingFocus, onChange, athleteLevel, t, trainingApproach, onChangeApproach }) {
@@ -9954,20 +9999,18 @@ function TrainingFocusSection({ progression = 'off', onProgression, activeProgra
             data-kelani-button-size="contextual"
             onClick={() => { if (!progressive) onProgression(priority); }}>{t.progressiveSbd}</button>
         </div>
-        <p>{progressive ? t.progressiveHelp : practical ? t.trainingFocusPracticalExplanation : t.trainingFocusBalancedExplanation}</p>
+        <p>{trainingRouteDescription(t, progressive, practical)}</p>
         {pending && <p role="status">{t.programQueued}</p>}
       </section>
-      {!progressive && <section>
-        <TrainingApproachChoice value={trainingApproach} onChange={onChangeApproach} t={t} />
-        {trainingApproach === 'powerbuilding' && <p>{t.trainingApproachHelp}</p>}
-      </section>}
+      <section>
+        <TrainingApproachChoice progressive={progressive} value={trainingApproach} onChange={onChangeApproach} t={t} />
+      </section>
       <section>
         <WeeklyTrainingDays eightDays={progressive && athleteLevel === 'superhuman'} max={sessions.length || getSmartIdealNormalTrainingDays({ athleteLevel, trainingFocus: activeFocus })}
           value={weeklyTrainingDays} onChange={onWeeklyTrainingDays} t={t} />
       </section>
       <section>
         <LiftPriorityChoice {...{ athleteLevel, trainingFocus, onChange, t, sessions, progression, onProgression }} />
-        {progression === 'Bench' && <p>{t.progressiveBench}</p>}
       </section>
     </AppSheet>}
   </>;
@@ -10977,7 +11020,10 @@ function LiftPriorityChoice({ athleteLevel, trainingFocus, onChange, t, sessions
   const progressive = sessions.length > 0;
   if (!progressive && athleteLevel === 'superhuman') return <p>{t.priorityMaximum}</p>;
   const { route, priority } = splitFocus(trainingFocus);
-  const counts = progressive ? null : summarizeSmartIdealFrequency(athleteLevel, trainingFocus);
+  const counts = progressive ? sessions : summarizeSmartIdealFrequency(athleteLevel, trainingFocus);
+  const baseline = progressive ? progressiveSessions(athleteLevel, 'none')
+    : summarizeSmartIdealFrequency(athleteLevel, route);
+  const days = (plan, lift) => progressive ? plan.filter(row => row[lift]).length : plan[lift].days;
   return <div role="group" aria-label={t.priorityTitle}>
     <strong>{t.priorityTitle}</strong>
     <div className="route-options">
@@ -10987,10 +11033,18 @@ function LiftPriorityChoice({ athleteLevel, trainingFocus, onChange, t, sessions
           onClick={() => progressive ? onProgression(key) : onChange(combineFocus(route, key))}>{progressive && key === 'none' ? t.progressiveDefault : label}</button>)}
     </div>
     <div className="route-counts" aria-live="polite" aria-atomic="true">
-      <span>{t.priorityBlock}</span>
-      {['Squat', 'Bench', 'Deadlift'].map(name => <span key={name}>
-        <b>{progressive ? sessions.filter(row => row[name]).length : counts[name].days}×</b> {t[name.toLowerCase()]}
-      </span>)}
+      <span className="route-block-label">{t.priorityBlock}</span>
+      {['Squat', 'Bench', 'Deadlift'].map(name => {
+        const count = days(counts, name);
+        const delta = count - days(baseline, name);
+        return <span className="route-lift-count" key={name}>
+          <span><b>{count}×</b>{delta !== 0 && <span className={delta > 0 ? 'route-gain' : 'route-reduction'}>
+            {delta > 0 ? '+' : '−'}{Math.abs(delta)}
+          </span>}</span>
+          {t[name.toLowerCase()]}
+        </span>;
+      })}
+      {progressive && progression === 'Bench' && <small className="route-volume-change">{t.progressiveBench}</small>}
     </div>
   </div>;
 }
@@ -11506,6 +11560,9 @@ export function Onboarding({ onStart, t, syncEntry, onWelcome, onName }) {
   }
 
   const startingProfile = getStartingProfile();
+  const eightDayPlan = progressive && startingProfile?.athleteLevel === 'superhuman'
+    && !(weeklyTrainingDays < startingProfile.trainingDays);
+  const summaryPriority = progressive ? progression : activePriority(startingProfile?.athleteLevel, selectedTrainingFocus);
   const totalSteps = personal ? 4 : 3;
   const currentStep = personal ? step + 1 : step;
   const progress = t.onboardingStepOf.replace('{step}', currentStep).replace('{total}', totalSteps);
@@ -11676,13 +11733,12 @@ export function Onboarding({ onStart, t, syncEntry, onWelcome, onName }) {
             if (!progressive) setProgression(splitFocus(selectedTrainingFocus).priority);
           }}>{t.progressiveSbd}</button>
       </div>
-      {!personal && <small>{progressive ? t.progressiveHelp : splitFocus(selectedTrainingFocus).route === 'practical'
-        ? t.onboardingPracticalRouteDescription : t.onboardingGeneralStrengthDescription}</small>}
+      <small>{trainingRouteDescription(t, progressive, splitFocus(selectedTrainingFocus).route === 'practical')}</small>
+      <TrainingApproachChoice progressive={progressive} value={onboardingTrainingApproach} onChange={setOnboardingTrainingApproach} t={t} />
       <LiftPriorityChoice athleteLevel={startingProfile.athleteLevel} trainingFocus={selectedTrainingFocus}
         progression={progression} onProgression={setProgression}
         sessions={progressive ? progressiveSessions(startingProfile.athleteLevel, progression) : []}
         onChange={setSelectedTrainingFocus} t={t} />
-      {progression === 'Bench' && <small>{t.progressiveBench}</small>}
     </div>
   );
 
@@ -11723,16 +11779,16 @@ export function Onboarding({ onStart, t, syncEntry, onWelcome, onName }) {
         {step === 3 && startingProfile ? <>
           <h1>{t.planSummaryTitle}</h1>
           <section className="plan-summary" aria-label={t.onboardingGoalLabel}>
-            <strong>{progressive ? t.progressiveSbd : selectedTrainingFocus === SMART_TRAINING_FOCUSES.STANDARD
-              ? t.onboardingGeneralStrength : getSmartProgramTitle(selectedTrainingFocus, t)}</strong>
+            <strong>{progressive ? t.progressiveSbd : splitFocus(selectedTrainingFocus).route === 'practical'
+              ? t.trainingFocusPractical : t.trainingFocusBalanced}</strong>
             <dl>
-              {progressive ? <div><dt>{t.priorityTitle}</dt><dd>{progression === 'none' ? t.progressiveDefault : priorityLabels(t)[progression]}</dd></div>
-                : <div><dt>{t.trainingApproach}</dt><dd>{onboardingTrainingApproach === 'powerbuilding'
+              <div><dt>{t.priorityTitle}</dt><dd>{progressive && summaryPriority === 'none'
+                ? t.progressiveDefault : priorityLabels(t)[summaryPriority]}</dd></div>
+              {!progressive && <div><dt>{t.trainingApproach}</dt><dd>{onboardingTrainingApproach === 'powerbuilding'
                 ? t.powerbuildingApproach : t.powerliftingApproach}</dd></div>}
               <div><dt>{t.onboardingCalculatedLevel}</dt><dd>{t[`athleteLevel${startingProfile.athleteLevel[0].toUpperCase()}${startingProfile.athleteLevel.slice(1)}`]}</dd></div>
-              <div><dt>{t.onboardingPlannedDays}</dt><dd>
-                {progressive && startingProfile.athleteLevel === 'superhuman' && !(weeklyTrainingDays < startingProfile.trainingDays)
-                  ? '6 / 8' : Math.min(weeklyTrainingDays ?? startingProfile.trainingDays, startingProfile.trainingDays)}
+              <div><dt>{eightDayPlan ? t.trainingDaysEight : t.onboardingPlannedDays}</dt><dd>
+                {Math.min(weeklyTrainingDays ?? startingProfile.trainingDays, startingProfile.trainingDays)}
               </dd></div>
               <div><dt>{t.meetDay}</dt><dd>{onboardingMeetDayEnabled ? t.planIncluded : t.planExcluded}</dd></div>
             </dl>
@@ -11752,8 +11808,8 @@ export function Onboarding({ onStart, t, syncEntry, onWelcome, onName }) {
           <div className="route-heading">
             <h1>{t.onboardingGoalTitle}</h1>
             <HelpSheet t={t} title={t.onboardingGoalTitle} icon={<TapInfoIcon size={20} />}>
-              <h3>{t.onboardingGeneralStrength}</h3><p>{t.onboardingGeneralStrengthDescription}</p>
-              <h3>{t.trainingFocusPractical}</h3><p>{t.onboardingPracticalRouteDescription}</p>
+              <h3>{t.onboardingGeneralStrength}</h3><p>{t.trainingFocusBalancedExplanation}</p>
+              <h3>{t.trainingFocusPractical}</h3><p>{t.trainingFocusPracticalExplanation}</p>
               <h3>{t.progressiveSbd}</h3><p>{t.progressiveHelp}</p>
             </HelpSheet>
           </div>
@@ -11762,7 +11818,6 @@ export function Onboarding({ onStart, t, syncEntry, onWelcome, onName }) {
             <strong>{t[`athleteLevel${startingProfile.athleteLevel[0].toUpperCase()}${startingProfile.athleteLevel.slice(1)}`]}</strong>
           </div>
           <div className="route-fields" tabIndex={0}>
-            {!progressive && <TrainingApproachChoice value={onboardingTrainingApproach} onChange={setOnboardingTrainingApproach} t={t} />}
             {routeChoices}
             <WeeklyTrainingDays eightDays={progressive && startingProfile.athleteLevel === 'superhuman'} max={startingProfile.trainingDays} value={weeklyTrainingDays}
               onChange={setWeeklyTrainingDays} t={t} />
@@ -11929,7 +11984,6 @@ export function Onboarding({ onStart, t, syncEntry, onWelcome, onName }) {
         {strengthFields}
 
         {step === 2 && startingProfile && <section style={{ width: '100%', maxWidth: 400, margin: '0 auto', display: 'grid', alignContent: 'space-evenly', rowGap: 6 }}>
-          {!progressive && <TrainingApproachChoice value={onboardingTrainingApproach} onChange={setOnboardingTrainingApproach} t={t} />}
           {routeChoices}
           <MeetDayOption enabled={onboardingMeetDayEnabled} onChange={setOnboardingMeetDayEnabled} t={t} />
           <dl className="onboarding-route-summary">
@@ -13681,6 +13735,13 @@ export default function App({ syncService = null } = {}) {
   const installedUpdateVersion = (import.meta.env.VITE_APP_VERSION || 'dev') === 'dev'
     ? LATEST_WHATS_NEW_VERSION
     : import.meta.env.VITE_APP_VERSION;
+
+  const playInstallation = updateChannel === 'play';
+  const playUpdates = usePlayUpdates(playInstallation,
+    screen === 'dashboard' && hasLoadedData && hasExistingProfile && !showLaunchSplash &&
+    !showWhatsNew && !showAboutUpdates && !shareCard && !activeMilestoneCelebration &&
+    !timer && Boolean(workouts[currentIndex]) &&
+    (workouts[currentIndex].completed || !workoutHasAnyUserProgress(workouts[currentIndex])));
 
   const applyLatestReleaseVersion = useCallback((latestVersion, { automatic = false } = {}) => {
     if (!canCheckGitHubUpdates(updateChannelRef.current)) return false;
@@ -16919,11 +16980,9 @@ const completedSummaryForRender =
         };
       })
     : [];
-  const completedMeetAchievedTotal = completedMeetAchievedLiftResults.reduce(
-    (total, result) => total + result.weight,
-    0
-  );
-
+  const completedMeetAchievedTotal = ['Squat', 'Bench', 'Deadlift'].every(
+    lift => completedMeetAchievedLiftResults.some(result => result.lift === lift && result.weight > 0)
+  ) ? completedMeetAchievedLiftResults.reduce((total, result) => total + result.weight, 0) : null;
 
 const strengthRatio = latestBodyWeight
   ? total1RM / latestBodyWeight
@@ -17023,6 +17082,10 @@ const displayedWorkoutNumber = dashboardPreview ? dashboardDay.number : programP
 const headerSyncNotice = syncSession && syncNotice?.account === syncSession.account &&
   !(profileSaveFailed && syncNotice.result === 'synced') ? syncNotice : null;
 const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: displayedWorkoutNumber };
+  const shareMeetResults = completedWorkoutIsMeet && completedMeetAchievedLiftResults.some(result => result.weight > 0)
+    ? () => setShareCard(buildAchievementCard({
+      ...shareContext, kind: 'meet', workout: completedWorkout, t, weightUnit,
+    })) : undefined;
     return (
   <div
     ref={appViewportRef}
@@ -17571,6 +17634,10 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
           activescreen={statsTab}
           onChangeTab={setStatsTab}
           shareButtonStyle={compactModalActionButtonStyle}
+          onShareStrength={() => setShareCard(buildAchievementCard({
+            ...shareContext, cycle: currentCycle, workoutNumber: workouts[currentIndex]?.number || currentIndex + 1,
+            dashboard: dashboardE1RMMetrics, dashboardRecentPrEvents, weightUnit, t,
+          }))}
           onShareAchievements={stats => setShareCard(buildAchievementCard({ kind: 'consistency', stats, t }))}
           HeaderComponent={HiddenScreenTitle}
           LevelBadgeComponent={AthleteLevelBadge}
@@ -17688,7 +17755,7 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
           <CompletionVolume shareWorkout={isSmartTrainingModel(trainingModel)} variant={benchPressVariant} onShare={setShareCard} workout={completedWorkout} history={history} cycle={currentCycle} unit={weightUnit} language={language} t={t} /></>}
         containerStyle={completedWorkoutScreenStyle()}
         contentStyle={scrollableScreenContentStyle()}
-        buttonStyle={compactModalActionButtonStyle}
+        onShareMeet={shareMeetResults}
         onShare={() => setShareCard(buildAchievementCard({ ...shareContext, kind: 'cycle', history, cycle: currentCycle, t, weightUnit }))}
       />
     )}
@@ -17972,16 +18039,7 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
         )}
         {/* FORCE_MULTI_LIFT_COMPLETED_SETS_END */}
 
-        {completedWorkoutIsMeet && (
-        <div style={{ display: 'flex', justifyContent: 'center', marginTop: 8 }}>
-          <SupportActionButton onClick={() => setShareCard(buildAchievementCard({
-            ...shareContext, kind: 'meet',
-            workout: completedWorkout, t, weightUnit,
-          }))}>
-            {t.shareKelani}
-          </SupportActionButton>
-        </div>
-        )}
+        <ResultShareActions t={t} onShareMeet={shareMeetResults} />
         </div>
 
       </>}
@@ -18002,19 +18060,15 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
 
       <AboutSupportModals
         t={t}
-        onShare={() => setShareCard(buildAchievementCard({
-          ...shareContext, cycle: currentCycle, workoutNumber: workouts[currentIndex]?.number || currentIndex + 1,
-          dashboard: dashboardE1RMMetrics, dashboardRecentPrEvents, weightUnit, t,
-        }))}
         newsOpen={showWhatsNew}
         shareOpen={Boolean(shareCard)}
         currentVersion={installedUpdateVersion}
         updateChannel={updateChannel}
         latestVersion={latestAvailableVersion}
-        checkStatus={updateCheckStatus}
-        checkAutomatically={checkForUpdatesAutomatically}
-        onCheckAutomaticallyChange={setCheckForUpdatesAutomatically}
-        onCheck={() => performUpdateCheck({ automatic: false })}
+        checkStatus={playInstallation ? playUpdates.status : updateCheckStatus}
+        checkAutomatically={playInstallation ? playUpdates.enabled : checkForUpdatesAutomatically}
+        onCheckAutomaticallyChange={playInstallation ? playUpdates.change : setCheckForUpdatesAutomatically}
+        onCheck={playInstallation ? () => playUpdates.check() : () => performUpdateCheck({ automatic: false })}
         onOpenWhatsNew={() => setShowWhatsNew(true)}
         onOpenUpdateLink={openUpdateDownload}
         isOpen={showAboutUpdates}
@@ -18061,6 +18115,8 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
     onClose={closeCalendarSettings}
   />
 )}
+
+{playUpdates.notice && <PlayUpdateNotice t={t} dismiss={playUpdates.dismiss} openStore={openUpdateDownload} />}
 
 {canCheckGitHubUpdates(updateChannel) && showUpdateAvailable && latestAvailableVersion && (
   <UpdateAvailableModal

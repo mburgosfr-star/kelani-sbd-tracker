@@ -1581,8 +1581,10 @@ test('milestone celebration overlays the already-rendered completed screen and c
 
   expect(screen.queryByRole('button', { name: 'Support' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Share usage data' })).not.toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Share Kelani' })).toBeInTheDocument();
+  const share = within(modalOverlay).getByRole('button', { name: 'Share milestone' });
+  expect(share).toHaveTextContent(/^$/);
   const milestoneClose = within(modalOverlay).getByRole('button', { name: 'Close' });
+  expect(share.nextElementSibling).toBe(milestoneClose);
   expect(milestoneClose.parentElement.style.gridColumn).toBe('');
   expect(milestoneClose.parentElement.style.justifySelf).toBe('');
 
@@ -2296,10 +2298,32 @@ test.each([
   expect(screen.getByText('Beginner')).toBeInTheDocument();
   expect(screen.getByText('3 / 7')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: new RegExp(title) }));
+  const explanation = title === 'Progressive SBD Route' ? translations.en.trainingFocusProgressiveExplanation
+    : focus === 'practical' ? translations.en.trainingFocusPracticalExplanation : translations.en.trainingFocusBalancedExplanation;
+  expect(screen.getByText(explanation)).toBeVisible();
+  if (title === 'Progressive SBD Route') {
+    expect(screen.queryByRole('combobox', { name: 'Training approach' })).not.toBeInTheDocument();
+    expect(screen.getByText(translations.en.progressiveApproachHelp)).toBeVisible();
+    const preview = screen.getByText('Per block').parentElement;
+    fireEvent.click(screen.getByRole('button', { name: 'Bench Priority' }));
+    expect(preview).toHaveTextContent(translations.en.progressiveBench);
+    expect(preview).toHaveTextContent('3×Bench');
+    fireEvent.click(screen.getByRole('button', { name: 'Deadlift Priority' }));
+    expect(preview).not.toHaveTextContent(translations.en.progressiveBench);
+    expect(preview).toHaveTextContent('1×−1Squat');
+    expect(preview).toHaveTextContent('3×+1Deadlift');
+    fireEvent.click(screen.getByRole('button', { name: 'Standard' }));
+  } else if (focus === 'squatPriority') {
+    const preview = screen.getByText('Per block').parentElement;
+    expect(preview).toHaveTextContent('3×+1Squat');
+    expect(preview).toHaveTextContent('1×−1Deadlift');
+  }
   fireEvent.click(screen.getByRole('button', { name: 'Next' }));
 
   expect(screen.getByRole('heading', { level: 1, name: translations.en.planSummaryTitle })).toBeVisible();
   expect(screen.getByText(title)).toBeVisible();
+  expect(screen.getByText('Lift Priority')).toBeVisible();
+  if (focus === 'squatPriority') expect(screen.getByText('Balanced SBD Route')).toBeVisible();
   expect(screen.getByText('Step 4 of 4')).toBeInTheDocument();
   expect(screen.getByText(translations.en.planProgress)).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Back' }));
@@ -3912,5 +3936,22 @@ test.each(['en', 'nl', 'ca'])('Play review link is exclusive to Play installatio
       '_blank', 'noopener,noreferrer');
   } finally {
     open.mockRestore();
+  }
+});
+
+test.each(['en', 'nl', 'ca'])('Share Kelani opens web sharing with only the link (%s)', async lang => {
+  const t = translations[lang];
+  const share = vi.fn().mockResolvedValue(undefined);
+  const old = Object.getOwnPropertyDescriptor(navigator, 'share');
+  Object.defineProperty(navigator, 'share', { configurable: true, value: share });
+  try {
+    render(<AboutSupportModals isOpen t={t} currentVersion="2.15.0" onClose={() => {}} />);
+    const button = screen.getByRole('button', { name: t.shareKelani });
+    fireEvent.click(button);
+    await waitFor(() => expect(button).toBeEnabled());
+    expect(share.mock.calls).toEqual([[{ url: 'https://kelani.app/' }]]);
+  } finally {
+    if (old) Object.defineProperty(navigator, 'share', old);
+    else delete navigator.share;
   }
 });

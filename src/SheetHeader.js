@@ -12,7 +12,7 @@ export function SheetOverlay({ children, zIndex = 650, inactive = false, nested 
 }
 
 
-export default function SheetHeader({ title, closeLabel, onClose, back = false, disabled = false, headingId, heading: Heading = 'h3' }) {
+export default function SheetHeader({ title, action, closeLabel, onClose, back = false, disabled = false, headingId, heading: Heading = 'h3' }) {
   const ref = React.useRef(null);
   React.useEffect(() => {
     const overlay = ref.current?.closest('.sheet-overlay');
@@ -39,6 +39,7 @@ export default function SheetHeader({ title, closeLabel, onClose, back = false, 
 
   return <header ref={ref} className="sheet-heading" data-back={back || undefined}>
     <Heading id={headingId}>{title}</Heading>
+    {action}
     {closeLabel && <button type="button" data-kelani-button-size="contextual"
       aria-label={closeLabel} disabled={disabled} onClick={onClose}>
       <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">

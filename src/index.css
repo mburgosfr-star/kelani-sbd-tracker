@@ -865,9 +865,12 @@ button.onboarding-route-option:disabled {
   padding-top: 14px;
 }
 
+.setup-hint { margin: 0 0 14px; color: #d3c7ba; font-size: 15px; line-height: 1.4; }
+.setup-preset { display: grid; gap: 7px; margin-top: 12px; font-weight: 700; }
+.setup-preset select { padding: 0 12px; border-radius: 12px; font: inherit; background: #211e1b; color: #fff4e6; border: 1px solid #625344; }
 .kelani-button-grid.workout-options {
   container-type: inline-size;
-  gap: 6px;
+  gap: 8px;
 }
 
 .workout-options > button[data-kelani-button-size='contextual'] {
@@ -880,12 +883,12 @@ button.onboarding-route-option:disabled {
   max-width: 100%;
   min-height: 58px;
   padding: 7px 4px;
-  border: 2px solid #806f61;
-  border-radius: 8px;
-  background: #26221f;
+  border: 1px solid #493e35;
+  border-radius: 14px;
+  background: #1c1917;
   color: #fff;
   font-family: inherit;
-  font-size: clamp(13px, 4cqi, 16px);
+  font-size: clamp(13px, 3.8cqi, 16px);
   font-weight: 600;
   line-height: 1.2;
   overflow-wrap: normal;
@@ -899,6 +902,23 @@ button.onboarding-route-option:disabled {
   background: #402719;
   color: #ffbb84;
 }
+
+.workout-options strong { display: inline-flex; align-items: center; justify-content: center; gap: 6px; color: #c5b9ae; }
+.workout-options strong::before { content: ''; width: 7px; height: 7px; border: 1px solid; border-radius: 50%; }
+.workout-options [aria-pressed=true] strong { color: #ffac65; }
+.workout-options [aria-pressed=true] strong::before { background: currentColor; }
+.setup-actions:not(:empty) { margin-top: 12px; }
+.setup-actions > button[data-kelani-button-size] {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  flex: 1 1 128px; max-width: 100%; gap: 6px; padding: 10px 8px;
+  min-height: 64px; border-radius: 14px; border: 1px solid #493e35;
+  background: #1c1917; color: #fff4e6;
+  font-family: inherit; font-weight: 700; font-size: 15px; line-height: 1.25;
+  text-align: center; text-wrap: balance; cursor: pointer;
+}
+.setup-actions svg { flex: none; color: #ffa451; }
+.setup-actions.setup-restart > button { flex-direction: row; gap: 10px; min-height: 50px; }
+.setup-actions > button:active { background: #402719; }
 
 .exercise-group, .exercise-dose input {
   background: #211e1b;
@@ -1283,6 +1303,8 @@ button.focus-trigger[data-kelani-button-size] { min-height: 44px; }
   background: #a9a39d;
 }
 .focus-sheet header { display: flex; align-items: center; padding: 0 9px 0 20px; gap: 8px; }
+.focus-sheet header:has(.workout-share) { margin: 0 16px 16px; padding: 0 0 6px; border-bottom: 1px solid #393430; }
+.focus-sheet header:has(.workout-share) + .focus-content { padding-inline: 16px; }
 .focus-sheet h2 { font-size: 21px; line-height: 1.25; margin: 0; flex: 1; }
 .focus-sheet header button {
   display: grid;
@@ -1742,10 +1764,30 @@ strong + .route-options { margin-top: 9px; }
   border-color: #ff923e;
   box-shadow: inset 0 0 0 1px #ff923e;
 }
-.route-counts { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center;
-  justify-content: center; padding: 10px 6px; border-radius: 12px; background: #100f0e; font-size: 14px; }
-.route-counts span:first-child { color: #c9bfb5; }
-.route-counts b { color: #ffab62; }
+.route-counts {
+  margin-top: 10px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px 0;
+  padding: 8px 4px;
+  border-radius: 12px;
+  background: #151311;
+  border: 1px solid #39332e;
+  font-size: 14px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.route-block-label, .route-volume-change { grid-column: 1 / -1; color: #cec6be; font-size: 14px; }
+.route-lift-count { display: grid; gap: 2px; overflow-wrap: anywhere; }
+.route-lift-count + .route-lift-count { border-inline-start: 1px solid #39332e; }
+.route-lift-count b { font-size: 18px; }
+.route-lift-count:nth-child(2) b { color: #ff634d; }
+.route-lift-count:nth-child(3) b { color: #ff994c; }
+.route-lift-count:nth-child(4) b { color: #ffd066; }
+.route-gain, .route-reduction { margin-inline-start: 5px; font-size: 13px; font-weight: 700; }
+.route-gain { color: #ffab62; }
+.route-reduction { color: #ffd066; }
+.route-volume-change { border-top: 1px solid #39332e; padding: 6px 4px 0; text-wrap: balance; }
 @media (min-width: 700px) {
   .route-sheet { inset: 0; margin: auto; border-radius: 22px; max-height: 94dvh; }
 }
@@ -1876,7 +1918,7 @@ strong + .route-options { margin-top: 9px; }
   .kelani-body-data-field { flex-basis: 100%; }
 }
 
-.sheet-heading[data-back] button { order: -1; margin-left: -6px; }
+.sheet-heading[data-back] button:not(.workout-share) { order: -1; margin-left: -6px; }
 .sheet-overlay [data-adaptive-dialog] select {
   color-scheme: dark;
   color: #fff;
@@ -1909,6 +1951,46 @@ strong + .route-options { margin-top: 9px; }
   cursor: pointer;
 }
 .about-version button span { font-size: 1.5em; }
+.play-update-message {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 8px 0 20px;
+  padding-top: 16px;
+  border-top: 1px solid #393430;
+}
+.play-update-message > span {
+  display: grid;
+  place-items: center;
+  flex: 0 0 46px;
+  height: 46px;
+  border: 1px solid #78502e;
+  border-radius: 50%;
+  color: #ffad63;
+  background: linear-gradient(145deg, #442b19, #271d16);
+}
+.play-update-message p { margin: 0; color: #e7ded4; text-wrap: balance; }
+.kelani-button-grid.play-update-actions { gap: 10px; }
+.play-update-actions > button {
+  flex: 1 1 7rem;
+  max-width: 100%;
+  min-height: 50px;
+  padding: 10px;
+  border: 1px solid #51463e;
+  border-radius: 13px;
+  background: #25211f;
+  color: #fff6eb;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.play-update-actions > button:last-child {
+  background: linear-gradient(110deg, #ffbb70, #ff8a36);
+  color: #271404;
+  border-color: #ffab62;
+}
+.play-update-actions > button:active { filter: brightness(.86); }
+
 .kelani-button-grid.about-actions {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2048,7 +2130,7 @@ strong + .route-options { margin-top: 9px; }
 .training-achievements {
   flex: 1 1 auto;
   display: grid;
-  grid-template-rows: max-content repeat(3, auto);
+  grid-template-rows: max-content auto auto max-content auto;
   align-content: stretch;
   gap: clamp(8px, 5dvh - 26px, 20px);
   padding-top: clamp(0px, 4dvh - 26px, 12px);
@@ -2130,7 +2212,7 @@ strong + .route-options { margin-top: 9px; }
 .achievement-panel tbody tr:nth-child(2) th { color: #ffa155; }
 .achievement-panel tbody tr:nth-child(3) th { color: #ffd166; }
 .achievement-panel tbody tr:nth-child(4) th { color: #ff8875; }
-.achievement-record-row:last-child { background: #ffad7309; font-weight: 750; }
+.achievement-record-row:last-child { font-weight: 750; }
 .training-achievements .achievement-panel:last-child { padding-block: 6px; }
 @media (max-height: 900px) {
   .training-achievements { gap: 10px; padding-top: 4px; padding-bottom: 2px; }
@@ -2152,7 +2234,6 @@ strong + .route-options { margin-top: 9px; }
 }
 .achievement-panel .achievement-line:first-child { min-height: 44px; margin-block: -6px; }
 .achievement-panel .achievement-line strong { font-size: clamp(14px, 4vw, 18px); }
-.training-achievements button.achievement-share { margin-left: auto; padding: 0 14px; font-size: 15px; font-weight: 700; min-height: 44px; border-radius: 99px; color: #261408; background: linear-gradient(115deg,#ffba6f,#ff8837); border: none; }
 
 .lift-guide-tabs, .lift-guide-records {
   display: grid;
@@ -2179,15 +2260,6 @@ strong + .route-options { margin-top: 9px; }
 }
 .lift-guide-records dt, .lift-guide-recent strong { color: #ffac68; font-weight: 700; }
 .lift-guide-records dd { margin: 6px 0 0; font-size: 1.15em; font-weight: 700; }
-.rep-share .workout-share {
-  margin: 14px auto 0;
-  min-height: 48px;
-  padding: 10px 18px;
-  border-radius: 999px;
-  color: var(--kelani-primary-ink);
-  background: var(--kelani-primary-fill);
-  font-weight: 750;
-}
 .achievement-preview {
   display: flex;
   flex-direction: column;
@@ -2201,43 +2273,6 @@ strong + .route-options { margin-top: 9px; }
   object-fit: contain;
   margin-inline: auto;
 }
-.share-preview-actions {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 10px;
-  font-size: clamp(14px, 3.8vw, 16px);
-  font-weight: 700;
-}
-.share-preview-actions > a {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 46px;
-  color: #ffae67;
-  text-underline-offset: 3px;
-  flex: 1 0 max-content;
-}
-.share-preview-actions > button.workout-share {
-  flex: 1 0 max-content;
-  width: auto;
-  max-width: 100%;
-  min-height: 46px;
-  padding: 8px 14px;
-  border-radius: 14px;
-  background: linear-gradient(115deg, #ffba6f, #ff8837);
-  color: #311a0a;
-  font-weight: 700;
-}
-.share-preview-actions > button.workout-share:disabled {
-  color: #b9afa6;
-  background: #292521;
-  cursor: default;
-}
-.share-preview-actions > button.workout-share:active:not(:disabled) { filter: brightness(.9); }
-.rep-share .workout-share:active { filter: brightness(.9); }
 .rep-moment {
   --glow: #ffa357;
   position: relative;
@@ -2250,11 +2285,6 @@ strong + .route-options { margin-top: 9px; }
   border-radius: 20px;
   padding: 22px 14px 14px;
 }
-.rep-moment[data-won="true"] {
-  --glow: #ffda73;
-  background: radial-gradient(ellipse at 50% 0%, #58401b, #211c19 74%);
-  border-color: #796035;
-}
 .rep-emblem {
   display: grid;
   place-items: center;
@@ -2265,15 +2295,6 @@ strong + .route-options { margin-top: 9px; }
   border-radius: 50%;
   box-shadow: 0 0 32px #ff9a3038, inset 0 0 15px #ffb14924;
   color: var(--glow);
-}
-.rep-moment[data-won="true"] .rep-emblem::before {
-  content: "";
-  position: absolute;
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  box-shadow: -72px -10px #ff9356, 55px -22px #ffda73, -52px 25px #ffda73,
-    90px 10px #ff9356, -92px 17px #76d9b2, 65px 27px #76d9b2, -48px -29px #fff3cc;
 }
 .rep-moment > strong { color: var(--glow); font-size: 1.15em; }
 .rep-result {
@@ -2299,15 +2320,29 @@ strong + .route-options { margin-top: 9px; }
   background: #100e0c99;
   border-radius: 30px;
 }
-.rep-moment[data-won="true"] .rep-comparison strong { color: #80e5b7; background: #15362a; }
 @media (prefers-reduced-motion: no-preference) {
-  .rep-emblem { animation: rep-pop 420ms cubic-bezier(.2,.8,.25,1.35); }
+  .rep-trophy { transform-origin: 180px 56px; }
+  .rep-emblem, .rep-trophy { animation: rep-pop 420ms cubic-bezier(.2,.8,.25,1.35); }
   .rep-emblem::before { animation: rep-sparks 650ms ease-out; }
   @keyframes rep-pop { from { opacity: 0; transform: scale(.65) translateY(10px); } }
   @keyframes rep-sparks { from { opacity: 0; transform: scale(.25) rotate(-15deg); } }
 }
 .lift-guide-tabs.record-tabs { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 12px; }
 .rep-list-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.rep-list-actions.achievement-actions { margin: 0; }
+@media (max-height: 900px) {
+  .training-achievements { gap: 6px; padding-block: 0; }
+  .training-achievements .achievement-panel:not(:last-child) { padding-block: 7px; }
+  .achievement-panel progress { margin-block: 5px 6px; }
+  .achievement-medals > :is(button, span) { width: clamp(44px, 5.6dvh, 50px); }
+}
+.sheet-heading button.workout-share {
+  color: #ffab60; background: transparent; width: 44px; height: 44px; padding: 0;
+  display: grid; place-items: center; border: 0; box-shadow: none;
+}
+.sheet-heading button.workout-share svg { width: 22px; height: 22px; }
+.sheet-heading button.workout-share:disabled { opacity: .4; }
+.achievement-actions button.workout-share { white-space: normal; min-height: 46px; }
 .rep-list-actions button.workout-share {
   flex: 1 1 120px;
   padding: 8px;
@@ -2418,7 +2453,6 @@ strong + .route-options { margin-top: 9px; }
   font-weight: 750;
   color: #ffac63;
 }
-.completion-volume tfoot td { border-top: 1px solid #493b30; }
 .workout-share {
   display: flex;
   align-items: center;
@@ -2677,6 +2711,27 @@ strong + .route-options { margin-top: 9px; }
   font-size: 15px;
   line-height: 1.35;
   font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.cycle-highlights {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  margin-top: 12px;
+  gap: 12px 6px;
+  font-size: 13px;
+  line-height: 1.3;
+  color: #e0d4c8;
+}
+.cycle-highlights > div { flex: 1 1 92px; min-width: 0; overflow-wrap: anywhere; }
+.cycle-highlights strong { display: block; font-size: 21px; color: #ffd166; font-variant-numeric: tabular-nums; }
+.result-share-actions > button.workout-share {
+  flex: 1 1 132px;
+  max-width: 100%;
+  padding-inline: 8px;
+  font-size: 15px;
+  line-height: 1.25;
+  text-wrap: balance;
   overflow-wrap: anywhere;
 }
 .workout-recap > .completion-volume { margin-bottom: 0; }

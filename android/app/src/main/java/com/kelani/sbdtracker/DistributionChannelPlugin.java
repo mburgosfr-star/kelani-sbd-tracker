@@ -1,6 +1,8 @@
 package com.kelani.sbdtracker;
 
 import android.app.Activity;
+import com.google.android.play.core.appupdate.AppUpdateManagerFactory;
+import com.google.android.play.core.install.model.UpdateAvailability;
 import android.content.pm.PackageManager;
 import com.google.android.play.core.review.ReviewManager;
 import com.google.android.play.core.review.ReviewManagerFactory;
@@ -31,6 +33,29 @@ public class DistributionChannelPlugin extends Plugin {
             call.resolve(result);
         } catch (Exception error) {
             call.reject("Could not determine this app's installation source", error);
+        }
+    }
+
+    @PluginMethod
+    public void checkPlayUpdate(PluginCall call) {
+        try {
+            AppUpdateManagerFactory.create(getContext()).getAppUpdateInfo().addOnCompleteListener(task -> {
+                if (!task.isSuccessful()) {
+                    call.reject("Google Play update check failed", task.getException());
+                    return;
+                }
+                int availability = task.getResult().updateAvailability();
+                if (availability != UpdateAvailability.UPDATE_AVAILABLE
+                        && availability != UpdateAvailability.UPDATE_NOT_AVAILABLE) {
+                    call.reject("Google Play update status unavailable");
+                    return;
+                }
+                JSObject result = new JSObject();
+                result.put("available", availability == UpdateAvailability.UPDATE_AVAILABLE);
+                call.resolve(result);
+            });
+        } catch (RuntimeException error) {
+            call.reject("Google Play update check failed", error);
         }
     }
 

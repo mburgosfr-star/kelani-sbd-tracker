@@ -56,16 +56,21 @@ export function completionVolume(workout, history, cycle, { throughWorkout = fal
   return { session, month, date };
 }
 
+export function buildVolumeCard({ workout, history, cycle, unit, t, shareWorkout, variant,
+  data = completionVolume(workout, history, cycle, { throughWorkout: shareWorkout }) }) {
+  return buildAchievementCard({
+    kind: shareWorkout ? 'recap' : 'volume', workout: shareWorkout ? workout : undefined,
+    variant, stats: data, cycle, workoutNumber: workout.number, weightUnit: unit, t,
+  });
+}
+
 export default function CompletionVolume({ workout, history, cycle, unit, language, t, onShare, shareWorkout = false, variant, data = completionVolume(workout, history, cycle, { throughWorkout: shareWorkout }) }) {
   if (!data) return null;
   const { session, month, date } = data;
   const value = kg => formatWeightDisplayValue(kgToDisplayWeight(kg, unit), unit);
   const monthName = month && new Date(date + 'T12:00:00').toLocaleDateString(language, { month: 'short' });
   const share = onShare && (
-    <WorkoutShareButton onClick={() => onShare(buildAchievementCard({
-      kind: shareWorkout ? 'recap' : 'volume', workout: shareWorkout ? workout : undefined,
-      variant, stats: data, cycle, workoutNumber: workout.number, weightUnit: unit, t,
-    }))}>
+    <WorkoutShareButton onClick={() => onShare(buildVolumeCard({ workout, cycle, unit, t, shareWorkout, variant, data }))}>
       {shareWorkout ? t.shareWorkout : t.shareVolume}
     </WorkoutShareButton>
   );
@@ -81,9 +86,8 @@ export default function CompletionVolume({ workout, history, cycle, unit, langua
         <td>{value(session[key])}</td>
         {month && <td>{value(month[key])}</td>}
       </tr>)}</tbody>
-    {!shareWorkout && share && <tfoot><tr><td colSpan={month ? 3 : 2}>{share}</td></tr></tfoot>}
   </table>;
-  return shareWorkout && share ? <>
+  return share ? <>
     {table}
     <div className="recap-share-action">{share}</div>
   </> : table;

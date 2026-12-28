@@ -137,3 +137,22 @@ test('starting strength distinguishes missing fields, invalid inputs and unknown
   next();
   expect(screen.getByText('Beginner')).toBeVisible();
 });
+
+test('Progressive shows the eight-day rhythm and switches to weekly limits in the plan', () => {
+  render(<Onboarding t={t} onWelcome={vi.fn()} />);
+  const click = name => fireEvent.click(screen.getByRole('button', { name }));
+  click(t.actionSkip);
+  for (const [field, value] of [['Body weight', '60'], ['Squat Weight', '300'], ['Bench Weight', '200'], ['Deadlift Weight', '320']]) {
+    fireEvent.change(screen.getByLabelText(field), { target: { value } });
+  }
+  click(t.onboardingNext);
+  click(t.progressiveSbd);
+  expect(screen.getByLabelText(t.trainingDaysEight)).toHaveValue('6');
+  click(t.onboardingNext);
+  expect(screen.getByText(t.trainingDaysEight).nextElementSibling).toHaveTextContent('6');
+  click(t.onboardingBack);
+  fireEvent.change(screen.getByLabelText(t.trainingDaysEight), { target: { value: '4' } });
+  expect(screen.getByLabelText(t.onboardingPlannedDays)).toHaveValue('4');
+  click(t.onboardingNext);
+  expect(screen.getByText(t.onboardingPlannedDays).nextElementSibling).toHaveTextContent('4');
+});

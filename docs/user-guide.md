@@ -4,21 +4,21 @@ Kelani helps you plan Squat, Bench Press and Deadlift workouts and track strengt
 
 ## Installation and Backups
 
-**Windows x64.** Install [Kelani from the Microsoft Store](https://apps.microsoft.com/detail/9P8L4HZD8BFD?cid=kelani-github). To move your training history, export a JSON backup from your old installation and import it into the Windows app. Importing replaces any training data already in the Windows app.
-
 Install Kelani from [Google Play](https://play.google.com/store/apps/details?id=com.kelani.sbdtracker&referrer=utm_source%3Dgithub_guide%26utm_medium%3Dreferral%26utm_campaign%3Dkelani_android) on Android 7.0 or later. The official package is `com.kelani.sbdtracker`; [verify the download and publisher](../VERIFY.md).
 
-On a new device, choose **Get started** to train offline. Enter a first name or nickname, or choose **Skip**. On the starting strength screen, tap **Unsure About Your Starting Weight?** to see how Kelani estimates your one-rep max (e1RM) from a set. For a new lift, you can enter a light set, for example with an empty bar. Kelani keeps the weight and reps you entered and uses the estimated maximum for planning. If you have no set to enter, use zero for weight and leave reps at one. Enter your starting strength, choose a training route and review the plan. **Start training** opens the dashboard.
+On a new device, choose **Get started** to train offline. Enter a first name or nickname, or choose **Skip**. On the starting strength screen, tap **Unsure About Your Starting Weight?** to see how Kelani estimates your one-rep max (e1RM) from a set. For a new lift, you can enter a light set, for example with an empty bar. Kelani keeps the weight and reps you entered and uses the estimated maximum for planning. Enter your starting strength, choose a training route and review the plan. **Start training** opens the dashboard.
 
 To restore an existing profile, choose **Import backup** on the welcome screen or, where available, **Sign in** with your Kelani Account. An existing local profile opens directly without repeating setup.
 
-Export an independent JSON backup before updating. Existing 2.x users can update a compatible installation normally. Do not uninstall the app to bypass an installation error. Installations delivered by Play open Google Play for updates and do not check GitHub for newer APKs. For existing direct installations, use your original update channel. Optional GitHub update checks are disabled by default. Kelani never installs updates itself. If the installation source cannot be determined, it offers Google Play rather than falling back to an APK. During the Play test, pause Obtainium or other APK updates for Kelani so they do not replace the Play-delivered version.
+Moving from Windows or Ubuntu to Android? Export a JSON backup from your desktop app, then choose **Import backup** on the Android welcome screen. Importing replaces any training data already on the destination device.
+
+Export an independent JSON backup before updating. Existing 2.x users can update a compatible installation normally. Do not uninstall the app to bypass an installation error. On Play installations, Kelani checks Google Play automatically at most once every 24 hours on the Dashboard outside active workouts. Choose **Update** to open Google Play or **Later** to keep training. In **About & Updates**, turn automatic checks on or off for this device or choose **Check now**. Play installations never check GitHub for APKs. For existing direct installations, use your original update channel. Optional GitHub update checks are disabled by default. Kelani never installs updates itself. If the installation source cannot be determined, it offers Google Play rather than falling back to an APK. During the Play test, pause Obtainium or other APK updates for Kelani so they do not replace the Play-delivered version.
 
 Kelani 1.x and 2.x have different Android identities and can coexist. To migrate, export a JSON backup from 1.x, import it into 2.x and verify your data before removing the older app.
 
 ## Smart Training
 
-Enter your body weight (at least 1 kg or 2.3 lb). If you have never performed a lift, enter **0** for its weight and leave reps at **1**. Kelani keeps that max at zero until you log a successful lift. A planned work set that would round to zero uses the smallest selected training increment (2.5 kg by default, or 0.5 kg). This starting load does not count as a record.
+Enter your body weight (at least 1 kg or 2.3 lb). For an unfamiliar lift, try a light test set with a weight you can control. Enter the weight and the number of reps you completed. A planned work set that would round to zero uses the smallest selected training increment (2.5 kg by default, or 0.5 kg). This starting load does not count as a record.
 
 ### Athlete Levels
 
@@ -261,7 +261,7 @@ Enter a weight for each set the first time. After a successful work set in a com
 
 ### Share a Planned Workout
 
-In **Program**, open a Smart training day. Below the exercises, tap **Share** for the current workout or **Share workout plan** for a future workout. Preview the scheduled date, work sets and accessories before sharing. The card reflects the plan at that moment. It excludes warm-ups, cooldowns and private notes. Sharing does not start or complete a workout.
+In **Program**, open a Smart training day. Below the exercises, tap **Share** for the current workout or **Share workout plan** for a future workout. The current workout shows a preview. On Android, a future workout opens the system share menu directly. The card includes the scheduled date, work sets and accessories. The card reflects the plan at that moment. It excludes warm-ups, cooldowns and private notes. Sharing does not start or complete a workout.
 
 ### Workout and Monthly Volume
 
@@ -281,7 +281,11 @@ Open the trophy in **Statistics** to see your completed workouts, consecutive tr
 
 A week runs from Monday through Sunday. Your streak continues while you still have time to train this week. A full week without training resets the current streak. Earned medals and your longest streak remain. Tap an earned medal to preview its individual card. Use **View all** to reach earlier medals. The card shows the milestone without your name, workout date or other records. Choose **Share** to share or download it. Sessions without a recorded date count toward workouts only.
 
-Choose **Share** next to the Achievements title to preview a card with your workout count and both streaks. It excludes your lift records, dates and notes.
+Choose **Training Streak** to preview a card with your workout count and both streaks. It excludes your lift records, dates and notes.
+
+**Share** in a new rep record celebration sends the displayed card to the system share menu. Browsers without image sharing download the same card as a PNG. **Share milestone** opens a preview first.
+
+In **Statistics → Achievements** on Android, the share icon beside a first rep record opens the system share menu directly. An improved record shows a preview because the card also includes the previous best and the increase. **Share list** shares the selected lift or total. **Share all lifts** previews the combined table first. Cancel to stay in Kelani.
 
 ### Training Volume and Periods
 
@@ -327,7 +331,7 @@ On the Smart Training dashboard, open **Training Focus** above the next workout 
 
 The header logo and version open **About & Updates** over the current screen. Closing it returns to the same screen. Screen content adapts to the available width and height: spare room allows larger text, tighter spaces use more compact spacing, and long content remains scrollable. Dashboard, Program, Statistics and Settings use the bottom navigation instead of visible screen titles. Workout keeps its training name, and result screens and dialogs keep their titles. Touch targets keep their consistent sizes. Program identifies every workout as **CxWx**. Program centers the current workout when enough earlier workouts are visible in the list. Near the beginning, the list opens at the first workout. Scroll up to see completed workouts, including earlier cycles, or down to see the full available plan. Future plans can be inspected without starting them or changing saved progress. The Program screen marks today’s and tomorrow’s scheduled workouts with “TODAY” and “TOMORROW” badges, without repeating their dates or adding a separate “NEXT” label. Other scheduled dates and recorded completion timestamps remain visible.
 
-**Share Kelani** is available after completing a meet or cycle, on strength-milestone dialogs, and in About & Updates. Review the image and download text before choosing **Share**. From About & Updates, the card shows your Dashboard’s 1RM and e1RM lift records and total, including any recent improvements shown for those records. Cycle cards include the cycle review and progress chart. Result cards use successful recorded sets and achievements, not planned or failed weights. Estimated records remain labeled e1RM. Meet totals require a successful result for all three lifts. Cards include your level, cycle and workout number and follow your interface language and weight unit. They exclude names, body measurements, notes and full training backups.
+In **About & Updates**, **Share Kelani** shares only the link to kelani.app. If browser sharing is unavailable, Kelani tries to copy the link to your clipboard. In **Statistics → Achievements**, tap an earned medal to view it, choose **Training Streak** to preview completed workouts and streaks, or choose **Strength Records** to preview your Dashboard’s 1RM and e1RM records, total and recent gains. Use the share icon in the preview to continue. You can also share a completed meet, cycle or strength milestone. On the cycle review, **Share my cycle** previews the results and progress chart. If the cycle ends with a meet, **Share meet results** previews the best successful attempt for each lift. The total requires a successful squat, bench press and deadlift. Result cards use successful recorded sets and achievements, not planned or failed weights. Estimated records remain labeled e1RM. Meet totals require a successful result for all three lifts. Cards include your level, cycle and workout number and follow your interface language and weight unit. They exclude names, body measurements, notes and full training backups.
 
 On Android, choose an app and recipient in the system share sheet. The download address is shared as separate text with a clickable link, outside the image. The [download page](https://kelani.app/) highlights a store when it recognizes the recipient’s platform. All download options stay visible. The receiving app decides how image and text appear. Canceling does not change your saved workout. In browsers that do not support image sharing, download the image and use **Copy download link** to include the text when you send it.
 
@@ -340,5 +344,3 @@ In **About & Updates**, select **What's new?** for the release highlights or **C
 Report bugs and suggestions through [GitHub Issues](https://github.com/mburgosfr-star/kelani-sbd-tracker/issues). Do not attach personal training backups publicly.
 
 You can [support development through GitHub Sponsors](https://github.com/sponsors/mburgosfr-star?frequency=one-time). Contributions are optional, require GitHub sign-in and unlock no additional training features.
-
-Download Kelani for [Ubuntu](ubuntu-prototype.md#install-and-update-with-apt) or [Windows](https://apps.microsoft.com/detail/9P8L4HZD8BFD).
