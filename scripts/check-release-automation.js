@@ -377,9 +377,11 @@ for (const signal of [
   }
 }
 
+if (/scripts\/(?:package-ubuntu|check-ubuntu-package|ensure-desktop-validator)\.cjs|package-desktop\.cjs\s+linux/.test(workflow)) {
+  fail('Android CI must not build Ubuntu packages.');
+}
+
 for (const signal of [
-  'node --test scripts/test-desktop-validator.cjs',
-  'node scripts/ensure-desktop-validator.cjs',
   'npm run release:self-check',
   'npm run security:check',
   './gradlew :app:testReleaseUnitTest --no-daemon',

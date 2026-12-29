@@ -33,14 +33,6 @@ jobs:
           node-version: 22
           package-manager-cache: false
 
-      # Fail early on a missing validation tool, before expensive builds/tests.
-      # Download only the checksum-pinned tool, not every Ubuntu package index.
-      - name: Prepare verified desktop entry validator
-        timeout-minutes: 2
-        run: |
-          node --test scripts/test-desktop-validator.cjs
-          node scripts/ensure-desktop-validator.cjs
-
       - name: Set up Java 21
         uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
@@ -64,18 +56,8 @@ jobs:
       - name: Run desktop runtime tests
         run: npm run desktop:test
 
-      - name: Run Ubuntu release guard tests
-        run: node desktop/release-guards.test.cjs
-
       - name: Build production web assets
         run: npm run build
-
-      - name: Build and inspect Ubuntu prototype package
-        run: |
-          node scripts/package-desktop.cjs linux
-          node scripts/check-desktop-package.cjs linux
-          node scripts/package-ubuntu.cjs
-          node scripts/check-ubuntu-package.cjs
 
       - name: Prepare Android unit tests
         run: npx cap sync android
