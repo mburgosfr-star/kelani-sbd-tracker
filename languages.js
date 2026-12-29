@@ -75,12 +75,18 @@
   return;
  }
  const offer=$('.offer'), play=$('.offer a:last-child');
+ const success={
+  nl:['Nieuw <span>squatrecord</span>','Je hebt een record gehaald in de voorbeeldtraining.','Wil je je eigen records bijhouden? Kelani plant je volgende sets op basis van je prestaties. Je kunt offline trainen zonder account.'],
+  en:['New <span>squat record</span>','You set a record in the sample workout.','Want to track your own records? Kelani plans your next sets based on your performance. Train offline without an account.'],
+  ca:['Nou <span>rècord d’esquat</span>','Has batut un rècord a l’entrenament de mostra.','Vols seguir els teus propis rècords? Kelani planifica les pròximes sèries segons el teu rendiment. Entrena sense connexió i sense compte.']
+ };
  function translate(){
   const t=texts[lang];
   document.title=t[1]+' · Kelani';
   $('.offer small').textContent=t[2];$('.try').textContent=t[3];
   demo.title=t[5];$('.intro > small').textContent=t[6];
-  $('h1').innerHTML=t[7];$('.lead').textContent=t[8];$('.lead+p').innerHTML=t[9];
+  const copy=offer.classList.contains('won')?success[lang]:t.slice(7);
+  $('h1').innerHTML=copy[0];$('.lead').textContent=copy[1];$('.lead+p').innerHTML=copy[2];
   play.textContent=offer.classList.contains('won')?t[4]:'Google Play';
  }
  translate();
@@ -89,7 +95,7 @@
   const doc=demo.contentDocument;
   if(!doc)return;
   observer?.disconnect();
-  let picker;
+  let picker,session;
   function update(){
    const control=doc.querySelector('#root header select');
    if(control && control!==picker){
@@ -103,16 +109,20 @@
     picker.value=lang;
     picker.dispatchEvent(new Event('change',{bubbles:true}));
    }
-   const moment=doc.querySelector('.rep-moment');
-   if(!moment)return;
-   const won=moment.dataset.won==='true';
+   const current=doc.querySelector('#rep-demo')?.dataset.session;
+   if(current===undefined)return;
+   const reset=current!==session;
+   session=current;
+   const record=doc.querySelector('#rep-record-heading')?.closest('[role=dialog]')?.querySelector('svg[role=img]');
+   if(!record && !reset)return;
+   const won=Boolean(record);
    if(offer.classList.contains('won')===won)return;
    offer.classList.toggle('won',won);
-   play.textContent=won?texts[lang][4]:'Google Play';
+   translate();
    if(won && matchMedia('(max-width:780px)').matches)requestAnimationFrame(()=>offer.scrollIntoView({block:'nearest',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'}));
   }
   observer=new MutationObserver(update);
-  observer.observe(doc,{childList:true,subtree:true,attributes:true,attributeFilter:['data-won']});
+  observer.observe(doc,{childList:true,subtree:true,attributes:true,attributeFilter:['data-session']});
   update();
  }
  demo.addEventListener('load',connect);
