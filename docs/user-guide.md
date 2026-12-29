@@ -217,7 +217,7 @@ Tap a top set, work set, backoff or rep-based accessory circle to record all pla
 
 ## Rest Timer
 
-During a Smart workout, the rest timer stays above the progress bar while you scroll. Use −10 s or +10 s to adjust your rest. Tap the countdown to pause the rest timer and cancel its reminder. Tap **Resume** to continue from the remaining time and reschedule the reminder. Paused timers stay paused when you reopen the app.
+During a Smart workout, the rest timer stays above the progress bar while you scroll. Use −10 s or +10 s to adjust your rest. Tap the countdown to pause the rest timer and cancel its reminder. Tap **Resume** to continue from the remaining time and reschedule the reminder. Paused timers stay paused when you reopen the app. Tap **Skip rest** to stop a running or paused timer and cancel its reminder without logging the next set.
 
 Tap **−10 s** or **+10 s** beside the countdown to adjust just this break. The reminder moves with the timer. With 10 seconds or less left, you can only add time. Your next break uses your usual settings.
 

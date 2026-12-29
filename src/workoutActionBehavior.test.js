@@ -934,7 +934,9 @@ test('a rest timer stays visible during the handoff between Smart cards', () => 
   })) };
   const timer = { id: 1, seconds: 60, endTime: Date.now() + 60000,
     placement: { workoutNumber: 1, type: 'meetSet', liftIndex: 0, index: 0 } };
-  const view = current => <CurrentWorkout trainingModel="smart" workout={workout} t={translations.en}
+  const skipRest = vi.fn();
+  const logSet = vi.fn();
+  const view = current => <CurrentWorkout onSkipTimer={skipRest} onToggleMeetSet={logSet} trainingModel="smart" workout={workout} t={translations.en}
     currentCycle={1} totalWorkouts={1} timer={current} setTimer={vi.fn()} />;
   const { rerender } = render(view(timer));
   const card = lift => screen.getByTestId('workout-lift-' + lift).querySelector('button[aria-expanded]');
@@ -947,6 +949,13 @@ test('a rest timer stays visible during the handoff between Smart cards', () => 
   expect(list).not.toContainElement(countdown);
   fireEvent.scroll(list, { target: { scrollTop: 400 } });
   expect(countdown).toBeVisible();
+  const skip = screen.getByRole('button', { name: translations.en.skipRest });
+  expect(skip.previousElementSibling).toHaveAccessibleName(translations.en.pauseRest);
+  expect(skip.nextElementSibling).toHaveAccessibleName(translations.en.extendRest);
+  fireEvent.click(skip);
+  expect(skipRest).toHaveBeenCalledOnce();
+  expect(logSet).not.toHaveBeenCalled();
+  expect(workout.lifts[1].sets[0].done).toBe(false);
   rerender(view({ ...timer, placement: { ...timer.placement, workoutNumber: 2 } }));
   expect(screen.queryByRole('button', { name: translations.en.pauseRest })).toBeNull();
   rerender(view(null));

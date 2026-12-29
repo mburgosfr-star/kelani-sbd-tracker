@@ -2519,6 +2519,38 @@ strong + .route-options { margin-top: 9px; }
   cursor: pointer;
 }
 
+.rest-countdown .rest-skip {
+  display: grid;
+  place-items: center;
+  width: var(--workout-circle-size, 54px);
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: #fff3e7;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+.rest-countdown:has(.rest-skip) {
+  gap: clamp(4px, 1.6vw, 10px);
+  flex-wrap: wrap;
+}
+.workout-top .rest-countdown:has(.rest-skip) {
+  grid-template-columns: minmax(44px, 84px) max-content var(--workout-circle-size) minmax(44px, 84px);
+  padding-inline: clamp(4px, 2vw, 16px);
+}
+@container (max-width: 335px) {
+  .rest-countdown:has(.rest-skip) .rest-adjust { min-width: 44px; padding-inline: 1px; }
+  .rest-countdown:has(.rest-skip) .rest-adjust small { display: none; }
+  .rest-countdown:has(.rest-skip) .rest-toggle { padding-inline: 0; gap: 4px; }
+  .rest-countdown:has(.rest-skip) .rest-toggle [data-kelani-timer-tick] { font-size: 22px; }
+}
+@container (max-width: 275px) {
+  .rest-countdown:has(.rest-skip) .rest-toggle { flex-direction: column; }
+}
+
 .rest-adjust:disabled {
   opacity: .48;
   cursor: default;
@@ -2526,7 +2558,7 @@ strong + .route-options { margin-top: 9px; }
 
 @container (max-width: 289px) {
   .rest-countdown .rest-toggle { gap: 4px; }
-  .rest-toggle > svg { width: 42px; height: 42px; }
+  .rest-skip, .rest-skip > svg, .rest-toggle > svg { width: 44px; height: 44px; }
   .rest-toggle [data-kelani-timer-tick] { font-size: 22px; }
 }
 @container (max-width: 235px) {
@@ -2678,6 +2710,7 @@ strong + .route-options { margin-top: 9px; }
   letter-spacing: -.025em;
   line-height: 1;
 }
+.workout-top .rest-skip > svg,
 .workout-top .rest-toggle > svg {
   width: var(--workout-circle-size);
   height: var(--workout-circle-size);

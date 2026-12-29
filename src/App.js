@@ -2567,7 +2567,9 @@ export function adjustRestTimer(timer, delta, now = Date.now()) {
   return { ...timer, endTime, seconds };
 }
 
-export function RestTimer({ pinned = false, seconds, endTime, pausedMs, onPause, onAdjust, t, hint }) {
+const restRing = { cx: 27, cy: 27, r: 24, strokeWidth: 5 };
+
+export function RestTimer({ pinned = false, seconds, endTime, pausedMs, onPause, onAdjust, onSkip, t, hint }) {
   const paused = pausedMs != null;
   const [ticking, setRemaining] = useState(() => Math.max(0, Math.ceil(((endTime || Date.now() + seconds * 1000) - Date.now()) / 1000)));
   const intervalRef = useRef(null);
@@ -2682,14 +2684,11 @@ export function RestTimer({ pinned = false, seconds, endTime, pausedMs, onPause,
         disabled={!onPause} onClick={onPause} data-paused={paused}
         aria-label={paused ? t.resumeRest : t.pauseRest}>
       <svg aria-hidden="true" width="54" height="54" viewBox="0 0 54 54">
-        <circle cx="27" cy="27" r="24" fill="none" stroke={THEME.border} strokeWidth="5" />
+        <circle {...restRing} fill="none" stroke={THEME.border} />
         <circle transform="rotate(-90 27 27)"
-          cx="27"
-          cy="27"
-          r="24"
+          {...restRing}
           fill="none"
           stroke={THEME.primary}
-          strokeWidth="5"
           strokeDasharray={`${2 * Math.PI * 24} ${2 * Math.PI * 24}`}
           strokeDashoffset={(2 * Math.PI * 24) * (1 - pct)}
           style={{ transition: 'stroke-dashoffset 1s linear' }}
@@ -2709,6 +2708,16 @@ export function RestTimer({ pinned = false, seconds, endTime, pausedMs, onPause,
           {mins}:{String(secs).padStart(2, '0')}
         </span>
       </button>
+      {onSkip && <button type="button" className="rest-skip" data-kelani-button-size="contextual"
+        aria-label={t.skipRest} title={t.skipRest} onClick={onSkip}>
+        <svg aria-hidden="true" width="54" height="54" viewBox="0 0 54 54" fill="currentColor">
+          <circle {...restRing} fill="#271312" stroke="#e13b36" />
+          <g transform="translate(13 13) scale(1.166667)">
+            <path d="M5 5.5a1 1 0 0 1 1.55-.83l9 6.5a1 1 0 0 1 0 1.66l-9 6.5A1 1 0 0 1 5 18.5Z"/>
+            <rect x="17" y="4.5" width="2.5" height="15" rx="1.25"/>
+          </g>
+        </svg>
+      </button>}
       {adjustment(10, t.extendRest)}
     </div>
     {hint}
@@ -4277,6 +4286,7 @@ export function WhatsNewModal({
   onClose,
 }) {
   const items = [
+    t.whatsNewSkipRestItem,
     t.whatsNewDirectSharingItem,
     t.whatsNewBackPresetsItem,
     t.whatsNewAchievementViewsItem,
@@ -8083,7 +8093,7 @@ export function CurrentWorkout({
   onSkipTips,
   onShareWorkoutCard,
   history = [], onNoteChange, correction, liftRecords, onReplaceLift, variantStep = 0.5,
-  trainingModel = TRAINING_MODELS.CLASSIC, workout, currentCycle, totalWorkouts, onRestart, onSaveSetup, onTogglePrepItem, onToggleWarmup, onWarmupWeight, onExtraWarmup, onExtraSet, weightLimits, onToggleSet, onMarkSetFailed, onRestoreSetWeight, onToggleAccessorySet, onMarkAccessorySetFailed, onRestoreAccessoryWeight, onToggleCooldownItem, onToggleMeetWarmup, onToggleMeetSet, onMarkLiftBlockSetFailed, onRestoreLiftBlockSetWeight, onLiftBlockWeightChange, onWeightChange, onAccessoryWeightChange, onToggleWeightLimit, onComplete, onViewAll, onActivateWorkout, onChooseReturnTraining, daysSinceLastWorkout = null, canChangeReturnTraining = false, showNewCycle, newCyclePRs, onStartNewCycle, isReadOnly, t, weightUnit = WEIGHT_UNITS.KG, benchPressVariant = 'standard', preparationMode = 'basicFirst', workoutSetup = null, timer, onAdjustTimer, onPauseTimer, onShowPlateCalculator, athleteLevel, eStrengthRatio, eStrengthMax, latestBodyWeight, currentE1RMs = {}, meetProjectionDateLabel = '', scheduledDateKey = '', scheduleToday = new Date(), language = 'en' }) {
+  trainingModel = TRAINING_MODELS.CLASSIC, workout, currentCycle, totalWorkouts, onRestart, onSaveSetup, onTogglePrepItem, onToggleWarmup, onWarmupWeight, onExtraWarmup, onExtraSet, weightLimits, onToggleSet, onMarkSetFailed, onRestoreSetWeight, onToggleAccessorySet, onMarkAccessorySetFailed, onRestoreAccessoryWeight, onToggleCooldownItem, onToggleMeetWarmup, onToggleMeetSet, onMarkLiftBlockSetFailed, onRestoreLiftBlockSetWeight, onLiftBlockWeightChange, onWeightChange, onAccessoryWeightChange, onToggleWeightLimit, onComplete, onViewAll, onActivateWorkout, onChooseReturnTraining, daysSinceLastWorkout = null, canChangeReturnTraining = false, showNewCycle, newCyclePRs, onStartNewCycle, isReadOnly, t, weightUnit = WEIGHT_UNITS.KG, benchPressVariant = 'standard', preparationMode = 'basicFirst', workoutSetup = null, timer, onAdjustTimer, onPauseTimer, onSkipTimer, onShowPlateCalculator, athleteLevel, eStrengthRatio, eStrengthMax, latestBodyWeight, currentE1RMs = {}, meetProjectionDateLabel = '', scheduledDateKey = '', scheduleToday = new Date(), language = 'en' }) {
   const smartModel = isSmartTrainingModel(trainingModel);
   const effectiveBenchPressVariant = workout?.type === 'meet' ? 'standard' : benchPressVariant;
   const [showActivateConfirm, setShowActivateConfirm] = useState(false);
@@ -8212,6 +8222,7 @@ export function CurrentWorkout({
         seconds={timer.seconds}
         endTime={timer.endTime}
         pausedMs={timer.pausedMs}
+        onSkip={onSkipTimer}
         onPause={onPauseTimer}
         onAdjust={onAdjustTimer}
         t={t}
@@ -17171,6 +17182,7 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
             const next = toggleRestPause(timer);
             if (next !== timer) applyRestTimer(next);
           }}
+          onSkipTimer={stopTimer}
           onAdjustTimer={changeRestTime}
           onToggleMeetWarmup={toggleMeetWarmup}
           onToggleMeetSet={toggleMeetSet}
