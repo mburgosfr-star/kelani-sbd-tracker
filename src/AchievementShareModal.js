@@ -38,6 +38,16 @@ async function pruneShareCache() {
   }
 }
 
+function downloadName(card) {
+  return `kelani-${card.kind || 'achievement'}.png`;
+}
+
+export function DownloadNotice({ t, name }) {
+  return name ? <p role="status" style={{ color: '#ffb56a', textAlign: 'center', margin: '6px 0', fontSize: 14 }}>
+    {t.shareDownloadStarted} <strong>{name}</strong>
+  </p> : null;
+}
+
 export async function shareAchievementImage(card, image, signal) {
   const text = achievementShareText(card);
   if (Capacitor.isNativePlatform()) {
@@ -52,10 +62,14 @@ export async function shareAchievementImage(card, image, signal) {
     return 'shared';
   }
   const binary = atob(image.split(',')[1]);
-  const file = new File([Uint8Array.from(binary, c => c.charCodeAt(0))], 'kelani-achievement.png', { type: 'image/png' });
+  const file = new File([Uint8Array.from(binary, c => c.charCodeAt(0))], downloadName(card), { type: 'image/png' });
   if (navigator.canShare?.({ files: [file] }) && navigator.share) {
-    await navigator.share({ title: card.title, text, files: [file] });
-    return 'shared';
+    try {
+      await navigator.share({ title: card.title, text, files: [file] });
+      return 'shared';
+    } catch (error) {
+      if (error?.name !== 'NotAllowedError') throw error;
+    }
   }
   const link = document.createElement('a');
   link.href = image;
@@ -69,23 +83,28 @@ export async function shareAchievementImage(card, image, signal) {
 export function useDirectShare() {
   const pending = React.useRef(null);
   const [sharing, setSharing] = React.useState(false);
+  const [download, setDownload] = React.useState(null);
   const [failed, setFailed] = React.useState(false);
   React.useEffect(() => () => pending.current?.abort(), []);
   const resetShare = React.useCallback(() => {
     pending.current?.abort();
     pending.current = null;
     setSharing(false);
+    setDownload(null);
     setFailed(false);
   }, []);
   async function shareDirect(next, render = renderAchievementCard) {
     if (pending.current) return;
+    setDownload(null);
     setFailed(false);
     const task = new AbortController();
     pending.current = task;
     setSharing(true);
     try {
       const image = await render(next);
-      if (!task.signal.aborted) await shareAchievementImage(next, image, task.signal);
+      if (task.signal.aborted) return;
+      const status = await shareAchievementImage(next, image, task.signal);
+      if (status === 'saved' && !task.signal.aborted) setDownload(downloadName(next));
     } catch (error) {
       if (!task.signal.aborted && !shareCancelled(error)) setFailed(true);
     } finally {
@@ -95,13 +114,13 @@ export function useDirectShare() {
       }
     }
   }
-  return { shareDirect, resetShare, sharing, failed };
+  return { shareDirect, resetShare, sharing, failed, download };
 }
 
 export function useResultShare(screen, workout, celebration) {
-  const { shareDirect, resetShare, sharing, failed } = useDirectShare();
+  const { shareDirect, resetShare, sharing, failed, download } = useDirectShare();
   useEffect(() => { resetShare(); }, [screen, workout, celebration, resetShare]);
-  return { shareResult: shareDirect, sharing, failed };
+  return { shareResult: shareDirect, sharing, failed, download };
 }
 
 export default function AchievementShareModal({ card, t, onClose, Modal, buttonStyle, nested = false }) {

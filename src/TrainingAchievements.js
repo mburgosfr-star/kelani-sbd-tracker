@@ -5,7 +5,7 @@ import { trainingMilestones, medalTargets } from './trainingMilestones';
 import { formatEstimatedWeightFromKg } from './workoutUnits';
 import { LIFT_ORDER } from './workoutHistoryStats';
 import { buildAchievementCard } from './achievementShare';
-import { SharePreview, useDirectShare } from './AchievementShareModal';
+import { DownloadNotice, SharePreview, useDirectShare } from './AchievementShareModal';
 import HelpSheet, { AppSheet, StatsInfoIcon } from './HelpSheet';
 
 export function Trophy() {
@@ -80,7 +80,7 @@ const recordTabs = [...LIFT_ORDER, 'Total'];
 
 function RecordTable({ history, t, unit, actual, estimated }) {
   const [selected, select] = React.useState(null);
-  const { shareDirect, resetShare, sharing, failed } = useDirectShare();
+  const { shareDirect, resetShare, sharing, failed, download } = useDirectShare();
   const closeRecords = React.useCallback(() => {
     resetShare();
     select(null);
@@ -125,6 +125,7 @@ function RecordTable({ history, t, unit, actual, estimated }) {
           {list.length > 0 && <WorkoutShareButton disabled={sharing} onClick={() => shareList(false)}>{t.shareRepList} · {t[selected.toLowerCase()]}</WorkoutShareButton>}
           <WorkoutShareButton disabled={sharing} label={t.shareAllLifts} onClick={() => shareList(true)}>{t.shareAllLifts}</WorkoutShareButton>
         </div>}
+        <DownloadNotice t={t} name={download} />
         {failed && <p role="alert">{t.shareError}</p>}
         {selected === 'Total' ? <RepTotals rows={list} t={t} unit={unit} /> :
           <LiftRepRecords best={records.best[selected]} t={t} weightUnit={unit}

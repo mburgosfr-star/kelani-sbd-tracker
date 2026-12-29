@@ -1,3 +1,4 @@
+import CycleCompletedScreen from './CycleCompletedScreen';
 import React from 'react';
 import { act, renderHook, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { vi, onTestFinished } from 'vitest';
@@ -491,4 +492,26 @@ test.each(['web', 'ios', 'download'])('%s shares results without a second modal'
   expect(send).toHaveBeenCalledTimes(platform === 'web' ? 1 : 0);
   expect(Share.share).toHaveBeenCalledTimes(platform === 'ios' ? 1 : 0);
   expect(download).toHaveBeenCalledTimes(platform === 'download' ? 1 : 0);
+});
+
+test('cycle and meet downloads give distinct feedback in place without another dialog', async () => {
+  const t = translations.nl;
+  Capacitor.isNativePlatform.mockReturnValue(false);
+  vi.stubGlobal('navigator', { canShare: () => false });
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+  onTestFinished(() => { click.mockRestore(); vi.unstubAllGlobals(); });
+  renderAchievementCard.mockResolvedValue(image);
+  function Results() {
+    const { shareResult, download, sharing } = useResultShare('completed');
+    return <CycleCompletedScreen t={t} currentCycle={1} history={[]} theme={{}} weightUnit="kg"
+      download={download} sharing={sharing} onShare={() => shareResult({ ...card, kind: 'cycle' })}
+      onShareMeet={() => shareResult({ ...card, kind: 'meet' })} />;
+  }
+  render(<Results />);
+  for (const [name, kind] of [[t.shareCycle, 'cycle'], [t.shareMeetResults, 'meet']]) {
+    fireEvent.click(screen.getByRole('button', { name }));
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('kelani-' + kind + '.png'));
+    expect(click.mock.contexts.at(-1).download).toBe('kelani-' + kind + '.png');
+    expect(screen.queryByRole('dialog')).toBeNull();
+  }
 });

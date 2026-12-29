@@ -1,12 +1,14 @@
+import { DownloadNotice } from './AchievementShareModal';
 import { responsiveFontSize } from './responsiveTypography';
 import React, { useMemo } from 'react';
 import { WorkoutShareButton } from './CompletionVolume';
 import { buildCycleReview, cycleHighlights } from './cycleReview';
 import { formatWeightFromKg, formatEstimatedWeightFromKg } from './workoutUnits';
 
-export function ResultShareActions({ t, onShareCycle, onShareMeet, sharing, shareFailed }) {
+export function ResultShareActions({ t, onShareCycle, onShareMeet, sharing, shareFailed, download }) {
   if (!onShareCycle && !onShareMeet) return null;
   return <>
+    <DownloadNotice t={t} name={download} />
     {shareFailed && <p role="alert">{t.shareError}</p>}
     <div className="kelani-button-grid recap-share-action result-share-actions">
       {onShareCycle && <WorkoutShareButton disabled={sharing} onClick={onShareCycle}>{t.shareCycle}</WorkoutShareButton>}
@@ -16,7 +18,7 @@ export function ResultShareActions({ t, onShareCycle, onShareMeet, sharing, shar
 }
 
 export default function CycleCompletedScreen({ history, currentCycle, t, weightUnit, theme, header,
-  containerStyle, contentStyle, onShareMeet, onShare, sharing, shareFailed }) {
+  containerStyle, contentStyle, onShareMeet, onShare, sharing, shareFailed, download }) {
   const review = useMemo(() => buildCycleReview(history, currentCycle), [history, currentCycle]);
   const label = lift => ({ Squat: t.squat, Bench: t.bench, Deadlift: t.deadlift })[lift];
   const color = lift => ({ Squat: theme.red, Bench: theme.primary, Deadlift: theme.yellow })[lift];
@@ -45,7 +47,7 @@ export default function CycleCompletedScreen({ history, currentCycle, t, weightU
               </div>)}
             </div>
           </section>
-          <ResultShareActions t={t} sharing={sharing} shareFailed={shareFailed} onShareCycle={onShare} onShareMeet={onShareMeet} />
+          <ResultShareActions download={download} t={t} sharing={sharing} shareFailed={shareFailed} onShareCycle={onShare} onShareMeet={onShareMeet} />
           <section style={panel}>
             <h3 style={{ fontSize: responsiveFontSize(17), margin: '0 0 8px', textAlign: 'center', color: theme.primary }}>{t.cycleReviewResults}</h3>
             <p style={{ fontSize: responsiveFontSize(12), color: theme.muted, margin: '0 0 10px', textAlign: 'center' }}>{t.cycleReviewComparison}</p>
