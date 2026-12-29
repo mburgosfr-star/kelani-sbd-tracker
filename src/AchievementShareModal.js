@@ -22,11 +22,31 @@ export function shareCancelled(err) {
   return err?.name === 'AbortError' || /cancel|dismiss/i.test(err?.message || '');
 }
 
+const shareFolder = 'kelani-shares';
+
+async function pruneShareCache() {
+  try {
+    const cutoff = Date.now() - 24 * 60 * 60 * 1000;
+    const { files } = await Filesystem.readdir({ directory: Directory.Cache, path: shareFolder });
+    for (const file of files) {
+      if (file.type === 'file' && /^[a-f0-9]{32}[.]png$/.test(file.name) && file.mtime < cutoff) {
+        await Filesystem.deleteFile({ directory: Directory.Cache, path: `${shareFolder}/${file.name}` });
+      }
+    }
+  } catch {
+    console.warn('Could not clear expired share images');
+  }
+}
+
 export async function shareAchievementImage(card, image, signal) {
   const text = achievementShareText(card);
   if (Capacitor.isNativePlatform()) {
-    // Reuse one app-private cache file, never a backup or public storage path.
-    const result = await Filesystem.writeFile({ path: 'kelani-achievement.png', data: image.split(',')[1], directory: Directory.Cache });
+    // A receiving app can read the URI long after the chooser closes.
+    const id = Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(16).padStart(8, '0')).join('');
+    const result = await Filesystem.writeFile({
+      path: `${shareFolder}/${id}.png`, data: image.split(',')[1], directory: Directory.Cache, recursive: true,
+    });
+    void pruneShareCache();
     if (signal?.aborted) return 'cancelled';
     await Share.share({ title: card.title, text, files: [result.uri], dialogTitle: card.title });
     return 'shared';
@@ -78,6 +98,12 @@ export function useDirectShare() {
   return { shareDirect, resetShare, sharing, failed };
 }
 
+export function useResultShare(screen, workout, celebration) {
+  const { shareDirect, resetShare, sharing, failed } = useDirectShare();
+  useEffect(() => { resetShare(); }, [screen, workout, celebration, resetShare]);
+  return { shareResult: shareDirect, sharing, failed };
+}
+
 export default function AchievementShareModal({ card, t, onClose, Modal, buttonStyle, nested = false }) {
   const title = card.kind === 'about' ? t.strengthRecordsTitle
     : card.kind === 'consistency' ? t.streakTitle : card.title || t.sharePreviewTitle;
@@ -105,15 +131,16 @@ export default function AchievementShareModal({ card, t, onClose, Modal, buttonS
 }
 
 export function SharePreview({ card, t, buttonStyle, header, renderSheet }) {
-  const [image, setImage] = useState('');
+  const [preview, setPreview] = useState(null);
+  const image = preview?.card === card ? preview.image : '';
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     let active = true;
-    setImage('');
+    setPreview(null);
     const finish = beginActivity('sharePreparing');
-    renderAchievementCard(card).then(value => { if (active) setImage(value); })
+    renderAchievementCard(card).then(value => { if (active) setPreview({ card, image: value }); })
       .catch(() => { if (active) setError(t.shareImageError); })
       .finally(finish);
     return () => { active = false; finish(); };

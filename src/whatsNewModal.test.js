@@ -25,6 +25,7 @@ describe('WhatsNewModal', () => {
     expect(screen.getByText(`v${LATEST_WHATS_NEW_VERSION}`)).toBeInTheDocument();
     expect(screen.getAllByRole('listitem').map(item => item.textContent)).toEqual([
       t.whatsNewDirectSharingItem,
+      t.whatsNewBackPresetsItem,
       t.whatsNewAchievementViewsItem,
       t.whatsNewRoutePreviewItem,
       t.whatsNewPlayUpdatesItem,

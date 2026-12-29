@@ -7,7 +7,7 @@ import { withOriginalPreparation } from './openWorkoutExercises';
 import { getWorkoutAdjustmentDirections } from './completionState';
 import App, { ExerciseCircle, WorkoutSetupSection, resolveWorkoutEffortForCompletion } from './App';
 import { translations } from './translations';
-import { applyWorkoutPreset, createWorkoutSetup } from './workoutSetup';
+import { applyWorkoutPreset, createWorkoutSetup, getWorkoutPreparation, getWorkoutAccessories } from './workoutSetup';
 import { refreshSmartExercises, generateWorkoutsForTrainingModel } from './smartTrainingEngine';
 
 test.each(['en', 'nl', 'ca'])('save core stability and generate a Smart workout in %s', language => {
@@ -465,4 +465,59 @@ test('shared targets and accessory order are scoped to one combination in either
   expect(refresh(['Squat']).prepItems[0].prescription).toBe('1×8');
   expect(refresh(['Deadlift']).accessories[0].durationSeconds).toBe(40);
   expect(refresh(['Deadlift','Bench']).accessories[0].durationSeconds).toBe(40);
+});
+
+test.each(['en', 'nl', 'ca'])('upper-back preset survives closing and reopening in %s', language => {
+  const t = translations[language];
+  const save = vi.fn();
+  const panel = setup => <WorkoutSetupSection workoutSetup={setup} t={t} onSave={save} />;
+  const { rerender } = render(panel(createWorkoutSetup({ weeklyTrainingDays: 4 })));
+  fireEvent.click(screen.getByText(t.workoutSetup));
+  const option = screen.getByRole('option', { name: t.accessoriesUpperBackFriendly });
+  fireEvent.change(screen.getByRole('combobox'), { target: { value: option.value } });
+  fireEvent.click(screen.getByRole('button', { name: t.close }));
+  const saved = save.mock.calls[0][0];
+  expect(saved.weeklyTrainingDays).toBe(4);
+  const lifts = ['Squat', 'Bench', 'Deadlift'];
+  for (const group of [...lifts.map(lift => [lift]), lifts]) {
+    expect(getWorkoutPreparation(saved, group).map(item => item.key)).toEqual([
+      'prepBeachStretch', 'prepThoracicFoamRoller', 'prepWallRollsExternalRotation',
+      'prepClosedChainScapulaWall', 'prepScapPushupPosition',
+    ]);
+  }
+  expect(getWorkoutAccessories(saved, lifts).map(item => item.key)).toEqual([
+    'hipAbduction', 'legCurl', 'lateralRaise', 'row', 'plank', 'seatedCalfRaise',
+  ]);
+  expect(saved.cooldown.byLift.All).toMatchObject([
+    { key: 'cooldownRhomboidStretch', sets: 4, durationSeconds: 10 },
+    { key: 'cooldownMassage', durationSeconds: 120 },
+  ]);
+  rerender(panel(saved));
+  fireEvent.click(screen.getByText(t.workoutSetup));
+  expect(screen.getByRole('combobox').value).toBe('upperBackFriendly');
+});
+
+test.each(['en', 'nl', 'ca'])('Full Back combines both routines without repeated exercises in %s', language => {
+  const t = translations[language];
+  const save = vi.fn();
+  const panel = setup => <WorkoutSetupSection workoutSetup={setup} t={t} onSave={save} />;
+  const { rerender } = render(panel(applyWorkoutPreset(createWorkoutSetup(), 'upperBackFriendly')));
+  fireEvent.click(screen.getByText(t.workoutSetup));
+  const option = screen.getByRole('option', { name: t.fullBackPreset });
+  fireEvent.change(screen.getByRole('combobox'), { target: { value: option.value } });
+  fireEvent.click(screen.getByRole('button', { name: t.close }));
+  const saved = save.mock.calls[0][0];
+  const lifts = ['Squat', 'Bench', 'Deadlift'];
+  for (const group of [...lifts.map(lift => [lift]), lifts]) {
+    expect(getWorkoutPreparation(saved, group).map(item => item.key)).toEqual([
+      'catCamel', 'birdDog', 'prepThoracicFoamRoller', 'prepClosedChainScapulaWall',
+    ]);
+  }
+  expect(getWorkoutAccessories(saved, lifts).map(item => item.key)).toEqual([
+    'sidePlank', 'modifiedCurl', 'row', 'deadBug',
+  ]);
+  expect(saved.cooldown.byLift.All.map(item => item.key)).toEqual(['cooldownRhomboidStretch', 'bellyBreathing']);
+  rerender(panel(saved));
+  fireEvent.click(screen.getByText(t.workoutSetup));
+  expect(screen.getByRole('combobox').value).toBe('fullBack');
 });

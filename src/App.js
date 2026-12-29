@@ -41,7 +41,7 @@ import { BOTTOM_NAV_SPACE, APP_HEADER_SPACE, NAV_DIVIDER_INSET, SCREEN_HORIZONTA
 import { WORKOUT_GRID_COLUMNS } from './workoutGridPolicy';
 import CycleCompletedScreen, { ResultShareActions } from './CycleCompletedScreen';
 import { RepCelebration, exportCelebration } from './RepCelebration';
-import AchievementShareModal, { shareAppLink, shareCancelled, useDirectShare } from './AchievementShareModal';
+import AchievementShareModal, { shareAppLink, shareCancelled, useDirectShare, useResultShare } from './AchievementShareModal';
 import { buildAchievementCard, KELANI_DOWNLOAD_URL } from './achievementShare';
 import { getSmartIntensityRole, roundBarbellWeight } from './smartFrequencyPolicy';
 import {
@@ -3541,19 +3541,16 @@ function CooldownBlock({ cards, note, items = [], onToggleItem = () => {}, t, is
       <div style={{
         display: 'grid',
         gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+        // Anchor each pair by its circles, even when only one name wraps.
+        alignItems: 'end',
         gap: 10,
         padding: '6px 10px'
       }}>
         {cooldownItems.map((item, index) => (
-          <div
-            key={index}
-            style={{
-              minWidth: 0,
-              background: 'transparent',
-              border: 'none',
-              padding: 0
-            }}
-          >
+          <div key={index} style={{
+            minWidth: 0,
+            gridColumn: index % 2 === 0 && index === cooldownItems.length - 1 ? '1 / -1' : undefined,
+          }}>
             <PrepRow
               item={item}
               isActive={!isReadOnly && activeEnabled && index === firstIncompleteIndex}
@@ -4281,6 +4278,7 @@ export function WhatsNewModal({
 }) {
   const items = [
     t.whatsNewDirectSharingItem,
+    t.whatsNewBackPresetsItem,
     t.whatsNewAchievementViewsItem,
     t.whatsNewRoutePreviewItem,
     t.whatsNewPlayUpdatesItem,
@@ -5139,6 +5137,8 @@ export function MilestoneCelebrationModal({
   celebration,
   onShare,
   shareOpen = false,
+  sharing = false,
+  shareFailed = false,
   t,
   weightUnit = WEIGHT_UNITS.KG,
   onClose,
@@ -5184,13 +5184,14 @@ export function MilestoneCelebrationModal({
 
   return (
     <SettingsModal closeLabel={t.close}
-      action={<WorkoutShareButton label={t.shareMilestone} onClick={onShare} />}
+      action={<WorkoutShareButton label={t.shareMilestone} disabled={sharing} onClick={onShare} />}
       title={hasLevelMilestone
         ? (t.milestoneLevelTitle)
         : (t.milestoneStrengthTitle)}
       inactive={shareOpen}
       onClose={onClose}
     >
+      {shareFailed && <p role="alert">{t.shareError}</p>}
       <div style={{ fontSize: responsiveFontSize(38), textAlign: 'center', margin: '-4px 0 8px' }}>🎉</div>
 
       <p style={{
@@ -8055,7 +8056,7 @@ function TrainingResult({ workout, t, unit, variant, ...props }) {
     renderSets={block => <CompletedSets liftBlock={block} weightUnit={unit} benchPressVariant={variant} t={t} />} />;
 }
 
-function ReviewTraining({ t, onShare, ...props }) {
+function ReviewTraining({ t, onShare, sharing, failed, resetShare, ...props }) {
   const [open, setOpen] = useState(false);
   return <>
     <button className="workout-correct-action review-training" type="button" aria-expanded={open}
@@ -8065,9 +8066,10 @@ function ReviewTraining({ t, onShare, ...props }) {
     {open && <SheetOverlay>
       <AdaptiveDialogPanel role="dialog" aria-modal="true" aria-label={t.viewTrainingResult}
         style={{ width: '100%', maxWidth: 500, background: THEME.bg, padding: 14, color: THEME.text }}>
-        <SheetHeader title={t.viewTrainingResult} closeLabel={t.close} onClose={() => setOpen(false)}
-          action={onShare && <WorkoutShareButton label={t.shareWorkout}
-            onClick={() => onShare(buildVolumeCard({ ...props, t, shareWorkout: true }), true)} />} />
+        <SheetHeader title={t.viewTrainingResult} closeLabel={t.close} onClose={() => { resetShare(); setOpen(false); }}
+          action={onShare && <WorkoutShareButton label={t.shareWorkout} disabled={sharing}
+            onClick={() => onShare(buildVolumeCard({ ...props, t, shareWorkout: true }))} />} />
+        {failed && <p role="alert">{t.shareError}</p>}
         <TrainingResult {...props} t={t} />
       </AdaptiveDialogPanel>
     </SheetOverlay>}
@@ -8088,9 +8090,11 @@ export function CurrentWorkout({
   const [selectedAccessory, setSelectedAccessory] = useState(null);
   const groups = workout?.accessories || [];
   const cards = smartModel && workout?.type === 'training';
+  const recapShare = useDirectShare();
   const review = cards && isReadOnly && workout.completed && (
     <ReviewTraining {...{ workout, t, history, language }} cycle={currentCycle} unit={weightUnit}
-      variant={effectiveBenchPressVariant} onShare={onShareWorkoutCard} />
+      variant={effectiveBenchPressVariant} onShare={onShareWorkoutCard && recapShare.shareDirect}
+      sharing={recapShare.sharing} failed={recapShare.failed} resetShare={recapShare.resetShare} />
   );
   const { shareDirect: sharePlan, sharing: sharingPlan, failed: planFailed, resetShare: resetPlan } = useDirectShare();
   useEffect(() => { resetPlan(); }, [currentCycle, workout?.number, scheduledDateKey, isReadOnly, resetPlan]);
@@ -9876,6 +9880,8 @@ export function WorkoutSetupSection({ onRestart, inWorkout = false, lifts = [], 
           <option value="custom">{t.customExercises}</option>
           <option value="standard">{t.standardExercises}</option>
           <option value="core">{t.coreStability}</option>
+          <option value="upperBackFriendly">{t.accessoriesUpperBackFriendly}</option>
+          <option value="fullBack">{t.fullBackPreset}</option>
         </select>
       </label>}
       <div className="kelani-button-grid workout-options" style={{ marginTop: 14 }}>
@@ -12509,6 +12515,8 @@ export default function App({ syncService = null } = {}) {
   const [completedWorkoutIndex, setCompletedWorkoutIndex] = useState(null);
   const [completedSummary, setCompletedSummary] = useState(null);
   const [activeMilestoneCelebration, setActiveMilestoneCelebration] = useState(null);
+  const { shareResult, sharing: sharingResult, failed: resultShareFailed } =
+    useResultShare(screen, completedWorkout, activeMilestoneCelebration);
   const [showWorkoutEffortPrompt, setShowWorkoutEffortPrompt] = useState(false);
   const [currentCycle, setCurrentCycle] = useState(1);
   const [scheduleToday, setScheduleToday] = useState(() => localDateKey());
@@ -17039,7 +17047,7 @@ const headerSyncNotice = syncSession && syncNotice?.account === syncSession.acco
   !(profileSaveFailed && syncNotice.result === 'synced') ? syncNotice : null;
 const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: displayedWorkoutNumber };
   const shareMeetResults = completedWorkoutIsMeet && completedMeetAchievedLiftResults.some(result => result.weight > 0)
-    ? () => setShareCard(buildAchievementCard({
+    ? () => shareResult(buildAchievementCard({
       ...shareContext, kind: 'meet', workout: completedWorkout, t, weightUnit,
     })) : undefined;
     return (
@@ -17708,11 +17716,12 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
         weightUnit={weightUnit}
         theme={THEME}
         header={<><CompletedScreenHeader greeting={!profileSaveFailed && greet(t.nicknameCycle)} title={t.cycleCompleted} message={profileSaveFailed ? '' : t.cycleCompletedSaved} />
-          <CompletionVolume shareWorkout={isSmartTrainingModel(trainingModel)} variant={benchPressVariant} onShare={setShareCard} workout={completedWorkout} history={history} cycle={currentCycle} unit={weightUnit} language={language} t={t} /></>}
+          <CompletionVolume shareWorkout={isSmartTrainingModel(trainingModel)} variant={benchPressVariant} onShare={shareResult} workout={completedWorkout} history={history} cycle={currentCycle} unit={weightUnit} language={language} t={t} /></>}
         containerStyle={completedWorkoutScreenStyle()}
         contentStyle={scrollableScreenContentStyle()}
+        sharing={sharingResult} shareFailed={resultShareFailed && !activeMilestoneCelebration}
         onShareMeet={shareMeetResults}
-        onShare={() => setShareCard(buildAchievementCard({ ...shareContext, kind: 'cycle', history, cycle: currentCycle, t, weightUnit }))}
+        onShare={() => shareResult(buildAchievementCard({ ...shareContext, kind: 'cycle', history, cycle: currentCycle, t, weightUnit }))}
       />
     )}
     {screen === 'completed' && !completedWorkoutCanStartNewCycle && (
@@ -17725,7 +17734,7 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
       >
       {isSmartTrainingModel(trainingModel) && completedWorkout?.completed && completedWorkout.type === 'training' && !completedWorkoutIsMeet ? (
         <TrainingResult workout={completedWorkout} cycle={currentCycle} unit={weightUnit} variant={benchPressVariant}
-          {...{ history, language, t }} onShare={setShareCard}
+          {...{ history, language, t }} onShare={shareResult}
           greeting={!profileSaveFailed && greet(t.nicknameWorkout)}
           message={profileSaveFailed ? '' : nickname ? t.nicknameSaved : t.goodJobSaved} />
       ) : <>
@@ -17758,7 +17767,7 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
           />
         )}
 
-        <CompletionVolume shareWorkout={isSmartTrainingModel(trainingModel)} variant={benchPressVariant} onShare={setShareCard} workout={completedWorkout} history={history} cycle={currentCycle} unit={weightUnit} language={language} t={t} />
+        <CompletionVolume shareWorkout={isSmartTrainingModel(trainingModel)} variant={benchPressVariant} onShare={shareResult} workout={completedWorkout} history={history} cycle={currentCycle} unit={weightUnit} language={language} t={t} />
 
         {completedWorkoutIsMeet && (
           <div style={{
@@ -17995,10 +18004,11 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
         )}
         {/* FORCE_MULTI_LIFT_COMPLETED_SETS_END */}
 
-        <ResultShareActions t={t} onShareMeet={shareMeetResults} />
+        <ResultShareActions t={t} sharing={sharingResult} onShareMeet={shareMeetResults} />
         </div>
 
       </>}
+      {resultShareFailed && !activeMilestoneCelebration && <p role="alert">{t.shareError}</p>}
       </div>
   </div>
 )}
@@ -18006,8 +18016,9 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
 {screen === 'completed' && activeMilestoneCelebration && (
   <MilestoneCelebrationModal
     celebration={activeMilestoneCelebration}
+    sharing={sharingResult} shareFailed={resultShareFailed}
     shareOpen={Boolean(shareCard)}
-    onShare={() => setShareCard(buildAchievementCard({ ...shareContext, kind: 'milestone', celebration: activeMilestoneCelebration, t, weightUnit }))}
+    onShare={() => shareResult(buildAchievementCard({ ...shareContext, kind: 'milestone', celebration: activeMilestoneCelebration, t, weightUnit }))}
     t={t}
     weightUnit={weightUnit}
     onClose={() => setActiveMilestoneCelebration(null)}
