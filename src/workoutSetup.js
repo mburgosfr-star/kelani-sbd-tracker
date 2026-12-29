@@ -239,6 +239,35 @@ export function applyWorkoutPreset(setup, preset) {
   delete plan.combinations;
   plan.preparation.enabled = true;
   plan.accessories.enabled = true;
+  if (preset === 'fullBack') {
+    for (const lift of BIG_LIFTS) {
+      plan.preparation.byLift[lift] = entriesFor(PREPARATION_CATALOG, [
+        'catCamel', 'birdDog', 'prepThoracicFoamRoller', 'prepClosedChainScapulaWall',
+      ]);
+    }
+    plan.accessories.byLift = {
+      Squat: entriesFor(ACCESSORY_CATALOG, ['sidePlank', 'modifiedCurl']),
+      Bench: entriesFor(ACCESSORY_CATALOG, ['sidePlank', 'row']),
+      Deadlift: entriesFor(ACCESSORY_CATALOG, ['sidePlank', 'deadBug']),
+    };
+    plan.cooldown = { enabled: true, byLift: { All: entriesFor(COOLDOWN_CATALOG, ['cooldownRhomboidStretch', 'bellyBreathing']) } };
+    return plan;
+  }
+  if (preset === 'upperBackFriendly') {
+    for (const lift of BIG_LIFTS) {
+      plan.preparation.byLift[lift] = entriesFor(PREPARATION_CATALOG, [
+        'prepBeachStretch', 'prepThoracicFoamRoller', 'prepWallRollsExternalRotation',
+        'prepClosedChainScapulaWall', 'prepScapPushupPosition',
+      ]);
+    }
+    plan.accessories.byLift = {
+      Squat: entriesFor(ACCESSORY_CATALOG, ['hipAbduction', 'legCurl']),
+      Bench: entriesFor(ACCESSORY_CATALOG, ['lateralRaise', 'row']),
+      Deadlift: entriesFor(ACCESSORY_CATALOG, ['plank', 'seatedCalfRaise']),
+    };
+    plan.cooldown = { enabled: true, byLift: { All: entriesFor(COOLDOWN_CATALOG, ['cooldownRhomboidStretch', 'cooldownMassage']) } };
+    return plan;
+  }
   plan.preparation.byLift.Squat = entriesFor(PREPARATION_CATALOG,
     ['catCamel', 'birdDog', 'prepGluteBridges', 'prepBodyweightSquats']);
   plan.preparation.byLift.Deadlift = entriesFor(PREPARATION_CATALOG,
@@ -254,7 +283,7 @@ export function identifyWorkoutPreset(setup) {
   if (plan.combinations) return 'custom';
   const signature = value => JSON.stringify([value.preparation, value.accessories,
     value.cooldown ?? { enabled: false, byLift: { All: [] } }]);
-  return ['core', 'standard'].find(key =>
+  return ['fullBack', 'upperBackFriendly', 'core', 'standard'].find(key =>
     signature(normalizeWorkoutSetup(applyWorkoutPreset(plan, key))) === signature(plan)
   ) ?? 'custom';
 }

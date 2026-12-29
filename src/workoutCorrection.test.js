@@ -104,19 +104,24 @@ test('Program correction persists through reload and leaves a started workout un
   expect(volume).not.toContainElement(share);
   expect(share.nextElementSibling).toBe(within(dialog).getByRole('button', { name: t.close }));
   expect(share).toHaveTextContent(/^$/);
-  for (const action of ['arrow', 'Escape', 'android']) {
-    fireEvent.click(within(dialog).getByRole('button', { name: t.shareWorkout }));
-    const preview = screen.getByRole('dialog', { name: t.workoutCompleted });
-    const back = within(preview).getByRole('button', { name: t.back });
-    expect(back.closest('header')).toHaveAttribute('data-back', 'true');
-    if (action === 'arrow') fireEvent.click(back);
-    else if (action === 'Escape') fireEvent.keyDown(window, { key: 'Escape' });
-    else fireEvent(window, new Event('kelani-data-back', { cancelable: true }));
-    expect(preview).not.toBeInTheDocument();
-    expect(dialog).toBeVisible();
-  }
-  fireEvent.click(within(dialog).getByRole('button', { name: t.close }));
-  expect(dialog).not.toBeInTheDocument();
+  const renderCard = vi.spyOn(await import('./achievementShare'), 'renderAchievementCard').mockResolvedValue('data:image/png;base64,YWJj');
+  const download = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+  try {
+    for (const action of ['Escape', 'android', 'close']) {
+      if (action !== 'Escape') fireEvent.click(review);
+      const result = screen.getByRole('dialog', { name: t.viewTrainingResult });
+      const direct = within(result).getByRole('button', { name: t.shareWorkout });
+      fireEvent.click(direct);
+      await waitFor(() => expect(direct).toBeEnabled());
+      expect(screen.getAllByRole('dialog')).toHaveLength(1);
+      expect(result).toBeVisible();
+      if (action === 'Escape') fireEvent.keyDown(window, { key: 'Escape' });
+      else if (action === 'android') fireEvent(window, new Event('kelani-data-back', { cancelable: true }));
+      else fireEvent.click(within(result).getByRole('button', { name: t.close }));
+      expect(result).not.toBeInTheDocument();
+    }
+    expect(download).toHaveBeenCalledTimes(3);
+  } finally { renderCard.mockRestore(); download.mockRestore(); }
   expect(read().inProgress.workouts[active]).toEqual(before);
   fireEvent.click(correct);
   fireEvent.change(screen.getAllByLabelText(/1 Weight/)[0], { target: { value: '75' } });

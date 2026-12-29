@@ -2,7 +2,7 @@ import { WorkoutShareButton } from './CompletionVolume';
 import { previousLiftSessions } from './LiftRepRecords';
 import { mergeWorkoutPrepItems } from "./workoutStateMerge";
 import { toggleChecklistItem } from "./workoutSetActions";
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within, waitFor } from '@testing-library/react';
 import {
   AccessoryGroup,
   FAILED_SET_COLOR,
@@ -791,8 +791,8 @@ test('skip targets the current preparation or cooldown and preserves effort and 
   expect(toggleChecklistItem(toggleChecklistItem(prep))).toMatchObject({ done: false, skipped: false });
 });
 
-test('restart shares the completion row and requires explicit confirmation', () => {
-  const t = translations.nl;
+test.each(['nl', 'en', 'ca'])('restart requires explicit confirmation in %s', language => {
+  const t = translations[language];
   const restart = jest.fn();
   const renderActions = readOnly => <WorkoutActions workout={{ sets: [{ done: true }] }}
     t={t} isReadOnly={readOnly} onRestart={restart}><button>{t.completeWorkout}</button></WorkoutActions>;
@@ -801,7 +801,15 @@ test('restart shares the completion row and requires explicit confirmation', () 
   expect(row).toHaveClass('kelani-button-grid');
   const open = () => fireEvent.click(within(row).getByRole('button', { name: t.restartWorkout }));
   open();
-  expect(screen.getByRole('alertdialog')).toHaveTextContent(t.restartWarning);
+  const dialog = screen.getByRole('alertdialog');
+  expect(dialog).toHaveTextContent(t.restartWarning);
+  const actions = within(dialog).getAllByRole('button');
+  expect(actions.map(action => action.textContent)).toEqual([t.cancel, t.confirmRestart]);
+  expect(actions[0]).toHaveFocus();
+  fireEvent(window, new Event('kelani-data-back', { cancelable: true }));
+  expect(screen.queryByRole('alertdialog')).toBeNull();
+  expect(restart).not.toHaveBeenCalled();
+  open();
   fireEvent.click(screen.getByText(t.cancel));
   open();
   fireEvent.keyDown(document, { key: 'Escape' });
@@ -934,7 +942,9 @@ test('a rest timer stays visible during the handoff between Smart cards', () => 
   })) };
   const timer = { id: 1, seconds: 60, endTime: Date.now() + 60000,
     placement: { workoutNumber: 1, type: 'meetSet', liftIndex: 0, index: 0 } };
-  const view = current => <CurrentWorkout trainingModel="smart" workout={workout} t={translations.en}
+  const skipRest = vi.fn();
+  const logSet = vi.fn();
+  const view = current => <CurrentWorkout onSkipTimer={skipRest} onToggleMeetSet={logSet} trainingModel="smart" workout={workout} t={translations.en}
     currentCycle={1} totalWorkouts={1} timer={current} setTimer={vi.fn()} />;
   const { rerender } = render(view(timer));
   const card = lift => screen.getByTestId('workout-lift-' + lift).querySelector('button[aria-expanded]');
@@ -947,6 +957,13 @@ test('a rest timer stays visible during the handoff between Smart cards', () => 
   expect(list).not.toContainElement(countdown);
   fireEvent.scroll(list, { target: { scrollTop: 400 } });
   expect(countdown).toBeVisible();
+  const skip = screen.getByRole('button', { name: translations.en.skipRest });
+  expect(skip.previousElementSibling).toHaveAccessibleName(translations.en.pauseRest);
+  expect(skip.nextElementSibling).toHaveAccessibleName(translations.en.extendRest);
+  fireEvent.click(skip);
+  expect(skipRest).toHaveBeenCalledOnce();
+  expect(logSet).not.toHaveBeenCalled();
+  expect(workout.lifts[1].sets[0].done).toBe(false);
   rerender(view({ ...timer, placement: { ...timer.placement, workoutNumber: 2 } }));
   expect(screen.queryByRole('button', { name: translations.en.pauseRest })).toBeNull();
   rerender(view(null));
@@ -1316,7 +1333,7 @@ test('Smart workout progress follows the dashboard count and stays hidden in pre
   expect(screen.queryByRole('progressbar')).toBeNull();
 });
 
-test.each(['nl','ca','en'])('completed Smart workout shows a read-only recap from the footer in %s', language => {
+test.each(['nl','ca','en'])('completed Smart workout shows a read-only recap from the footer in %s', async language => {
   const t = translations[language];
   const set = { reps: 3, weight: 80, done: true };
   const block = { lift: 'Bench', warmups: [], sets: [set, { ...set, weight: 90, failed: true }] };
@@ -1344,11 +1361,16 @@ test.each(['nl','ca','en'])('completed Smart workout shows a read-only recap fro
   const top = recap.getByText('3 × 80 kg');
   fireEvent.click(top);
   expect(recap.getByText(t.bestE1RM)).toBeVisible();
-  fireEvent.click(recap.getByRole('button', { name: t.shareWorkout }));
-  expect(share).toHaveBeenCalledTimes(1);
-  expect(recap.getByRole('table', { name: t.statsVolume })).toBeVisible();
-  expect(share.mock.calls[0][0].kind).toBe('recap');
-  expect(share.mock.calls[0][0].rows[0].value).toContain('1×3×80 kg');
+  const renderCard = vi.spyOn(await import('./achievementShare'), 'renderAchievementCard').mockResolvedValue('data:image/png;base64,YWJj');
+  const download = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+  try {
+    fireEvent.click(recap.getByRole('button', { name: t.shareWorkout }));
+    await waitFor(() => expect(download).toHaveBeenCalledOnce());
+    expect(share).not.toHaveBeenCalled();
+    expect(recap.getByRole('table', { name: t.statsVolume })).toBeVisible();
+    expect(renderCard.mock.calls[0][0].kind).toBe('recap');
+    expect(renderCard.mock.calls[0][0].rows[0].value).toContain('1×3×80 kg');
+  } finally { renderCard.mockRestore(); download.mockRestore(); }
   fireEvent.keyDown(window, { key: 'Escape' });
   expect(screen.queryByRole('dialog')).toBeNull();
   open();

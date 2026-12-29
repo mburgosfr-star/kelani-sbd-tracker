@@ -533,3 +533,20 @@ test('the pinned timer releases its space at expiration, including after a pause
     expect(container).toBeEmptyDOMElement();
   } finally { vi.useRealTimers(); }
 });
+
+test.each(['nl', 'en', 'ca'])('skip a paused rest without resuming or adjusting it in %s', language => {
+  const t = translations[language];
+  const resume = vi.fn();
+  const adjust = vi.fn();
+  function PausedBreak() {
+    const [active, setActive] = useState(true);
+    return active && <RestTimer pinned seconds={60} pausedMs={30000} onPause={resume}
+      onAdjust={adjust} onSkip={() => setActive(false)} t={t} />;
+  }
+  const { container } = render(<PausedBreak />);
+  expect(screen.getByRole('button', { name: t.resumeRest })).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: t.skipRest }));
+  expect(container).toBeEmptyDOMElement();
+  expect(resume).not.toHaveBeenCalled();
+  expect(adjust).not.toHaveBeenCalled();
+});

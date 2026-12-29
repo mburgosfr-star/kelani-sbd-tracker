@@ -5,6 +5,8 @@ const {
   izzyListsVersion,
   isWithinIzzyPropagationGrace,
   assertIzzyPage,
+  izzyTarget,
+  verifyIzzyMatch,
   assertSameMetadata,
   parseItchDownloads,
   assertItchExternalRelease,
@@ -101,6 +103,11 @@ test('requires Izzy version, package and links to the trusted repository', () =>
   expect(assertIzzyPage(html, '2.0.1', repository)).toBe(
     'https://apt.izzysoft.de/fdroid/repo/com.kelani.sbdtracker_101.apk'
   );
+  expect(izzyTarget(html, '2.0.1', repository).version).toBe('2.0.1');
+  expect(izzyTarget(html, '2.0.10', repository).version).toBe('2.0.1');
+  expect(() => izzyTarget(html, '2.0.0', repository)).toThrow();
+  expect(() => izzyTarget(html.replace('Version', 'Unknown'), '2.0.2', repository)).toThrow();
+  expect(() => izzyTarget(html.replace('/fdroid/', 'https://example.org/fdroid/'), '2.0.2', repository)).toThrow();
   expect(() => assertIzzyPage(html, '2.0.2', repository)).toThrow();
   expect(() => assertIzzyPage(html, '2.0.1', 'attacker/repository')).toThrow();
 });
@@ -259,4 +266,14 @@ test('only the weekly job adds IzzyOnDroid, never itch.io', () => {
   expect(workflow).toContain("CHANNEL: ${{ github.event.schedule == '41 8 * * 1' && 'izzy' || 'github' }}");
   expect(workflow).toContain('npm run distribution:check -- --channel "$CHANNEL"');
   expect(workflow).not.toContain('itch.io');
+});
+
+test('a lagging mirror must match its exact release and have a lower build number', () => {
+  const latest = { version: '2.6.0', versionCode: '206' };
+  const old = { packageName: 'com.kelani.sbdtracker', version: '2.0.96', versionCode: '196', apkSha256: 'abc' };
+  const apk = { name: old.packageName, versionName: old.version, versionCode: old.versionCode };
+  expect(() => verifyIzzyMatch(latest, old, apk, 'abc')).not.toThrow();
+  expect(() => verifyIzzyMatch(latest, old, apk, 'other')).toThrow();
+  expect(() => verifyIzzyMatch(latest, old, { ...apk, versionCode: '195' }, 'abc')).toThrow();
+  expect(() => verifyIzzyMatch({ ...latest, versionCode: '196' }, old, apk, 'abc')).toThrow();
 });

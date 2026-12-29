@@ -97,6 +97,16 @@ export async function exercise(invoke = nativeCredential) {
     await waitFor('Restored set', () => circles().some(button =>
       button.title === expected && button.textContent.includes('✓')));
     await checkRestTimer(true);
+    const skip = await waitFor('Skip restored rest', () =>
+      document.querySelector('button[aria-label="Skip rest"]'));
+    const progress = () => circles().filter(b => b.textContent.includes('✓')).map(b => b.title);
+    const before = progress();
+    if (!before.includes(expected)) throw new Error('Missing completed set before skip');
+    skip.click();
+    await waitFor('Rest cleared', () =>
+      !document.querySelector('button[aria-label="Skip rest"]') &&
+      !localStorage.getItem('kelani-sbd-tracker-active-rest-timer'));
+    if (JSON.stringify(progress()) !== JSON.stringify(before)) throw new Error('Skip changed set progress');
     return 'Progress restored';
   }
 

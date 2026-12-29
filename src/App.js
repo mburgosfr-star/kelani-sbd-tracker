@@ -41,7 +41,7 @@ import { BOTTOM_NAV_SPACE, APP_HEADER_SPACE, NAV_DIVIDER_INSET, SCREEN_HORIZONTA
 import { WORKOUT_GRID_COLUMNS } from './workoutGridPolicy';
 import CycleCompletedScreen, { ResultShareActions } from './CycleCompletedScreen';
 import { RepCelebration, exportCelebration } from './RepCelebration';
-import AchievementShareModal, { shareAppLink, shareCancelled, useDirectShare } from './AchievementShareModal';
+import AchievementShareModal, { DownloadNotice, shareAppLink, shareCancelled, useDirectShare, useResultShare } from './AchievementShareModal';
 import { buildAchievementCard, KELANI_DOWNLOAD_URL } from './achievementShare';
 import { getSmartIntensityRole, roundBarbellWeight } from './smartFrequencyPolicy';
 import {
@@ -2573,7 +2573,9 @@ export function adjustRestTimer(timer, delta, now = Date.now()) {
   return { ...timer, endTime, seconds };
 }
 
-export function RestTimer({ pinned = false, seconds, endTime, pausedMs, onPause, onAdjust, t, hint }) {
+const restRing = { cx: 27, cy: 27, r: 24, strokeWidth: 5 };
+
+export function RestTimer({ pinned = false, seconds, endTime, pausedMs, onPause, onAdjust, onSkip, t, hint }) {
   const paused = pausedMs != null;
   const [ticking, setRemaining] = useState(() => Math.max(0, Math.ceil(((endTime || Date.now() + seconds * 1000) - Date.now()) / 1000)));
   const intervalRef = useRef(null);
@@ -2688,14 +2690,11 @@ export function RestTimer({ pinned = false, seconds, endTime, pausedMs, onPause,
         disabled={!onPause} onClick={onPause} data-paused={paused}
         aria-label={paused ? t.resumeRest : t.pauseRest}>
       <svg aria-hidden="true" width="54" height="54" viewBox="0 0 54 54">
-        <circle cx="27" cy="27" r="24" fill="none" stroke={THEME.border} strokeWidth="5" />
+        <circle {...restRing} fill="none" stroke={THEME.border} />
         <circle transform="rotate(-90 27 27)"
-          cx="27"
-          cy="27"
-          r="24"
+          {...restRing}
           fill="none"
           stroke={THEME.primary}
-          strokeWidth="5"
           strokeDasharray={`${2 * Math.PI * 24} ${2 * Math.PI * 24}`}
           strokeDashoffset={(2 * Math.PI * 24) * (1 - pct)}
           style={{ transition: 'stroke-dashoffset 1s linear' }}
@@ -2715,6 +2714,16 @@ export function RestTimer({ pinned = false, seconds, endTime, pausedMs, onPause,
           {mins}:{String(secs).padStart(2, '0')}
         </span>
       </button>
+      {onSkip && <button type="button" className="rest-skip" data-kelani-button-size="contextual"
+        aria-label={t.skipRest} title={t.skipRest} onClick={onSkip}>
+        <svg aria-hidden="true" width="54" height="54" viewBox="0 0 54 54" fill="currentColor">
+          <circle {...restRing} fill="#271312" stroke="#e13b36" />
+          <g transform="translate(13 13) scale(1.166667)">
+            <path d="M5 5.5a1 1 0 0 1 1.55-.83l9 6.5a1 1 0 0 1 0 1.66l-9 6.5A1 1 0 0 1 5 18.5Z"/>
+            <rect x="17" y="4.5" width="2.5" height="15" rx="1.25"/>
+          </g>
+        </svg>
+      </button>}
       {adjustment(10, t.extendRest)}
     </div>
     {hint}
@@ -3547,19 +3556,16 @@ function CooldownBlock({ cards, note, items = [], onToggleItem = () => {}, t, is
       <div style={{
         display: 'grid',
         gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+        // Anchor each pair by its circles, even when only one name wraps.
+        alignItems: 'end',
         gap: 10,
         padding: '6px 10px'
       }}>
         {cooldownItems.map((item, index) => (
-          <div
-            key={index}
-            style={{
-              minWidth: 0,
-              background: 'transparent',
-              border: 'none',
-              padding: 0
-            }}
-          >
+          <div key={index} style={{
+            minWidth: 0,
+            gridColumn: index % 2 === 0 && index === cooldownItems.length - 1 ? '1 / -1' : undefined,
+          }}>
             <PrepRow
               item={item}
               isActive={!isReadOnly && activeEnabled && index === firstIncompleteIndex}
@@ -4286,7 +4292,9 @@ export function WhatsNewModal({
   onClose,
 }) {
   const items = [
+    t.whatsNewSkipRestItem,
     t.whatsNewDirectSharingItem,
+    t.whatsNewBackPresetsItem,
     t.whatsNewAchievementViewsItem,
     t.whatsNewRoutePreviewItem,
     t.whatsNewPlayUpdatesItem,
@@ -5043,15 +5051,9 @@ export function DataSection({ t, importOnly = false, triggerOnly = false, welcom
           title={pendingImport.fromHistory ? t.backupHistoryRestore : t.importData}
           onClose={() => { if (!restoringBackup) setPendingImport(null); }}
         >
-          <p style={{
-            margin: '0 0 16px',
-            color: THEME.text,
-            fontSize: 14,
-            lineHeight: 1.4,
-            textAlign: 'center'
-          }}>
+          <ConfirmationMessage>
             {pendingImport.fromHistory ? t.backupHistoryRestoreWarning : t.importDataConfirm}
-          </p>
+          </ConfirmationMessage>
 
           <div data-dialog-body-text="true" data-dialog-summary="true" style={{
             border: `2px solid ${THEME.border}`,
@@ -5093,23 +5095,9 @@ export function DataSection({ t, importOnly = false, triggerOnly = false, welcom
           </div>
 
           {restoreError && <p role="alert">{restoreError}</p>}
-          <div className="kelani-button-grid" style={{ marginTop: 14 }}>
-            <button
-              onClick={confirmImport}
-              disabled={restoringBackup}
-              style={modalActionButtonStyle('primary')}
-            >
-              {pendingImport.fromHistory ? t.backupHistoryRestore : t.importData}
-            </button>
-
-            <button
-              onClick={() => setPendingImport(null)}
-              disabled={restoringBackup}
-              style={modalActionButtonStyle()}
-            >
-              {t.cancel}
-            </button>
-          </div>
+          <ConfirmationActions t={t} disabled={restoringBackup}
+            onCancel={() => setPendingImport(null)} onConfirm={confirmImport}
+            label={pendingImport.fromHistory ? t.backupHistoryRestore : t.importData} />
         </SettingsModal>
       )}
     </>
@@ -5149,6 +5137,8 @@ export function MilestoneCelebrationModal({
   celebration,
   onShare,
   shareOpen = false,
+  sharing = false,
+  shareFailed = false, download,
   t,
   weightUnit = WEIGHT_UNITS.KG,
   onClose,
@@ -5194,13 +5184,15 @@ export function MilestoneCelebrationModal({
 
   return (
     <SettingsModal closeLabel={t.close}
-      action={<WorkoutShareButton label={t.shareMilestone} onClick={onShare} />}
+      action={<WorkoutShareButton label={t.shareMilestone} disabled={sharing} onClick={onShare} />}
       title={hasLevelMilestone
         ? (t.milestoneLevelTitle)
         : (t.milestoneStrengthTitle)}
       inactive={shareOpen}
       onClose={onClose}
     >
+      <DownloadNotice t={t} name={download} />
+      {shareFailed && <p role="alert">{t.shareError}</p>}
       <div style={{ fontSize: responsiveFontSize(38), textAlign: 'center', margin: '-4px 0 8px' }}>🎉</div>
 
       <p style={{
@@ -6077,22 +6069,7 @@ function ModelSection({ trainingModel, switchToSmart, switchBlocked, t }) {
 
 function NewCycleModal({ prs, onStart, t, weightUnit = WEIGHT_UNITS.KG }) {
   return (
-    <SheetOverlay zIndex={200}>
-      <AdaptiveDialogPanel style={{
-        background: THEME.card,
-        borderRadius: 12,
-        padding: 24,
-        maxWidth: 340,
-        width: '90%'
-      }}>
-        <div style={{ fontSize: 40, textAlign: 'center', marginBottom: 10 }}>
-          🏆
-        </div>
-
-        <h3 style={{ margin: '0 0 8px', textAlign: 'center' }}>
-          {t.cycleCompleted}
-        </h3>
-
+    <SettingsModal zIndex={200} title={t.cycleCompleted}>
         <p style={{ color: THEME.muted, fontSize: 14, margin: '0 0 20px', textAlign: 'center' }}>
           {t.newCycleWeights}
         </p>
@@ -6122,19 +6099,10 @@ function NewCycleModal({ prs, onStart, t, weightUnit = WEIGHT_UNITS.KG }) {
           ))}
         </div>
 
-        <button
-          onClick={onStart}
-          style={{
-            ...compactModalActionButtonStyle('primary', '0 auto', 160),
-            padding: 14,
-            fontSize: 16,
-            fontWeight: 600
-          }}
-        >
-          {t.startNewCycle} 🚀
-        </button>
-      </AdaptiveDialogPanel>
-    </SheetOverlay>
+        <div className="kelani-button-grid">
+          <button type="button" onClick={onStart} style={actionButtonColors('primary')}>{t.startNewCycle}</button>
+        </div>
+    </SettingsModal>
   );
 }
 
@@ -6697,7 +6665,7 @@ function RepRecordSheet({ block, index, logged, history, weightUnit, t, clearLog
   const [dismissed, setDismissed] = useState(null);
   const key = next && JSON.stringify([lift, index, next.reps, next.weight, next.benchmark]);
   const artwork = useRef(null);
-  const { shareDirect, resetShare, sharing, failed } = useDirectShare();
+  const { shareDirect, resetShare, sharing, failed, download } = useDirectShare();
   useEffect(() => { resetShare(); }, [logged, resetShare]);
   function shareWon() {
     const card = buildAchievementCard({ kind: 'repRecord', repRecord: logged, t, weightUnit });
@@ -6732,6 +6700,7 @@ function RepRecordSheet({ block, index, logged, history, weightUnit, t, clearLog
             <strong>+{formatWeightFromKg(weight - benchmark, weightUnit)}</strong>
           </div>
         </div>}
+        <DownloadNotice t={t} name={download} />
         {won && failed && <p role="alert">{t.shareError}</p>}
       </AdaptiveDialogPanel>
     </SheetOverlay>
@@ -7824,6 +7793,7 @@ function reducedLoadSummary(workout, t) {
 
 function FooterIcon({ name }) {
   const paths = {
+    warning: 'M12 3 2 21h20L12 3zM12 10v4m0 3v.1',
     cancel: 'M5 5l14 14M19 5L5 19',
     activate: 'M6 4l13 8-13 8z',
     view: 'M2 12Q12 -3 22 12Q12 27 2 12 M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
@@ -7836,6 +7806,20 @@ function FooterIcon({ name }) {
   };
   return <svg width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" fill="none"
     strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[name]} /></svg>;
+}
+
+function ConfirmationMessage({ id, icon = 'warning', children }) {
+  return <div className="confirmation-message">
+    <FooterIcon name={icon} />
+    <p id={id}>{children}</p>
+  </div>;
+}
+
+function ConfirmationActions({ t, onCancel, onConfirm, label, disabled = false, cancelLabel = t.cancel, variant = 'primary' }) {
+  return <div className="kelani-button-grid confirmation-actions">
+    <button type="button" autoFocus disabled={disabled} onClick={onCancel}>{cancelLabel}</button>
+    <button type="button" disabled={disabled} onClick={onConfirm} style={actionButtonColors(variant)}>{label}</button>
+  </div>;
 }
 
 function RestartWorkoutButton({ t, onRestart, onConfirming }) {
@@ -7861,12 +7845,9 @@ function RestartWorkoutButton({ t, onRestart, onConfirming }) {
       aria-label={t.restartWorkout} onClick={() => { setConfirming(true); onConfirming?.(true); }}><FooterIcon name="restart" /><span>{onConfirming ? t.restartWorkout : t.footerRestart}</span></button>
     {confirming && <SettingsModal zIndex={700} title={t.restartWorkout} onClose={close}>
       <div role="alertdialog" aria-modal="true" aria-label={t.restartWorkout} aria-describedby="restart-warning">
-        <p id="restart-warning">{t.restartWarning}</p>
-        <div className="kelani-button-grid">
-          <button type="button" autoFocus style={compactModalActionButtonStyle('secondary')} onClick={close}>{t.cancel}</button>
-          <button type="button" style={compactModalActionButtonStyle('primary')}
-            onClick={() => { close(); onRestart(); }}>{t.confirmRestart}</button>
-        </div>
+        <ConfirmationMessage id="restart-warning" icon="restart">{t.restartWarning}</ConfirmationMessage>
+        <ConfirmationActions t={t} onCancel={close} label={t.confirmRestart}
+          onConfirm={() => { close(); onRestart(); }} />
       </div>
     </SettingsModal>}
   </>;
@@ -8094,7 +8075,7 @@ function TrainingResult({ workout, t, unit, variant, ...props }) {
     renderSets={block => <CompletedSets liftBlock={block} weightUnit={unit} benchPressVariant={variant} t={t} />} />;
 }
 
-function ReviewTraining({ t, onShare, ...props }) {
+function ReviewTraining({ t, onShare, sharing, failed, download, resetShare, ...props }) {
   const [open, setOpen] = useState(false);
   return <>
     <button className="workout-correct-action review-training" type="button" aria-expanded={open}
@@ -8104,9 +8085,11 @@ function ReviewTraining({ t, onShare, ...props }) {
     {open && <SheetOverlay>
       <AdaptiveDialogPanel role="dialog" aria-modal="true" aria-label={t.viewTrainingResult}
         style={{ width: '100%', maxWidth: 500, background: THEME.bg, padding: 14, color: THEME.text }}>
-        <SheetHeader title={t.viewTrainingResult} closeLabel={t.close} onClose={() => setOpen(false)}
-          action={onShare && <WorkoutShareButton label={t.shareWorkout}
-            onClick={() => onShare(buildVolumeCard({ ...props, t, shareWorkout: true }), true)} />} />
+        <SheetHeader title={t.viewTrainingResult} closeLabel={t.close} onClose={() => { resetShare(); setOpen(false); }}
+          action={onShare && <WorkoutShareButton label={t.shareWorkout} disabled={sharing}
+            onClick={() => onShare(buildVolumeCard({ ...props, t, shareWorkout: true }))} />} />
+        <DownloadNotice t={t} name={download} />
+        {failed && <p role="alert">{t.shareError}</p>}
         <TrainingResult {...props} t={t} />
       </AdaptiveDialogPanel>
     </SheetOverlay>}
@@ -8117,7 +8100,7 @@ export function CurrentWorkout({
   onSkipTips,
   onShareWorkoutCard,
   history = [], onNoteChange, correction, liftRecords, onReplaceLift, variantStep = 0.5,
-  trainingModel = TRAINING_MODELS.CLASSIC, workout, currentCycle, totalWorkouts, onRestart, onSaveSetup, onTogglePrepItem, onToggleWarmup, onWarmupWeight, onExtraWarmup, onExtraSet, weightLimits, onToggleSet, onMarkSetFailed, onRestoreSetWeight, onToggleAccessorySet, onMarkAccessorySetFailed, onRestoreAccessoryWeight, onToggleCooldownItem, onToggleMeetWarmup, onToggleMeetSet, onMarkLiftBlockSetFailed, onRestoreLiftBlockSetWeight, onLiftBlockWeightChange, onWeightChange, onAccessoryWeightChange, onToggleWeightLimit, onComplete, onViewAll, onActivateWorkout, onChooseReturnTraining, daysSinceLastWorkout = null, canChangeReturnTraining = false, showNewCycle, newCyclePRs, onStartNewCycle, isReadOnly, t, weightUnit = WEIGHT_UNITS.KG, benchPressVariant = 'standard', preparationMode = 'basicFirst', workoutSetup = null, timer, onAdjustTimer, onPauseTimer, onShowPlateCalculator, athleteLevel, eStrengthRatio, eStrengthMax, latestBodyWeight, currentE1RMs = {}, meetProjectionDateLabel = '', scheduledDateKey = '', scheduleToday = new Date(), language = 'en' }) {
+  trainingModel = TRAINING_MODELS.CLASSIC, workout, currentCycle, totalWorkouts, onRestart, onSaveSetup, onTogglePrepItem, onToggleWarmup, onWarmupWeight, onExtraWarmup, onExtraSet, weightLimits, onToggleSet, onMarkSetFailed, onRestoreSetWeight, onToggleAccessorySet, onMarkAccessorySetFailed, onRestoreAccessoryWeight, onToggleCooldownItem, onToggleMeetWarmup, onToggleMeetSet, onMarkLiftBlockSetFailed, onRestoreLiftBlockSetWeight, onLiftBlockWeightChange, onWeightChange, onAccessoryWeightChange, onToggleWeightLimit, onComplete, onViewAll, onActivateWorkout, onChooseReturnTraining, daysSinceLastWorkout = null, canChangeReturnTraining = false, showNewCycle, newCyclePRs, onStartNewCycle, isReadOnly, t, weightUnit = WEIGHT_UNITS.KG, benchPressVariant = 'standard', preparationMode = 'basicFirst', workoutSetup = null, timer, onAdjustTimer, onPauseTimer, onSkipTimer, onShowPlateCalculator, athleteLevel, eStrengthRatio, eStrengthMax, latestBodyWeight, currentE1RMs = {}, meetProjectionDateLabel = '', scheduledDateKey = '', scheduleToday = new Date(), language = 'en' }) {
   const smartModel = isSmartTrainingModel(trainingModel);
   const effectiveBenchPressVariant = workout?.type === 'meet' ? 'standard' : benchPressVariant;
   const [showActivateConfirm, setShowActivateConfirm] = useState(false);
@@ -8127,11 +8110,13 @@ export function CurrentWorkout({
   const [selectedAccessory, setSelectedAccessory] = useState(null);
   const groups = workout?.accessories || [];
   const cards = smartModel && workout?.type === 'training';
+  const recapShare = useDirectShare();
   const review = cards && isReadOnly && workout.completed && (
     <ReviewTraining {...{ workout, t, history, language }} cycle={currentCycle} unit={weightUnit}
-      variant={effectiveBenchPressVariant} onShare={onShareWorkoutCard} />
+      variant={effectiveBenchPressVariant} onShare={onShareWorkoutCard && recapShare.shareDirect}
+      sharing={recapShare.sharing} failed={recapShare.failed} download={recapShare.download} resetShare={recapShare.resetShare} />
   );
-  const { shareDirect: sharePlan, sharing: sharingPlan, failed: planFailed, resetShare: resetPlan } = useDirectShare();
+  const { shareDirect: sharePlan, sharing: sharingPlan, failed: planFailed, download: planDownload, resetShare: resetPlan } = useDirectShare();
   useEffect(() => { resetPlan(); }, [currentCycle, workout?.number, scheduledDateKey, isReadOnly, resetPlan]);
   const editableCards = cards && !isReadOnly;
   const tips = editableCards && !workout.completed && onSkipTips;
@@ -8244,6 +8229,7 @@ export function CurrentWorkout({
         seconds={timer.seconds}
         endTime={timer.endTime}
         pausedMs={timer.pausedMs}
+        onSkip={onSkipTimer}
         onPause={onPauseTimer}
         onAdjust={onAdjustTimer}
         t={t}
@@ -8980,6 +8966,7 @@ export function CurrentWorkout({
       {!smartModel && isReadOnly && workout.completed && (
         <CompletionVolume onShare={onShareWorkoutCard} workout={workout} history={history} cycle={currentCycle} unit={weightUnit} language={language} t={t} />
       )}
+      <DownloadNotice t={t} name={planDownload} />
       {planFailed && <p role="alert">{t.shareError}</p>}
       <WorkoutActions review={review} finishTips={requiredSetsDone && tips} planAction={renderPlanShare()} correctionAction={renderCorrectionAction()} workoutSetup={workoutSetup} onSaveSetup={onSaveSetup} onRestart={onRestart} workout={workout} smartModel={smartModel} isReadOnly={isReadOnly}
         canChangeReturnTraining={canChangeReturnTraining}
@@ -9308,6 +9295,7 @@ export function CurrentWorkout({
       {!smartModel && isReadOnly && workout.completed && (
         <CompletionVolume onShare={onShareWorkoutCard} workout={workout} history={history} cycle={currentCycle} unit={weightUnit} language={language} t={t} />
       )}
+      <DownloadNotice t={t} name={planDownload} />
       {planFailed && <p role="alert">{t.shareError}</p>}
       <WorkoutActions review={review} finishTips={allDone && allAccessoriesDone && tips} planAction={renderPlanShare()} correctionAction={renderCorrectionAction()} workoutSetup={workoutSetup} onSaveSetup={onSaveSetup} onRestart={onRestart} workout={workout} smartModel={smartModel} isReadOnly={isReadOnly}
         canChangeReturnTraining={canChangeReturnTraining}
@@ -9915,6 +9903,8 @@ export function WorkoutSetupSection({ onRestart, inWorkout = false, lifts = [], 
           <option value="custom">{t.customExercises}</option>
           <option value="standard">{t.standardExercises}</option>
           <option value="core">{t.coreStability}</option>
+          <option value="upperBackFriendly">{t.accessoriesUpperBackFriendly}</option>
+          <option value="fullBack">{t.fullBackPreset}</option>
         </select>
       </label>}
       <div className="kelani-button-grid workout-options" style={{ marginTop: 14 }}>
@@ -10276,21 +10266,12 @@ export function StartNewCycleSection({ onStartNewCycle, t, hasProgress = false, 
                 }
               }
             }}>
-            <p style={{ color: THEME.muted, fontSize: 14, lineHeight: 1.4, margin: '0 0 16px', textAlign: 'center' }}>
+            <ConfirmationMessage icon="restart">
               {t.startNewCycleConfirmText}
-            </p>
-            {hasProgress && (
-              <p style={{ color: THEME.primary, fontSize: 14, lineHeight: 1.4, margin: '0 0 16px', textAlign: 'center' }}>
-                {t.startNewCycleProgressWarning}
-              </p>
-            )}
-            <div className="kelani-button-grid" style={{ marginTop: 14 }}>
-              <button type="button" autoFocus onClick={close} style={modalActionButtonStyle()}>{t.cancel}</button>
-              <button type="button" onClick={() => {
-                onClose();
-                onStartNewCycle();
-              }} style={modalActionButtonStyle('primary')}>{t.startNewCycle}</button>
-            </div>
+              {hasProgress && <strong>{t.startNewCycleProgressWarning}</strong>}
+            </ConfirmationMessage>
+            <ConfirmationActions t={t} onCancel={close} label={t.startNewCycle}
+              onConfirm={() => { onClose(); onStartNewCycle(); }} />
           </div>
         </SettingsModal>
       )}
@@ -12549,6 +12530,8 @@ export default function App({ syncService = null } = {}) {
   const [completedWorkoutIndex, setCompletedWorkoutIndex] = useState(null);
   const [completedSummary, setCompletedSummary] = useState(null);
   const [activeMilestoneCelebration, setActiveMilestoneCelebration] = useState(null);
+  const { shareResult, sharing: sharingResult, failed: resultShareFailed, download: resultDownload } =
+    useResultShare(screen, completedWorkout, activeMilestoneCelebration);
   const [showWorkoutEffortPrompt, setShowWorkoutEffortPrompt] = useState(false);
   const [currentCycle, setCurrentCycle] = useState(1);
   const [scheduleToday, setScheduleToday] = useState(() => localDateKey());
@@ -17083,7 +17066,7 @@ const headerSyncNotice = syncSession && syncNotice?.account === syncSession.acco
   !(profileSaveFailed && syncNotice.result === 'synced') ? syncNotice : null;
 const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: displayedWorkoutNumber };
   const shareMeetResults = completedWorkoutIsMeet && completedMeetAchievedLiftResults.some(result => result.weight > 0)
-    ? () => setShareCard(buildAchievementCard({
+    ? () => shareResult(buildAchievementCard({
       ...shareContext, kind: 'meet', workout: completedWorkout, t, weightUnit,
     })) : undefined;
     return (
@@ -17202,6 +17185,7 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
             const next = toggleRestPause(timer);
             if (next !== timer) applyRestTimer(next);
           }}
+          onSkipTimer={stopTimer}
           onAdjustTimer={changeRestTime}
           onToggleMeetWarmup={toggleMeetWarmup}
           onToggleMeetSet={toggleMeetSet}
@@ -17752,11 +17736,12 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
         weightUnit={weightUnit}
         theme={THEME}
         header={<><CompletedScreenHeader greeting={!profileSaveFailed && greet(t.nicknameCycle)} title={t.cycleCompleted} message={profileSaveFailed ? '' : t.cycleCompletedSaved} />
-          <CompletionVolume shareWorkout={isSmartTrainingModel(trainingModel)} variant={benchPressVariant} onShare={setShareCard} workout={completedWorkout} history={history} cycle={currentCycle} unit={weightUnit} language={language} t={t} /></>}
+          <CompletionVolume shareWorkout={isSmartTrainingModel(trainingModel)} variant={benchPressVariant} onShare={shareResult} workout={completedWorkout} history={history} cycle={currentCycle} unit={weightUnit} language={language} t={t} /></>}
         containerStyle={completedWorkoutScreenStyle()}
         contentStyle={scrollableScreenContentStyle()}
+        download={!activeMilestoneCelebration && resultDownload} sharing={sharingResult} shareFailed={resultShareFailed && !activeMilestoneCelebration}
         onShareMeet={shareMeetResults}
-        onShare={() => setShareCard(buildAchievementCard({ ...shareContext, kind: 'cycle', history, cycle: currentCycle, t, weightUnit }))}
+        onShare={() => shareResult(buildAchievementCard({ ...shareContext, kind: 'cycle', history, cycle: currentCycle, t, weightUnit }))}
       />
     )}
     {screen === 'completed' && !completedWorkoutCanStartNewCycle && (
@@ -17769,7 +17754,7 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
       >
       {isSmartTrainingModel(trainingModel) && completedWorkout?.completed && completedWorkout.type === 'training' && !completedWorkoutIsMeet ? (
         <TrainingResult workout={completedWorkout} cycle={currentCycle} unit={weightUnit} variant={benchPressVariant}
-          {...{ history, language, t }} onShare={setShareCard}
+          {...{ history, language, t }} onShare={shareResult}
           greeting={!profileSaveFailed && greet(t.nicknameWorkout)}
           message={profileSaveFailed ? '' : nickname ? t.nicknameSaved : t.goodJobSaved} />
       ) : <>
@@ -17802,7 +17787,7 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
           />
         )}
 
-        <CompletionVolume shareWorkout={isSmartTrainingModel(trainingModel)} variant={benchPressVariant} onShare={setShareCard} workout={completedWorkout} history={history} cycle={currentCycle} unit={weightUnit} language={language} t={t} />
+        <CompletionVolume shareWorkout={isSmartTrainingModel(trainingModel)} variant={benchPressVariant} onShare={shareResult} workout={completedWorkout} history={history} cycle={currentCycle} unit={weightUnit} language={language} t={t} />
 
         {completedWorkoutIsMeet && (
           <div style={{
@@ -18039,10 +18024,12 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
         )}
         {/* FORCE_MULTI_LIFT_COMPLETED_SETS_END */}
 
-        <ResultShareActions t={t} onShareMeet={shareMeetResults} />
+        <ResultShareActions t={t} sharing={sharingResult} onShareMeet={shareMeetResults} />
         </div>
 
       </>}
+      <DownloadNotice t={t} name={!activeMilestoneCelebration && resultDownload} />
+      {resultShareFailed && !activeMilestoneCelebration && <p role="alert">{t.shareError}</p>}
       </div>
   </div>
 )}
@@ -18050,8 +18037,9 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
 {screen === 'completed' && activeMilestoneCelebration && (
   <MilestoneCelebrationModal
     celebration={activeMilestoneCelebration}
+    download={resultDownload} sharing={sharingResult} shareFailed={resultShareFailed}
     shareOpen={Boolean(shareCard)}
-    onShare={() => setShareCard(buildAchievementCard({ ...shareContext, kind: 'milestone', celebration: activeMilestoneCelebration, t, weightUnit }))}
+    onShare={() => shareResult(buildAchievementCard({ ...shareContext, kind: 'milestone', celebration: activeMilestoneCelebration, t, weightUnit }))}
     t={t}
     weightUnit={weightUnit}
     onClose={() => setActiveMilestoneCelebration(null)}
@@ -18161,42 +18149,14 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
   </React.Suspense>
 )}
 {showResetConfirm && (
-  <SheetOverlay zIndex={600}>
-    <AdaptiveDialogPanel style={{
-      background: THEME.card,
-      border: `2px solid ${THEME.primary}`,
-      borderRadius: 12,
-      padding: 20,
-      maxWidth: 380,
-      width: '100%',
-      color: THEME.text
-    }}>
-      <h3 style={{ margin: '0 0 10px', color: THEME.brown }}>
-        {t.resetConfirmTitle}
-      </h3>
-
-      <p style={{ margin: '0 0 18px', color: THEME.muted, fontSize: 14, lineHeight: 1.45 }}>
-        {t.resetConfirmText}
-      </p>
+  <SettingsModal title={t.resetConfirmTitle} zIndex={600} onClose={() => setShowResetConfirm(false)}>
+    <div role="alertdialog" aria-modal="true" aria-label={t.resetConfirmTitle} aria-describedby="reset-warning">
+      <ConfirmationMessage id="reset-warning">{t.resetConfirmText}</ConfirmationMessage>
       {resetCredentialError && <p role="alert">{t.profileSyncRememberError}</p>}
-
-      <div className="kelani-button-grid">
-        <button
-          onClick={() => setShowResetConfirm(false)}
-          style={modalActionButtonStyle('secondary')}
-        >
-          {t.resetConfirmCancel}
-        </button>
-
-        <button
-          onClick={handleResetApp}
-          style={modalActionButtonStyle('danger')}
-        >
-          {t.resetConfirmConfirm}
-        </button>
-      </div>
-    </AdaptiveDialogPanel>
-  </SheetOverlay>
+      <ConfirmationActions t={t} cancelLabel={t.resetConfirmCancel} label={t.resetConfirmConfirm}
+        variant="danger" onCancel={() => setShowResetConfirm(false)} onConfirm={handleResetApp} />
+    </div>
+  </SettingsModal>
 )}
 
       <BottomNav screen={screen} onChange={changeScreen} t={t} />
