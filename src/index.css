@@ -27,13 +27,13 @@ button {
 /* Named actions and choices share a surface. Contextual controls such as set
    circles keep their own shape and state colors. */
 button:not([data-kelani-button-size='contextual']) {
-  background: var(--kelani-action-fill, linear-gradient(160deg, #322d29, #211e1c 80%));
+  background: var(--kelani-action-fill, #1c1917);
   color: var(--kelani-action-ink, #fff4e6);
-  border: 2px solid var(--kelani-action-edge, #806e60);
-  border-radius: 8px;
+  border: 1px solid var(--kelani-action-edge, #493e35);
+  border-radius: 14px;
   max-inline-size: 100%;
   white-space: normal;
-  box-shadow: inset 0 1px 0 rgb(255 244 230 / 9%), 0 2px 4px rgb(0 0 0 / 22%);
+  box-shadow: none;
   cursor: pointer;
 }
 
@@ -1283,7 +1283,8 @@ button.focus-trigger[data-kelani-button-size] { min-height: 44px; }
   max-height: 85vh;
   max-height: 85dvh;
   padding: 0;
-  border: 0;
+  border: 1px solid #393430;
+  border-bottom: 0;
   border-radius: 22px 22px 0 0;
   overflow: hidden;
   color: #fff4e6;
@@ -1302,9 +1303,19 @@ button.focus-trigger[data-kelani-button-size] { min-height: 44px; }
   margin: 10px auto 4px;
   background: #a9a39d;
 }
-.focus-sheet header { display: flex; align-items: center; padding: 0 9px 0 20px; gap: 8px; }
-.focus-sheet header:has(.workout-share) { margin: 0 16px 16px; padding: 0 0 6px; border-bottom: 1px solid #393430; }
-.focus-sheet header:has(.workout-share) + .focus-content { padding-inline: 16px; }
+.focus-sheet .sheet-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 clamp(14px, 4vw, 20px) 12px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid #393430;
+}
+.focus-sheet .sheet-heading button:last-child { margin-right: -6px; }
+.focus-sheet .focus-content { padding-inline: clamp(14px, 4vw, 20px); }
+@media (min-width: 700px) {
+  .focus-sheet { inset: 0; margin: auto; border-radius: 22px; border-bottom: 1px solid #393430; }
+}
 .focus-sheet h2 { font-size: 21px; line-height: 1.25; margin: 0; flex: 1; }
 .focus-sheet header button {
   display: grid;
@@ -1864,7 +1875,41 @@ strong + .route-options { margin-top: 9px; }
   max-width: 100%;
 }
 .sheet-overlay [data-adaptive-dialog] button:not([data-kelani-button-size=contextual]) {
-  border-radius: 13px !important;
+  border-radius: 14px !important;
+}
+.sheet-overlay .kelani-button-grid:not(.workout-options):not(.backup-actions) > button:not([data-kelani-button-size=contextual],[data-kelani-button-layout=selection]) {
+  --kelani-button-width: 100%;
+}
+.kelani-button-grid.confirmation-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+}
+.confirmation-actions button { overflow-wrap: anywhere !important; }
+.confirmation-message {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 12px;
+  padding: 14px;
+  margin: 0 0 14px;
+  background: linear-gradient(120deg, #2c2018, #201b18);
+  border: 1px solid #513927;
+  border-radius: 14px;
+}
+.confirmation-message svg { color: #ffab62; }
+.confirmation-message p {
+  margin: 0;
+  color: #fff3e7;
+  font-size: clamp(15px, 4vw, 17px);
+  line-height: 1.45;
+}
+.confirmation-message strong {
+  display: block;
+  color: #ffb677;
+  margin-top: 8px;
+}
+.confirmation-actions button:focus-visible {
+  outline: 2px solid #ffbd80;
+  outline-offset: 2px;
 }
 .sheet-overlay > [data-adaptive-dialog] > :first-child:not(.sheet-heading,[role=dialog],section) {
   margin-top: 18px !important;

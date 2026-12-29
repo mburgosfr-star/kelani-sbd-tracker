@@ -791,8 +791,8 @@ test('skip targets the current preparation or cooldown and preserves effort and 
   expect(toggleChecklistItem(toggleChecklistItem(prep))).toMatchObject({ done: false, skipped: false });
 });
 
-test('restart shares the completion row and requires explicit confirmation', () => {
-  const t = translations.nl;
+test.each(['nl', 'en', 'ca'])('restart requires explicit confirmation in %s', language => {
+  const t = translations[language];
   const restart = jest.fn();
   const renderActions = readOnly => <WorkoutActions workout={{ sets: [{ done: true }] }}
     t={t} isReadOnly={readOnly} onRestart={restart}><button>{t.completeWorkout}</button></WorkoutActions>;
@@ -801,7 +801,15 @@ test('restart shares the completion row and requires explicit confirmation', () 
   expect(row).toHaveClass('kelani-button-grid');
   const open = () => fireEvent.click(within(row).getByRole('button', { name: t.restartWorkout }));
   open();
-  expect(screen.getByRole('alertdialog')).toHaveTextContent(t.restartWarning);
+  const dialog = screen.getByRole('alertdialog');
+  expect(dialog).toHaveTextContent(t.restartWarning);
+  const actions = within(dialog).getAllByRole('button');
+  expect(actions.map(action => action.textContent)).toEqual([t.cancel, t.confirmRestart]);
+  expect(actions[0]).toHaveFocus();
+  fireEvent(window, new Event('kelani-data-back', { cancelable: true }));
+  expect(screen.queryByRole('alertdialog')).toBeNull();
+  expect(restart).not.toHaveBeenCalled();
+  open();
   fireEvent.click(screen.getByText(t.cancel));
   open();
   fireEvent.keyDown(document, { key: 'Escape' });

@@ -5041,15 +5041,9 @@ export function DataSection({ t, importOnly = false, triggerOnly = false, welcom
           title={pendingImport.fromHistory ? t.backupHistoryRestore : t.importData}
           onClose={() => { if (!restoringBackup) setPendingImport(null); }}
         >
-          <p style={{
-            margin: '0 0 16px',
-            color: THEME.text,
-            fontSize: 14,
-            lineHeight: 1.4,
-            textAlign: 'center'
-          }}>
+          <ConfirmationMessage>
             {pendingImport.fromHistory ? t.backupHistoryRestoreWarning : t.importDataConfirm}
-          </p>
+          </ConfirmationMessage>
 
           <div data-dialog-body-text="true" data-dialog-summary="true" style={{
             border: `2px solid ${THEME.border}`,
@@ -5091,23 +5085,9 @@ export function DataSection({ t, importOnly = false, triggerOnly = false, welcom
           </div>
 
           {restoreError && <p role="alert">{restoreError}</p>}
-          <div className="kelani-button-grid" style={{ marginTop: 14 }}>
-            <button
-              onClick={confirmImport}
-              disabled={restoringBackup}
-              style={modalActionButtonStyle('primary')}
-            >
-              {pendingImport.fromHistory ? t.backupHistoryRestore : t.importData}
-            </button>
-
-            <button
-              onClick={() => setPendingImport(null)}
-              disabled={restoringBackup}
-              style={modalActionButtonStyle()}
-            >
-              {t.cancel}
-            </button>
-          </div>
+          <ConfirmationActions t={t} disabled={restoringBackup}
+            onCancel={() => setPendingImport(null)} onConfirm={confirmImport}
+            label={pendingImport.fromHistory ? t.backupHistoryRestore : t.importData} />
         </SettingsModal>
       )}
     </>
@@ -6050,22 +6030,7 @@ function ModelSection({ trainingModel, switchToSmart, switchBlocked, t }) {
 
 function NewCycleModal({ prs, onStart, t, weightUnit = WEIGHT_UNITS.KG }) {
   return (
-    <SheetOverlay zIndex={200}>
-      <AdaptiveDialogPanel style={{
-        background: THEME.card,
-        borderRadius: 12,
-        padding: 24,
-        maxWidth: 340,
-        width: '90%'
-      }}>
-        <div style={{ fontSize: 40, textAlign: 'center', marginBottom: 10 }}>
-          🏆
-        </div>
-
-        <h3 style={{ margin: '0 0 8px', textAlign: 'center' }}>
-          {t.cycleCompleted}
-        </h3>
-
+    <SettingsModal zIndex={200} title={t.cycleCompleted}>
         <p style={{ color: THEME.muted, fontSize: 14, margin: '0 0 20px', textAlign: 'center' }}>
           {t.newCycleWeights}
         </p>
@@ -6095,19 +6060,10 @@ function NewCycleModal({ prs, onStart, t, weightUnit = WEIGHT_UNITS.KG }) {
           ))}
         </div>
 
-        <button
-          onClick={onStart}
-          style={{
-            ...compactModalActionButtonStyle('primary', '0 auto', 160),
-            padding: 14,
-            fontSize: 16,
-            fontWeight: 600
-          }}
-        >
-          {t.startNewCycle} 🚀
-        </button>
-      </AdaptiveDialogPanel>
-    </SheetOverlay>
+        <div className="kelani-button-grid">
+          <button type="button" onClick={onStart} style={actionButtonColors('primary')}>{t.startNewCycle}</button>
+        </div>
+    </SettingsModal>
   );
 }
 
@@ -7798,6 +7754,7 @@ function reducedLoadSummary(workout, t) {
 
 function FooterIcon({ name }) {
   const paths = {
+    warning: 'M12 3 2 21h20L12 3zM12 10v4m0 3v.1',
     cancel: 'M5 5l14 14M19 5L5 19',
     activate: 'M6 4l13 8-13 8z',
     view: 'M2 12Q12 -3 22 12Q12 27 2 12 M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
@@ -7810,6 +7767,20 @@ function FooterIcon({ name }) {
   };
   return <svg width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" fill="none"
     strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[name]} /></svg>;
+}
+
+function ConfirmationMessage({ id, icon = 'warning', children }) {
+  return <div className="confirmation-message">
+    <FooterIcon name={icon} />
+    <p id={id}>{children}</p>
+  </div>;
+}
+
+function ConfirmationActions({ t, onCancel, onConfirm, label, disabled = false, cancelLabel = t.cancel, variant = 'primary' }) {
+  return <div className="kelani-button-grid confirmation-actions">
+    <button type="button" autoFocus disabled={disabled} onClick={onCancel}>{cancelLabel}</button>
+    <button type="button" disabled={disabled} onClick={onConfirm} style={actionButtonColors(variant)}>{label}</button>
+  </div>;
 }
 
 function RestartWorkoutButton({ t, onRestart, onConfirming }) {
@@ -7835,12 +7806,9 @@ function RestartWorkoutButton({ t, onRestart, onConfirming }) {
       aria-label={t.restartWorkout} onClick={() => { setConfirming(true); onConfirming?.(true); }}><FooterIcon name="restart" /><span>{onConfirming ? t.restartWorkout : t.footerRestart}</span></button>
     {confirming && <SettingsModal zIndex={700} title={t.restartWorkout} onClose={close}>
       <div role="alertdialog" aria-modal="true" aria-label={t.restartWorkout} aria-describedby="restart-warning">
-        <p id="restart-warning">{t.restartWarning}</p>
-        <div className="kelani-button-grid">
-          <button type="button" autoFocus style={compactModalActionButtonStyle('secondary')} onClick={close}>{t.cancel}</button>
-          <button type="button" style={compactModalActionButtonStyle('primary')}
-            onClick={() => { close(); onRestart(); }}>{t.confirmRestart}</button>
-        </div>
+        <ConfirmationMessage id="restart-warning" icon="restart">{t.restartWarning}</ConfirmationMessage>
+        <ConfirmationActions t={t} onCancel={close} label={t.confirmRestart}
+          onConfirm={() => { close(); onRestart(); }} />
       </div>
     </SettingsModal>}
   </>;
@@ -10259,21 +10227,12 @@ export function StartNewCycleSection({ onStartNewCycle, t, hasProgress = false, 
                 }
               }
             }}>
-            <p style={{ color: THEME.muted, fontSize: 14, lineHeight: 1.4, margin: '0 0 16px', textAlign: 'center' }}>
+            <ConfirmationMessage icon="restart">
               {t.startNewCycleConfirmText}
-            </p>
-            {hasProgress && (
-              <p style={{ color: THEME.primary, fontSize: 14, lineHeight: 1.4, margin: '0 0 16px', textAlign: 'center' }}>
-                {t.startNewCycleProgressWarning}
-              </p>
-            )}
-            <div className="kelani-button-grid" style={{ marginTop: 14 }}>
-              <button type="button" autoFocus onClick={close} style={modalActionButtonStyle()}>{t.cancel}</button>
-              <button type="button" onClick={() => {
-                onClose();
-                onStartNewCycle();
-              }} style={modalActionButtonStyle('primary')}>{t.startNewCycle}</button>
-            </div>
+              {hasProgress && <strong>{t.startNewCycleProgressWarning}</strong>}
+            </ConfirmationMessage>
+            <ConfirmationActions t={t} onCancel={close} label={t.startNewCycle}
+              onConfirm={() => { onClose(); onStartNewCycle(); }} />
           </div>
         </SettingsModal>
       )}
@@ -18146,42 +18105,14 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
   </React.Suspense>
 )}
 {showResetConfirm && (
-  <SheetOverlay zIndex={600}>
-    <AdaptiveDialogPanel style={{
-      background: THEME.card,
-      border: `2px solid ${THEME.primary}`,
-      borderRadius: 12,
-      padding: 20,
-      maxWidth: 380,
-      width: '100%',
-      color: THEME.text
-    }}>
-      <h3 style={{ margin: '0 0 10px', color: THEME.brown }}>
-        {t.resetConfirmTitle}
-      </h3>
-
-      <p style={{ margin: '0 0 18px', color: THEME.muted, fontSize: 14, lineHeight: 1.45 }}>
-        {t.resetConfirmText}
-      </p>
+  <SettingsModal title={t.resetConfirmTitle} zIndex={600} onClose={() => setShowResetConfirm(false)}>
+    <div role="alertdialog" aria-modal="true" aria-label={t.resetConfirmTitle} aria-describedby="reset-warning">
+      <ConfirmationMessage id="reset-warning">{t.resetConfirmText}</ConfirmationMessage>
       {resetCredentialError && <p role="alert">{t.profileSyncRememberError}</p>}
-
-      <div className="kelani-button-grid">
-        <button
-          onClick={() => setShowResetConfirm(false)}
-          style={modalActionButtonStyle('secondary')}
-        >
-          {t.resetConfirmCancel}
-        </button>
-
-        <button
-          onClick={handleResetApp}
-          style={modalActionButtonStyle('danger')}
-        >
-          {t.resetConfirmConfirm}
-        </button>
-      </div>
-    </AdaptiveDialogPanel>
-  </SheetOverlay>
+      <ConfirmationActions t={t} cancelLabel={t.resetConfirmCancel} label={t.resetConfirmConfirm}
+        variant="danger" onCancel={() => setShowResetConfirm(false)} onConfirm={handleResetApp} />
+    </div>
+  </SettingsModal>
 )}
 
       <BottomNav screen={screen} onChange={changeScreen} t={t} />
