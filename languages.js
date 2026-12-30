@@ -52,8 +52,8 @@
   const nl=lang==='nl';
   const put=(s,n,c)=>$(s).innerHTML=nl?n:c;
   document.title=nl?'Download Kelani':'Descarrega Kelani';
-  put('h1','Weet wat je <span>vandaag tilt</span>','Descobreix quin pes <span>aixecaràs</span>');
-  put('.lead','Kelani plant je sets voor squat, bench press en deadlift op basis van je kracht en vooruitgang. Train offline zonder account.','Kelani planifica les sèries d’esquat, press de banca i pes mort segons la teva força i el teu progrés. Entrena sense connexió i sense compte.');
+  put('h1','Word sterker. <span>Training na training.</span>','Guanya força. <span>Entrenament rere entrenament.</span>');
+  put('.lead','Kelani past je squat-, bench press- en deadlifttraining aan je prestaties aan. Werk met vertrouwen toe naar je volgende persoonlijke record. Train offline zonder account.','Kelani adapta els entrenaments d’esquat, pressió sobre banc i pes mort al teu rendiment. Avança amb confiança cap al teu proper rècord personal. Entrena sense connexió i sense compte.');
   $('#android small').textContent=texts[lang][2];
   $('.try').textContent=texts[lang][1];
   $('.preview').setAttribute('aria-label',nl?'Kelani voor Android':'Kelani per a Android');
