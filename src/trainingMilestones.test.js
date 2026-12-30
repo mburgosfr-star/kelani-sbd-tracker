@@ -75,3 +75,43 @@ test.each(['nl','en','ca'])('achievements and sharing in %s', language => {
   expect(card.rows.map(r=>r.value)).toEqual(['4',String(stats.current),'3']);
   expect(JSON.stringify(card)).not.toMatch(/private|2025|80 kg/);
 });
+
+test('correcting a Monday session to Sunday fills a missed week in statistics, medals and sharing', async () => {
+  const { correctWorkout, correctRestDay } = await import('./workoutCorrection');
+  const t = translations.en;
+  const monday = '2025-03-31';
+  const sunday = '2025-03-30';
+  const rest = { type: 'rest', number: 2, completed: true, completedAt: monday };
+  const rows = [row(1, '2025-03-23'), row(2, monday, { restDay: true, workoutSnapshot: rest }),
+    row(3, monday), row(3, monday, { lift: 'Bench' }), row(4, monday)];
+  const props = { bodyWeights: [], currentCycle: 1, currentIndex: 4, t,
+    activescreen: 'achievements', onShareAchievements: vi.fn() };
+  const medal = [t.viewMedal, t.trainingWeeks, 3].join(' · ');
+  const inspect = expected => {
+    fireEvent.click(screen.getByRole('button', { name: t.shareConsistency }));
+    expect(props.onShareAchievements).toHaveBeenLastCalledWith({ count: 3, current: expected, longest: expected });
+    expect(screen.getAllByRole('progressbar').map(bar => bar.value)).toEqual([3, expected]);
+  };
+  vi.setSystemTime(new Date(2025, 2, 31, 14));
+  try {
+    const view = render(<StatsScreen {...props} history={rows} />);
+    inspect(1);
+    const params = { prs: {}, oneRMs: {}, dateKey: sunday };
+    const rested = await correctRestDay({ ...params, history: rows, key: '1:2', original: rest });
+    view.rerender(<StatsScreen {...props} history={rested.history} />);
+    inspect(1);
+    expect(screen.queryByRole('button', { name: medal })).toBeNull();
+    const move = (history, dateKey) => {
+      const original = history.find(item => item.workoutNumber === 3).workoutSnapshot;
+      return correctWorkout({ ...params, history, original, key: '1:3', blocks: [original], notes: {}, dateKey });
+    };
+    const corrected = await move(rested.history, sunday);
+    view.rerender(<StatsScreen {...props} history={corrected.history} />);
+    inspect(3);
+    expect(screen.getByRole('button', { name: medal })).toBeVisible();
+    const reverted = await move(corrected.history, monday);
+    view.rerender(<StatsScreen {...props} history={reverted.history} />);
+    inspect(1);
+    expect(screen.queryByRole('button', { name: medal })).toBeNull();
+  } finally { vi.useRealTimers(); }
+});

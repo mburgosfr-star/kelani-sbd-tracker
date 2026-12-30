@@ -1,7 +1,9 @@
+import { addLocalDays, localDateKey, parseWorkoutDateKey, workoutScheduleLocale } from './workoutScheduleDates';
 import React, { useId, useRef, useState } from 'react';
 import { AppSheet } from './HelpSheet';
-import { correctedBlocks, correctWorkout, successfulWork } from './workoutCorrection';
+import { correctedBlocks, correctRestDay, correctWorkout, successfulWork } from './workoutCorrection';
 import { displayWeightToKg, kgToDisplayWeight } from './workoutUnits';
+import { trainingMilestones } from './trainingMilestones';
 import { workoutSyncKey } from './profileSyncRecords';
 
 export function liftNoteId(block, benchPressVariant) {
@@ -11,8 +13,56 @@ export function liftNoteId(block, benchPressVariant) {
   return 'lift:' + block.lift + ':' + variant;
 }
 
-function CorrectionForm({ t, row, history, unit, benchPressVariant, label, onSave, setOpen, prs, oneRMs }) {
+function useCorrectionDate(row) {
+  const [recorded] = useState(() => parseWorkoutDateKey(row.completedAt || row.workoutSnapshot.completedAt || row.timestamp || row.date || row.completedDate));
+  const today = localDateKey();
+  const yesterday = addLocalDays(today, -1);
+  const [choice, choose] = useState(recorded === today || recorded === yesterday ? recorded : recorded ? 'other' : null);
+  const [custom, setCustom] = useState(recorded || '');
+  const dateKey = choice === 'other' ? custom : choice;
+  return { recorded, today, yesterday, choice, choose, custom, setCustom, dateKey };
+}
+
+function CorrectionDate({ t, language, busy, date }) {
+  const { recorded, today, yesterday, choice, choose, custom, setCustom } = date;
+  return <>
+    {recorded && <p>{t.restRecordedDate} · <strong>{new Date(recorded + 'T12:00:00')
+      .toLocaleDateString(workoutScheduleLocale(language), { dateStyle: 'medium' })}</strong></p>}
+    <div className="kelani-button-grid rest-date-options">
+      {[[today, t.today], [yesterday, t.restYesterday], ['other', t.restOtherDate]].map(([key, text]) =>
+        <button key={key} type="button" disabled={busy} aria-pressed={choice === key}
+          onClick={() => choose(key)}>{text[0].toUpperCase() + text.slice(1)}</button>)}
+    </div>
+    {choice === 'other' && <input type="date" aria-label={t.restOtherDate} required
+      max={today} value={custom} disabled={busy} onChange={event => setCustom(event.target.value)} />}
+  </>;
+}
+
+function StreakPreview({ history, slot, date: { recorded, dateKey, today }, t }) {
+  const change = React.useMemo(() => {
+    if (!dateKey || dateKey === recorded || dateKey > today || parseWorkoutDateKey(dateKey) !== dateKey) return null;
+    const now = new Date(today + 'T12:00:00');
+    const before = trainingMilestones(history, now);
+    const after = trainingMilestones(history.map(item =>
+      workoutSyncKey(item) === slot ? { ...item, date: dateKey } : item), now);
+    const fields = ['current', 'longest'].filter(key => before[key] !== after[key]);
+    return fields.length ? { fields, before, after } : null;
+  }, [history, slot, recorded, dateKey, today]);
+
+  return <div role="status" aria-atomic="true">
+    {change && <div className="correction-streak">
+      <strong>{t.streakAfterSave}</strong>
+      {change.fields.map(key => <div key={key}>
+        <span>{key === 'current' ? t.trainingWeeks : t.longestWeeks}</span>
+        <b>{change.before[key]} → {change.after[key]}</b>
+      </div>)}
+    </div>}
+  </div>;
+}
+
+function CorrectionForm({ t, language, row, history, unit, benchPressVariant, label, onSave, setOpen, prs, oneRMs }) {
   const [original] = useState(row.workoutSnapshot);
+  const date = useCorrectionDate(row);
   const [notes, setNotes] = useState(original.exerciseNotes || {});
   const [values, setValues] = useState({});
   const [error, setError] = useState('');
@@ -53,7 +103,8 @@ function CorrectionForm({ t, row, history, unit, benchPressVariant, label, onSav
     }
     setBusy(true);
     try {
-      const result = await correctWorkout({ history, key: workoutSyncKey(row), original, blocks: updated, notes, prs, oneRMs });
+      const result = await correctWorkout({ history, key: workoutSyncKey(row), original, blocks: updated, notes, prs, oneRMs,
+        dateKey: date.dateKey === date.recorded ? undefined : date.dateKey });
       if (!live.current || !live.current.closest('dialog')?.open) return;
       if (!onSave(result)) throw new Error('Profile changed');
       setOpen(false);
@@ -64,6 +115,8 @@ function CorrectionForm({ t, row, history, unit, benchPressVariant, label, onSav
     }
   }
   return <form className="workout-correction" ref={live} onSubmit={submit}>
+    <CorrectionDate {...{ t, language, busy, date }} />
+    <StreakPreview history={history} slot={workoutSyncKey(row)} date={date} t={t} />
     <p>{t.correctionHint}</p>
     {blocks.map((block, i) => <fieldset disabled={busy} key={i}>
       <legend>{label(block)}</legend>
@@ -89,23 +142,57 @@ function CorrectionForm({ t, row, history, unit, benchPressVariant, label, onSav
   </form>;
 }
 
+function RestDateForm({ t, language, row, history, prs, oneRMs, onSave, setOpen }) {
+  const [original] = useState(row.workoutSnapshot);
+  const date = useCorrectionDate(row);
+  const { dateKey, recorded, today } = date;
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(false);
+  const live = useRef(null);
+  const disabled = busy || !dateKey || dateKey === recorded || dateKey > today;
+
+  async function submit(event) {
+    event.preventDefault();
+    if (disabled) return;
+    setBusy(true);
+    try {
+      const result = await correctRestDay({ history, key: workoutSyncKey(row), original, dateKey, prs, oneRMs });
+      if (!live.current?.closest('dialog')?.open) return;
+      if (!onSave(result)) throw new Error('Profile changed');
+      setOpen(false);
+    } catch (reason) {
+      console.error('Rest day correction failed', reason);
+      setError(true);
+      setBusy(false);
+    }
+  }
+
+  return <form className="workout-correction" ref={live} onSubmit={submit}>
+    <CorrectionDate {...{ t, language, busy, date }} />
+    {error && <p role="alert">{t.correctionError}</p>}
+    <footer className="kelani-button-grid"><button type="submit" disabled={disabled}>{t.save}</button></footer>
+  </form>;
+}
+
 export default function WorkoutCorrectionSheet(props) {
   const { t, history, slot } = props;
   const [open, setOpen] = useState(false);
   const trigger = useRef(null);
   const panelId = useId();
   const row = history.find(item => workoutSyncKey(item) === slot);
-  if (!row?.workoutSnapshot?.completed || row.workoutSnapshot.type !== 'training') return null;
+  if (!row?.workoutSnapshot?.completed || row.workoutSnapshot.type !== (props.rest ? 'rest' : 'training')) return null;
+  const title = props.rest ? t.correctRestDay : t.correctWorkout;
+  const Form = props.rest ? RestDateForm : CorrectionForm;
   return <>
     <button className="workout-correct-action" ref={trigger} type="button" aria-haspopup="dialog"
       aria-expanded={open} onClick={() => setOpen(true)}>
       <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
         <path d="M4 16 17 3l4 4L8 20l-5 1zM14 6l4 4" />
       </svg>
-      <span>{t.correctWorkout}</span>
+      <span>{title}</span>
     </button>
-    {open && <AppSheet {...{ t, panelId, trigger, setOpen }} closeLabel={t.cancel} title={t.correctWorkout}>
-      <CorrectionForm {...props} row={row} setOpen={setOpen} />
+    {open && <AppSheet {...{ t, panelId, trigger, setOpen }} closeLabel={t.cancel} title={title}>
+      <Form {...props} row={row} setOpen={setOpen} />
     </AppSheet>}
   </>;
 }

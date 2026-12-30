@@ -1,7 +1,7 @@
 import { Trophy } from './TrainingAchievements';
 import WorkoutRecap from './WorkoutRecap';
 import LiftRepRecords, { bestGuideSets, guideSessions, previousLiftSessions, isExerciseGuideAvailableForLiftBlock } from './LiftRepRecords';
-import CompletionVolume, { WorkoutShareButton, buildVolumeCard } from './CompletionVolume';
+import CompletionVolume, { WorkoutShareButton, completionDateLabel, buildVolumeCard } from './CompletionVolume';
 import { finishVariants } from './variantSnapshot';
 import VariantPicker from './VariantPicker';
 import { canReplaceLift, replaceLift } from './variantLoads';
@@ -2249,43 +2249,53 @@ export function restWorkoutContentStyle() {
   };
 }
 
-export function restDayCompletedScreenStyle() {
-  return {
-    minHeight: 0,
-    display: 'grid',
-    gridTemplateRows: 'minmax(0, 1fr)',
-    background: 'transparent',
-    border: 'none',
-    borderRadius: 12,
-    // Together with the completed-screen inset, this places the actions at
-    // the same visual height as the completion action on the workout screen.
-    padding: 'clamp(16px, 3dvh, 24px) 24px 26px',
-    boxSizing: 'border-box',
-    textAlign: 'center',
-  };
+function RestDayScreen({ title, badge, message, activation, completed, children }) {
+  return <div style={restWorkoutScreenStyle()}>
+    <div data-testid="screen-scroll-content" style={scrollableScreenContentStyle({
+      display: 'grid', gridTemplateRows: 'auto minmax(min-content, 1fr) auto', alignContent: 'stretch',
+    })}>
+      <div data-testid={completed ? 'completed-screen-header' : 'workout-header-secondary'} style={{ textAlign: 'center' }}>
+        <ScreenTitle fontSize="clamp(26px, 7vw, 34px)" title={title} />
+        {badge && <WorkoutDateBadge testId={completed ? 'rest-completed-date' : 'rest-workout-schedule-badge'}
+          color={THEME.primary}>{badge}</WorkoutDateBadge>}
+      </div>
+      <div style={restWorkoutContentStyle()}>
+        {activation}
+        <div className="rest-day-content">
+          <img src={restDayImage} alt="" width="760" height="380" />
+          {message && <p>{message}</p>}
+        </div>
+      </div>
+      <div className="workout-actions" data-testid={completed ? 'rest-completed-actions' : 'rest-workout-actions'} style={{
+        display: 'flex', justifyContent: 'center', flexShrink: 0, width: '100%',
+        margin: '14px auto 0', padding: '8px 0', minHeight: 'calc(var(--kelani-button-height) + 16px)',
+      }}>{children}</div>
+    </div>
+  </div>;
 }
 
-export function restDayCompletedContentStyle() {
-  return {
-    minHeight: 0,
-    alignSelf: 'center',
-    transform: 'translateY(clamp(-24px, -2.5dvh, -16px))',
-  };
+function CompletedRestDay({ workout, cycle, history = [], language, t, correction, saveFailed }) {
+  const row = history.find(item => getEntryCycle(item) === cycle && getEntryWorkoutNumber(item) === workout.number);
+  const date = parseWorkoutDateKey(row?.completedAt || row?.workoutSnapshot?.completedAt || workout.completedAt ||
+    row?.timestamp || row?.date || row?.completedDate || workout.completedDate || workout.date);
+  const slot = cycle + ':' + workout.number;
+  return <RestDayScreen completed title={t.restDayCompleted} message={!saveFailed && t.restDayCompletedSaved}
+    badge={date && <time dateTime={date}>{completionDateLabel(date, language)}</time>}>
+    {correction && !saveFailed && <div className="workout-completion-slot">
+      <WorkoutCorrectionSheet key={slot} rest {...correction} {...{ slot, history, language, t }} />
+    </div>}
+  </RestDayScreen>;
 }
 
-export function CompletedScreenHeader({ title, message, compact = false, greeting }) {
+export function CompletedScreenHeader({ title, message, greeting }) {
   return (
     <div
       data-testid="completed-screen-header"
-      style={compact ? { textAlign: 'center' } : fixedScreenHeaderStyle()}
+      style={fixedScreenHeaderStyle()}
     >
-      {compact ? (
-        <div className="rest-completion-photo">
-          <img src={restDayImage} alt="" />
-        </div>
-      ) : <div style={{ fontSize: responsiveFontSize(40), marginBottom: 6, textAlign: 'center' }}>🎉</div>}
+      <div style={{ fontSize: responsiveFontSize(40), marginBottom: 6, textAlign: 'center' }}>🎉</div>
 
-      <h2 style={{ margin: '0 0 6px', color: compact ? THEME.text : THEME.brown, textAlign: 'center' }}>
+      <h2 style={{ margin: '0 0 6px', color: THEME.brown, textAlign: 'center' }}>
         {title}
       </h2>
 
@@ -3035,7 +3045,9 @@ export function scrollActiveWorkoutTarget(target) {
   const top = region.scrollTop + focusRect.top - regionRect.top +
     (focusRect.height - availableHeight) / 2;
   const maxTop = Math.max(0, region.scrollHeight - availableHeight);
-  region.scrollTo({ top: Math.min(maxTop, Math.max(0, top)), behavior: 'smooth' });
+  // Avoid animated repositioning of tap targets in the iOS workout WebView.
+  const behavior = Capacitor.getPlatform() === 'ios' ? 'instant' : 'smooth';
+  region.scrollTo({ top: Math.min(maxTop, Math.max(0, top)), behavior });
 }
 
 function useActiveWorkoutAutoScroll(isActive) {
@@ -4286,12 +4298,10 @@ export function WhatsNewModal({
   onClose,
 }) {
   const items = [
-    t.whatsNewSkipRestItem,
-    t.whatsNewDirectSharingItem,
-    t.whatsNewBackPresetsItem,
-    t.whatsNewAchievementViewsItem,
-    t.whatsNewRoutePreviewItem,
-    t.whatsNewPlayUpdatesItem,
+    t.whatsNewCorrectDateItem,
+    t.whatsNewStreakPreviewItem,
+    t.whatsNewResultDateItem,
+    t.whatsNewRestLayoutItem,
   ];
 
   return (
@@ -8226,7 +8236,7 @@ export function CurrentWorkout({
   function renderCorrectionAction() {
     if (isReadOnly && workout.completed && smartModel && correction && workout.type === 'training') {
       return <WorkoutCorrectionSheet key={currentCycle + ':' + workout.number}
-        slot={currentCycle + ':' + workout.number} {...correction} history={history} unit={weightUnit}
+        slot={currentCycle + ':' + workout.number} language={language} {...correction} history={history} unit={weightUnit}
         t={t} benchPressVariant={effectiveBenchPressVariant}
         label={block => workoutLiftBlockLabel(block, t, effectiveBenchPressVariant)} />;
     }
@@ -8311,15 +8321,8 @@ export function CurrentWorkout({
   }
 
   if (workout.type === 'rest' && workout.completed) {
-    return (
-      <div style={completedWorkoutScreenStyle()}>
-        <div data-testid="screen-scroll-content" style={scrollableScreenContentStyle(restDayCompletedScreenStyle())}>
-          <div style={restDayCompletedContentStyle()}>
-            <CompletedScreenHeader compact title={t.restDayCompleted} message={t.restDayCompletedSaved} />
-          </div>
-        </div>
-      </div>
-    );
+    return <CompletedRestDay cycle={currentCycle} correction={smartModel && correction}
+      {...{ workout, history, language, t }} />;
   }
 
   if (workout.type === 'rest') {
@@ -8329,43 +8332,9 @@ export function CurrentWorkout({
     });
     const reason = smartModel && getSmartWorkoutExplanation(workout, t, workoutSetup?.meetDayEnabled === true);
     return (
-      <div style={restWorkoutScreenStyle()}>
-
-
-        <div
-          data-testid="screen-scroll-content"
-          style={scrollableScreenContentStyle({
-            display: 'grid',
-            gridTemplateRows: 'auto minmax(min-content, 1fr) auto',
-            alignContent: 'stretch',
-          })}
-        >
-          <div data-testid="workout-header-secondary" style={{ textAlign: 'center' }}>
-            <ScreenTitle fontSize="clamp(26px, 7vw, 34px)" title={<WorkoutTitle workout={workout} t={t} benchPressVariant={effectiveBenchPressVariant} />} />
-            {!isReadOnly && scheduledLabel && (
-              <WorkoutDateBadge testId="rest-workout-schedule-badge" color={THEME.primary}>{scheduledLabel}</WorkoutDateBadge>
-            )}
-          </div>
-
-          <div style={restWorkoutContentStyle()}>
-            {renderActivateWorkoutCard()}
-            <div style={{ display: 'grid', justifyItems: 'center', gap: 16, padding: '16px 8px', textAlign: 'center' }}>
-              <img src={restDayImage} alt="" width="760" height="380" style={{
-                display: 'block', width: '100%', maxWidth: 440, height: 'auto',
-                maxHeight: '28vh', objectFit: 'cover', borderRadius: 12,
-              }} />
-              <p style={{ margin: 0, maxWidth: '34ch', color: THEME.text,
-                fontSize: 'clamp(17px, 4.6vw, 21px)', lineHeight: 1.5 }}>
-                {reason || t.restDayNoLifting}{!isReadOnly && ` ${t.restReadyNextWorkout}`}
-              </p>
-            </div>
-          </div>
-
-        <div className="workout-actions" data-testid="rest-workout-actions" style={{
-          display: 'flex', justifyContent: 'center', flexShrink: 0,
-          margin: '14px auto 0', padding: '8px 0',
-          minHeight: 'calc(var(--kelani-button-height) + 16px)',
-        }}>
+      <RestDayScreen title={<WorkoutTitle workout={workout} t={t} benchPressVariant={effectiveBenchPressVariant} />}
+        badge={!isReadOnly && scheduledLabel} activation={renderActivateWorkoutCard()}
+        message={<>{reason || t.restDayNoLifting}{!isReadOnly && ` ${t.restReadyNextWorkout}`}</>}>
           <WorkoutCompletionButton
             onClick={() => {
               if (isReadOnly) return;
@@ -8383,9 +8352,7 @@ export function CurrentWorkout({
             <FooterIcon name={isReadOnly && !workout.completed ? 'view' : 'complete'} />
             <span>{isReadOnly ? t.previewNotCompletable : t.completeRestDay}</span>
           </WorkoutCompletionButton>
-        </div>
-        </div>
-      </div>
+      </RestDayScreen>
     );
   }
 
@@ -13826,8 +13793,15 @@ export default function App({ syncService = null } = {}) {
       setRecordedStrengthRatioMaxes(policy);
     }
     setRawWorkouts(plan => plan.map(day => snapshots.get(day.number) || day));
+    const correction = result.dateCorrection;
+    if (correction) {
+      setCompletedWorkout(day => day && correction.key === currentCycle + ':' + day.number ? { ...day, completedAt: correction.snapshot.completedAt } : day);
+    }
     setProgramPreview(preview => {
       if (!preview) return preview;
+      if (correction?.key === preview.cycle + ':' + preview.workout.number) {
+        return { ...preview, workout: correction.snapshot, dateKey: correction.dateKey };
+      }
       const snapshot = result.history.find(row => getEntryCycle(row) === preview.cycle &&
         getEntryWorkoutNumber(row) === preview.workout.number)?.workoutSnapshot;
       return snapshot ? { ...preview, workout: snapshot } : preview;
@@ -17700,21 +17674,20 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
         onShare={() => shareResult(buildAchievementCard({ ...shareContext, kind: 'cycle', history, cycle: currentCycle, t, weightUnit }))}
       />
     )}
-    {screen === 'completed' && !completedWorkoutCanStartNewCycle && (
+    {screen === 'completed' && !completedWorkoutCanStartNewCycle && completedWorkout?.type === 'rest' && (
+      <CompletedRestDay cycle={currentCycle} workout={completedWorkout} {...{ history, language, t }}
+        saveFailed={profileSaveFailed} correction={isSmartTrainingModel(trainingModel) && { prs, oneRMs, onSave: saveWorkoutCorrection }} />
+    )}
+    {screen === 'completed' && !completedWorkoutCanStartNewCycle && completedWorkout?.type !== 'rest' && (
   <div style={completedWorkoutScreenStyle()}>
-      <div
-        data-testid="screen-scroll-content"
-        style={scrollableScreenContentStyle(completedWorkout?.type === 'rest'
-          ? restDayCompletedScreenStyle()
-          : { background: 'transparent', border: 'none', borderRadius: 12, padding: '4px 0', boxSizing: 'border-box', textAlign: 'center' })}
-      >
+      <div data-testid="screen-scroll-content"
+        style={scrollableScreenContentStyle({ background: 'transparent', border: 'none', borderRadius: 12, padding: '4px 0', boxSizing: 'border-box', textAlign: 'center' })}>
       {isSmartTrainingModel(trainingModel) && completedWorkout?.completed && completedWorkout.type === 'training' && !completedWorkoutIsMeet ? (
         <TrainingResult workout={completedWorkout} cycle={currentCycle} unit={weightUnit} variant={benchPressVariant}
           {...{ history, language, t }} onShare={shareResult}
           greeting={!profileSaveFailed && greet(t.nicknameWorkout)}
           message={profileSaveFailed ? '' : nickname ? t.nicknameSaved : t.goodJobSaved} />
       ) : <>
-      {completedWorkout?.type !== 'rest' && (
         <CompletedScreenHeader
           greeting={!profileSaveFailed && !completedWorkoutIsMeet && greet(completedWorkoutCanStartNewCycle ? t.nicknameCycle : t.nicknameWorkout)}
           title={completedWorkoutIsMeet ? t.meetCompleted
@@ -17724,25 +17697,8 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
             : completedWorkoutCanStartNewCycle ? (nickname ? t.nicknameBothSaved : t.workoutAndCycleSaved)
             : nickname ? t.nicknameSaved : t.goodJobSaved}
         />
-      )}
 
-        <div style={completedWorkout?.type === 'rest'
-          ? restDayCompletedContentStyle()
-          : {
-            display: 'grid',
-            boxSizing: 'border-box',
-            alignContent: 'start',
-            rowGap: 8,
-          }}>
-
-        {completedWorkout?.type === 'rest' && (
-          <CompletedScreenHeader
-            compact
-            title={t.restDayCompleted}
-            message={t.restDayCompletedSaved}
-          />
-        )}
-
+        <div style={{ display: 'grid', boxSizing: 'border-box', alignContent: 'start', rowGap: 8 }}>
         <CompletionVolume shareWorkout={isSmartTrainingModel(trainingModel)} variant={benchPressVariant} onShare={shareResult} workout={completedWorkout} history={history} cycle={currentCycle} unit={weightUnit} language={language} t={t} />
 
         {completedWorkoutIsMeet && (

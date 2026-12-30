@@ -98,3 +98,36 @@ test('switching units recalculates both share totals without changing the saved 
     else localStorage.setItem('language', oldLanguage);
   }
 });
+
+test('backdating a multi-lift workout moves its volume exactly once across months', async () => {
+  const { correctWorkout } = await import('./workoutCorrection');
+  const original = { ...day, completedAt: '2025-04-01T12:00:00' };
+  const history = day.lifts.map(({ lift }) => ({ ...row(original, 1, '1-4-2025'), lift }));
+  const result = await correctWorkout({ history, key: '1:2', original, blocks: day.lifts,
+    notes: {}, prs: {}, oneRMs: {}, dateKey: '2025-03-31' });
+  const session = completionVolume(original, history, 1).session;
+  const report = date => completionVolume({ ...previous, number: 3, completedAt: date }, result.history, 1);
+  expect(report('2025-04-01').month).toEqual(report('2025-04-01').session);
+  const march = report('2025-03-31');
+  expect(march.month.lifts).toBe(march.session.lifts + session.lifts);
+  expect(march.month.accessories).toBe(march.session.accessories + session.accessories);
+});
+
+test.each(['en', 'nl', 'ca'])('recap and shared image use the same corrected local date (%s)', async language => {
+  const { default: WorkoutRecap } = await import('./WorkoutRecap');
+  const t = translations[language];
+  const onShare = vi.fn();
+  const props = { cycle: 3, history: [], unit: 'kg', language, t, onShare,
+    accent: () => 'orange', renderSets: () => null };
+  const view = render(<WorkoutRecap {...props} workout={day} />);
+  const header = screen.getByTestId('completed-screen-header');
+  expect(header.querySelector('time')).toHaveAttribute('datetime', '2026-12-24');
+  const workout = { ...day, completedAt: '2025-03-30T12:00:00' };
+  view.rerender(<WorkoutRecap {...props} workout={workout} />);
+  const label = new Date(workout.completedAt).toLocaleDateString(language, { dateStyle: 'medium' });
+  expect(header.querySelector('time')).toHaveTextContent(label);
+  screen.getByRole('button', { name: t.shareWorkout }).click();
+  expect(onShare.mock.lastCall[0].completionDate).toBe(label);
+  view.rerender(<WorkoutRecap {...props} workout={{ ...day, completedAt: null }} />);
+  expect(header.querySelector('time')).toBeNull();
+});

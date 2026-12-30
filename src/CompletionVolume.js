@@ -1,7 +1,7 @@
 import { buildAchievementCard } from './achievementShare';
 import React from 'react';
 import { getAbsoluteWorkoutIndex } from './workoutHistoryStats';
-import { parseWorkoutDateKey } from './workoutScheduleDates';
+import { parseWorkoutDateKey, workoutScheduleLocale } from './workoutScheduleDates';
 import { workoutSyncKey } from './profileSyncRecords';
 import { formatWeightDisplayValue, kgToDisplayWeight } from './workoutUnits';
 
@@ -56,10 +56,16 @@ export function completionVolume(workout, history, cycle, { throughWorkout = fal
   return { session, month, date };
 }
 
-export function buildVolumeCard({ workout, history, cycle, unit, t, shareWorkout, variant,
+export function completionDateLabel(date, language) {
+  return date ? new Date(date + 'T12:00:00').toLocaleDateString(workoutScheduleLocale(language),
+    { dateStyle: 'medium' }) : '';
+}
+
+export function buildVolumeCard({ workout, history, cycle, unit, language, t, shareWorkout, variant,
   data = completionVolume(workout, history, cycle, { throughWorkout: shareWorkout }) }) {
   return buildAchievementCard({
     kind: shareWorkout ? 'recap' : 'volume', workout: shareWorkout ? workout : undefined,
+    completionDate: shareWorkout ? completionDateLabel(data.date, language) : undefined,
     variant, stats: data, cycle, workoutNumber: workout.number, weightUnit: unit, t,
   });
 }
@@ -70,7 +76,7 @@ export default function CompletionVolume({ workout, history, cycle, unit, langua
   const value = kg => formatWeightDisplayValue(kgToDisplayWeight(kg, unit), unit);
   const monthName = month && new Date(date + 'T12:00:00').toLocaleDateString(language, { month: 'short' });
   const share = onShare && (
-    <WorkoutShareButton onClick={() => onShare(buildVolumeCard({ workout, cycle, unit, t, shareWorkout, variant, data }))}>
+    <WorkoutShareButton onClick={() => onShare(buildVolumeCard({ workout, cycle, unit, language, t, shareWorkout, variant, data }))}>
       {shareWorkout ? t.shareWorkout : t.shareVolume}
     </WorkoutShareButton>
   );

@@ -8,7 +8,7 @@ const colors = { Squat: '#ff5c45', Bench: '#ff8a3d', Deadlift: '#ffd166' };
 const success = set => set.done && !set.failed && !set.skipped && Number(set.weight) > 0 && Number(set.reps) > 0;
 
 // Explicit allowlist: only a planned workout may include its scheduled date. Never copy profile fields or notes.
-export function buildAchievementCard({ kind = 'about', variant = 'standard', repTable, repRecord, historical = false, plan, stats, workout, celebration, history = [], cycle = 1, athleteLevel, workoutNumber, dashboard, dashboardRecentPrEvents, t, weightUnit = 'kg' }) {
+export function buildAchievementCard({ completionDate, kind = 'about', variant = 'standard', repTable, repRecord, historical = false, plan, stats, workout, celebration, history = [], cycle = 1, athleteLevel, workoutNumber, dashboard, dashboardRecentPrEvents, t, weightUnit = 'kg' }) {
   const label = lift => ({ Squat: t.squat, Bench: t.bench, Deadlift: t.deadlift, Total: t.total })[lift] || '';
   const weight = value => formatWeightFromKg(value, weightUnit, { recorded: true });
   const rows = [];
@@ -216,7 +216,7 @@ export function buildAchievementCard({ kind = 'about', variant = 'standard', rep
     positiveInteger(cycle) ? `${t.cycle} ${Number(cycle)}` : null,
     kind !== 'cycle' && positiveInteger(number) ? `${t.workout} ${Number(number)}` : null,
   ].filter(Boolean);
-  return { kind, title, subtitle, context: ['consistency', 'medal', 'repRecord'].includes(kind) ? [] : context, rows, ...(dashboardSummary ? { dashboardSummary } : {}), ...(cycleSummary ? { cycleSummary } : {}), ...(kind === 'rest' || workout?.type === 'rest' ? { restSummary: { message: t.restDayCompletedSaved } } : {}), footer: t.shareCardFooter, downloadLabel: t.shareDownload, url: KELANI_DOWNLOAD_URL };
+  return { kind, title, subtitle, ...(kind === 'recap' && completionDate ? { completionDate } : {}), context: ['consistency', 'medal', 'repRecord'].includes(kind) ? [] : context, rows, ...(dashboardSummary ? { dashboardSummary } : {}), ...(cycleSummary ? { cycleSummary } : {}), ...(kind === 'rest' || workout?.type === 'rest' ? { restSummary: { message: t.restDayCompletedSaved } } : {}), footer: t.shareCardFooter, downloadLabel: t.shareDownload, url: KELANI_DOWNLOAD_URL };
 }
 
 export function achievementShareText(card) {
@@ -337,8 +337,13 @@ export async function renderAchievementCard(card) {
       ctx.drawImage(logo, 66, 48, 86, 86);
     });
     text('Kelani', 168, 65, 42, ink, 180, 'left');
-    text(card.context.join(' · '), 1008, 74, 32, '#ffc080', 640, 'right');
+    const contextY = card.completionDate ? 48 : 74;
+    const contextHeight = text(card.context.join(' · '), 1008, contextY, 32, '#ffc080', 640, 'right');
     let top = 170;
+    if (card.completionDate) {
+      const dateY = contextY + contextHeight + 4;
+      top = Math.max(top, dateY + text(card.completionDate, 1008, dateY, 30, '#decabb', 640, 'right') + 24);
+    }
     top += text(card.title, 540, top, 60, ink);
     top += 8 + text(card.subtitle, 540, top + 8, 40, '#ffb06d');
     top += 44;

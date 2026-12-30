@@ -1,8 +1,9 @@
+import { addLocalDays, localDateKey } from './workoutScheduleDates';
 import App from './App';
 import { createWorkoutSetup } from './workoutSetup';
 import { generateWorkoutsForTrainingModel } from './smartTrainingEngine';
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { vi } from 'vitest';
 import CycleCompletedScreen from './CycleCompletedScreen';
 import { translations } from './translations';
@@ -37,7 +38,7 @@ test.each(['en', 'nl', 'ca'])('cycle and meet sharing are separate actions in %s
   expect(meet).toHaveBeenCalledOnce();
 });
 
-test('finishing the last day without a meet opens the cycle review directly', async () => {
+async function finishRestDay(last) {
   localStorage.clear();
   localStorage.setItem('language', 'en');
   const prs = { Squat: 160, Bench: 100, Deadlift: 200 };
@@ -46,7 +47,7 @@ test('finishing the last day without a meet opens the cycle review directly', as
     squat: prs.Squat, bench: prs.Bench, deadlift: prs.Deadlift,
     athleteLevel: 'intermediate', currentCycle: 1, history: [], workoutSetup,
   });
-  const end = plan.findIndex(day => day.smartIdealRoute?.endsCycle);
+  const end = plan.findIndex(day => last ? day.smartIdealRoute?.endsCycle : day.type === 'rest');
   expect(end).toBeGreaterThan(0);
   const history = plan.slice(0, end).flatMap(workout => {
     const lifts = (workout.lifts || []).map(block => ({ ...block,
@@ -64,6 +65,23 @@ test('finishing the last day without a meet opens the cycle review directly', as
   render(<App />);
   fireEvent.click(await screen.findByRole('button', { name: 'Workout' }, { timeout: 3000 }));
   fireEvent.click(screen.getByTestId('complete-rest-day-button'));
+}
+
+test('completed rest day shows the saved date and updates directly after correction', async () => {
+  await finishRestDay(false);
+  const date = () => screen.getByTestId('rest-completed-date').querySelector('time').dateTime;
+  const today = localDateKey();
+  expect(date()).toBe(today);
+  const t = translations.en;
+  fireEvent.click(screen.getByText(t.correctRestDay));
+  fireEvent.click(screen.getByText(t.restYesterday));
+  fireEvent.click(screen.getByText(t.save));
+  await waitFor(() => expect(date()).toBe(addLocalDays(today, -1)));
+  expect(screen.queryByTestId('complete-rest-day-button')).toBeNull();
+});
+
+test('finishing the last day without a meet opens the cycle review directly', async () => {
+  await finishRestDay(true);
   expect(await screen.findByTestId('cycle-completed-screen')).toHaveTextContent('Cycle 1');
   expect(screen.getByRole('button', { name: translations.en.shareCycle })).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: translations.en.stats }));

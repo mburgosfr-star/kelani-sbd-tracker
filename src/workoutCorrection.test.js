@@ -1,6 +1,7 @@
 import React from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { correctWorkout } from './workoutCorrection';
+import { addLocalDays, localDateKey, buildWorkoutScheduleDateKeys } from './workoutScheduleDates';
+import { correctRestDay, correctWorkout } from './workoutCorrection';
 import { calculatePrsFromHistory } from './workoutHistoryStats';
 import WorkoutCorrectionSheet from './WorkoutCorrectionSheet';
 import { translations } from './translations';
@@ -124,14 +125,104 @@ test('Program correction persists through reload and leaves a started workout un
   } finally { renderCard.mockRestore(); download.mockRestore(); }
   expect(read().inProgress.workouts[active]).toEqual(before);
   fireEvent.click(correct);
+  fireEvent.click(screen.getByText(t.restYesterday));
   fireEvent.change(screen.getAllByLabelText(/1 Weight/)[0], { target: { value: '75' } });
   fireEvent.click(screen.getByText(translations.en.save));
   await waitFor(() => expect(read().history[0].workoutSnapshot.lifts[0].sets[0].weight).toBe(75));
   expect(read().inProgress.workouts[active]).toEqual(before);
+  const yesterday = addLocalDays(localDateKey(), -1);
+  expect(localDateKey(read().inProgress.workouts[0].completedAt)).toBe(yesterday);
   expect(validateImportedBackup({ storageKey: key, data: read() })).toBeTruthy();
   view.unmount();
   render(<App />);
   await screen.findByRole('button', { name: 'Program' }, { timeout: 5000 });
+  expect(localDateKey(read().history[0].workoutSnapshot.completedAt)).toBe(yesterday);
   expect(read().oneRMs[first.lifts[0].lift]).toBe(75);
   localStorage.clear();
 }, 20000);
+
+function restParams() {
+  const snapshot = { number: 2, type: 'rest', completed: true, completedAt: new Date().toISOString() };
+  const row = { cycle: 1, workoutNumber: 2, restDay: true, completionOnly: true,
+    date: new Date().toLocaleDateString('nl-NL'), workoutSnapshot: snapshot };
+  return { ...params, original: snapshot, history: [...history, row], key: '1:2' };
+}
+
+test.each(['en','nl','ca'])('rest correction requires explicit save (%s)', language => {
+  const data = restParams(), t = translations[language], save = vi.fn(() => true);
+  render(<WorkoutCorrectionSheet rest {...data} t={t} slot={data.key} language={language} onSave={save} />);
+  const open = screen.getByText(t.correctRestDay);
+  fireEvent.click(open);
+  expect(screen.getByText(t.save)).toBeDisabled();
+  fireEvent.click(screen.getByText(t.restOtherDate));
+  expect(screen.getByLabelText(t.restOtherDate).max).toBe(localDateKey());
+  fireEvent.keyDown(document, { key: 'Escape' });
+  expect(save).not.toHaveBeenCalled();
+  fireEvent.click(open);
+  fireEvent.click(screen.getByText(t.restYesterday));
+  fireEvent.click(screen.getByText(t.save));
+  return waitFor(() => expect(save.mock.calls[0][0].dateCorrection.dateKey).toBe(addLocalDays(localDateKey(), -1)));
+});
+
+test('moving a rest day preserves other sessions and makes the next day available today', async () => {
+  const data = restParams(), today = localDateKey(), dateKey = addLocalDays(today, -1);
+  data.history[0] = { ...data.history[0], date: dateKey };
+  const result = await correctRestDay({ ...data, dateKey });
+  expect(result.history[0]).toBe(data.history[0]);
+  expect(result.prs).toBe(data.prs);
+  const rest = result.history[2].workoutSnapshot;
+  expect(buildWorkoutScheduleDateKeys({ workouts: [rest, {number:3}], currentIndex: 1,
+    history: result.history })).toEqual([dateKey, today]);
+  for (const invalid of ['2025-02-29', addLocalDays(today, 1)]) {
+    await expect(correctRestDay({ ...data, dateKey:invalid })).rejects.toThrow();
+  }
+  await expect(correctRestDay({ ...data, original, dateKey })).rejects.toThrow();
+});
+
+test('date-only edits move every lift without changing records or sets', async () => {
+  const input = { ...params, blocks: original.lifts, dateKey: '2025-03-30' };
+  const saved = await correctWorkout(input);
+  expect(saved.prs).toEqual(params.prs);
+  expect(saved.oneRMs).toEqual(params.oneRMs);
+  expect(saved.history).toHaveLength(2);
+  for (const row of saved.history) {
+    expect(row.date).toBe('30-3-2025');
+    const { completedAt, ...snapshot } = row.workoutSnapshot;
+    expect(localDateKey(completedAt)).toBe(input.dateKey);
+    expect(snapshot).toEqual(original);
+  }
+  await expect(correctWorkout({ ...input, dateKey: addLocalDays(localDateKey(), 1) })).rejects.toThrow();
+});
+
+test.each(['en','nl','ca'])('date preview shows only changed streaks before saving in %s', language => {
+  const t = translations[language];
+  const save = vi.fn();
+  const rows = [...history.map(item => ({ ...item, date: '2025-03-31' })),
+    { ...history[0], workoutNumber: 2, date: '2025-03-23' },
+    { ...history[0], workoutNumber: 3, date: '2025-03-31' }];
+  const untouched = JSON.stringify(rows);
+  vi.setSystemTime(new Date(2025, 2, 31, 12));
+  try {
+    render(<WorkoutCorrectionSheet {...params} history={rows} t={t} slot="1:1" language={language}
+      unit="kg" onSave={save} label={block => block.lift} />);
+    fireEvent.click(screen.getByText(t.correctWorkout));
+    expect(screen.queryByText(t.streakAfterSave)).toBeNull();
+    fireEvent.click(screen.getByText(t.restYesterday));
+    const status = screen.getByRole('status');
+    expect(status).toHaveTextContent(t.streakAfterSave);
+    expect(within(status).getAllByText('1 → 3')).toHaveLength(2);
+    fireEvent.click(screen.getByText(t.restOtherDate));
+    const choose = value => fireEvent.change(screen.getByLabelText(t.restOtherDate), { target: { value } });
+    choose('2025-03-22');
+    expect(screen.queryByText(t.streakAfterSave)).toBeNull();
+    choose('2025-03-16');
+    expect(status).toHaveTextContent(t.longestWeeks);
+    expect(status).toHaveTextContent('1 → 2');
+    expect(status).not.toHaveTextContent(t.trainingWeeks);
+    choose('2025-04-01');
+    expect(screen.queryByText(t.streakAfterSave)).toBeNull();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(save).not.toHaveBeenCalled();
+    expect(JSON.stringify(rows)).toBe(untouched);
+  } finally { vi.useRealTimers(); }
+});

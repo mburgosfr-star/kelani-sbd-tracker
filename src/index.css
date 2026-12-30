@@ -643,19 +643,30 @@ body,
   box-shadow: none;
 }
 
-.rest-completion-photo {
-  width: min(100%, 400px);
-  margin: 0 auto 12px;
+.rest-day-content {
+  display: grid;
+  justify-items: center;
+  gap: clamp(10px, 2dvh, 16px);
+  padding: clamp(8px, 2dvh, 16px) 8px;
+  text-align: center;
 }
 
-.rest-completion-photo img {
+.rest-day-content img {
   display: block;
-  width: 100%;
-  height: clamp(64px, 24dvh, 210px);
+  width: min(100%, 440px);
+  height: auto;
+  max-height: 28dvh;
   object-fit: cover;
   border-radius: 12px;
 }
 
+.rest-day-content p {
+  margin: 0;
+  max-width: 34ch;
+  color: #fff5eb;
+  font-size: clamp(17px, 4.6vw, 21px);
+  line-height: 1.5;
+}
 
 .onboarding-step-heading,
 .onboarding-strength-inputs {
@@ -2136,6 +2147,29 @@ strong + .route-options { margin-top: 9px; }
   .stats-screen .stats-chart-frame svg { min-height: 0 !important; }
 }
 
+.correction-streak {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid #49382c;
+  border-radius: 12px;
+  background: #231c17;
+  font-size: .9rem;
+}
+.correction-streak strong { color: #ffad66; }
+.correction-streak > div {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 5px;
+}
+.correction-streak b { white-space: nowrap; font-variant-numeric: tabular-nums; color: #fff5eb; }
+.rest-date-options { margin: 14px 0; }
+.rest-date-options > button[aria-pressed="true"] {
+  background: #392518;
+  border-color: #ff913e;
+  color: #ffb66d;
+}
 .workout-correction { color: #e3d9cf; font-weight: 400; }
 .workout-correction fieldset { border: 0; min-width: 0; padding: 0; margin: 18px 0; }
 .workout-correction legend { color: #ff9a54; font-weight: 700; font-size: 19px; }
@@ -2849,6 +2883,7 @@ strong + .route-options { margin-top: 9px; }
   font-size: 14px;
 }
 .workout-recap header h2 { color: #fff5eb; font-size: clamp(22px,6.1vw,28px); margin: 9px 0 3px; }
+.workout-recap header time { display: block; font-size: 0.9rem; color: #decabb; margin-bottom: 5px; }
 .workout-recap header strong { display: block; color: #ffad66; margin-bottom: 5px; }
 .recap-medallion {
   display: grid;

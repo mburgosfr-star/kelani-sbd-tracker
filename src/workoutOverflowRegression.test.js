@@ -1,3 +1,4 @@
+import { Capacitor } from '@capacitor/core';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { CurrentWorkout, scrollActiveWorkoutTarget, appViewportStyle } from './App';
 import { generateWorkoutsForTrainingModel } from './smartTrainingEngine';
@@ -32,6 +33,17 @@ function focusGeometry({ targetTop = 500, targetBottom = 550, liftTop, liftBotto
   };
   return { region, target };
 }
+
+test('iOS moves to the same set immediately without animating the tap targets', () => {
+  const { region, target } = focusGeometry();
+  const platform = vi.spyOn(Capacitor, 'getPlatform').mockReturnValue('ios');
+  try {
+    scrollActiveWorkoutTarget(target);
+    expect(region.scrollTo).toHaveBeenCalledWith({ top: 225, behavior: 'instant' });
+  } finally {
+    platform.mockRestore();
+  }
+});
 
 test('dynamic focus centres an active set even when it is already visible', () => {
   const { region, target } = focusGeometry();

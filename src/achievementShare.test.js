@@ -233,7 +233,7 @@ test.each(['en', 'nl', 'ca'])('all share types stay inside their image with long
         dateLabel: 'donderdag 24 december 2026',
         groups: [{ lift: 'Squat', label: t.squat, lines: ['1×3×350.25 lb (92.5%)', '2×4×300.75 lb (79.9%)'] }],
         accessories: [{ label: t.sidePlank + ' ' + t.perSide, value: '2×30s' }],
-      }, stats: { target: 1200, session: { total: 25000, accessories: 5000, lifts: 20000 }, month: { total: 1250000, accessories: 250000, lifts: 1000000 }, count: 12500, current: 34, longest: 1024 }, weightUnit: 'lb', athleteLevel: 'intermediate', cycle: 12, workoutNumber: 28,
+      }, completionDate: '24 dec 2026', stats: { target: 1200, session: { total: 25000, accessories: 5000, lifts: 20000 }, month: { total: 1250000, accessories: 250000, lifts: 1000000 }, count: 12500, current: 34, longest: 1024 }, weightUnit: 'lb', athleteLevel: 'intermediate', cycle: 12, workoutNumber: 28,
         dashboard: { lifts: Object.fromEntries(lifts.map(lift => [lift, { oneRM: 225, e1RM: 227.3333 }])), total: { oneRM: 675, e1RM: 681.9999 } },
         dashboardRecentPrEvents: { total: { oneRMGain: 10, e1RMGain: 11.25 } },
         workout: { lifts: lifts.map(lift => ({ lift, sets: [set(225, 1), set(200, 3), set(200, 3)] })) },
@@ -256,6 +256,7 @@ test.each(['en', 'nl', 'ca'])('all share types stay inside their image with long
         expect(item.y + item.size, `${kind}: ${item.value}`).toBeLessThanOrEqual(height);
       }
       if (kind === 'recap') {
+        expect(drawings.some(item => item.align === 'right' && item.value === '24 dec 2026')).toBe(true);
         expect(drawings.some(item => item.align === 'left' && item.value === t.squat)).toBe(true);
         expect(drawings.some(item => item.align === 'center' && item.value === t.workoutCompleted)).toBe(true);
       } else if (!['milestone', 'repRecord', 'about', 'plan'].includes(kind)) expect(drawings.every(item => item.align === 'center')).toBe(true);

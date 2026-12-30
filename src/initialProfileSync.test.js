@@ -1660,3 +1660,46 @@ test('welcome registration on an empty device uploads the first completed onboar
   expect(validateProfile(first)).toBe(true);
   expect(JSON.stringify(first)).not.toContain('SampleNickname');
 }, 20000);
+
+test('rest day correction syncs and survives backup restore with a started workout', async () => {
+  const { correctRestDay } = await import('./workoutCorrection');
+  const { devices: [phone, web, restored] } = await connectThreeDevices();
+  const rest = { type: 'rest', completed: true, number: 2, completedAt: '2025-03-31T12:00:00Z' };
+  const started = { ...workoutSnapshot, completed: false, number: 3 };
+  phone.save({ history: [...phone.read().history, { cycle: 1, workoutNumber: 2, restDay: true,
+    completionOnly: true, date: '31-3-2025', workoutSnapshot: rest }] });
+  await phone.sync();
+  await web.sync();
+  web.save({ inProgress: { currentCycle: 1, currentIndex: 2, workouts: [workoutSnapshot, rest, started] } });
+  const profile = phone.read();
+  const { history } = await correctRestDay({ ...profile, key: '1:2', dateKey: '2025-03-30',
+    original: profile.history.find(row => row.restDay).workoutSnapshot });
+  phone.save({ history });
+  await phone.sync();
+  await web.sync();
+  const backup = JSON.parse(JSON.stringify(web.read()));
+  expect(validateProfile(backup)).toBeTruthy();
+  storeImportedBackup(restored.options.storage, backup);
+  const saved = restored.read();
+  expect(saved.history.find(row => row.restDay).date).toBe('30-3-2025');
+  expect(saved.inProgress.workouts).toEqual([workoutSnapshot, history.find(row => row.restDay).workoutSnapshot, started]);
+});
+
+test('date-only workout correction syncs all lifts while preserving strength and open sets', async () => {
+  const { correctWorkout } = await import('./workoutCorrection');
+  const { devices: [phone, web] } = await connectThreeDevices();
+  const started = { ...workoutSnapshot, completed: false, number: 2 };
+  web.save({ inProgress: { currentCycle: 1, currentIndex: 1, workouts: [workoutSnapshot, started] } });
+  const profile = phone.read();
+  const original = profile.history[0].workoutSnapshot;
+  const { history } = await correctWorkout({ ...profile, original, blocks: original.lifts,
+    key: '1:1', notes: {}, dateKey: '2025-03-30' });
+  phone.save({ history });
+  await phone.sync();
+  await web.sync();
+  const saved = web.read();
+  expect(saved.history.map(row => row.date)).toEqual(original.lifts.map(() => '30-3-2025'));
+  expect(saved.inProgress.workouts).toEqual([history[0].workoutSnapshot, started]);
+  expect(saved.prs).toEqual(profile.prs);
+  expect(saved.oneRMs).toEqual(profile.oneRMs);
+});

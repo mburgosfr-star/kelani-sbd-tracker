@@ -42,6 +42,8 @@ In Smart Training, open **Program** and tap a date in the seven-day strip around
 
 **What if I miss a day?** Open Dashboard to see the next unfinished workout or rest day. A new calendar week does not reset your cycle. If you have not completed a session today, the next day in your plan is scheduled for today. Later dates move with it.
 
+If you recorded a rest day late, open the completed rest day and tap **Correct Rest Day**. Choose **Yesterday**, **Today** or **Other date**, then **Save**. The calendar updates without reopening the rest day. Multiple sessions can share a date.
+
 New users start with Smart Training. Choose **Training days per week** during setup or in the training focus settings. The default follows your level and route. A lower setting limits training sessions, including meet day, in any seven consecutive days of the plan. Kelani adds rest days and keeps the sessions in order. The cycle takes longer. A workout already underway stays in place. Select the route’s default again to remove the extra limit.
 
 With meet day enabled, the default calendar depends on the athlete level:
@@ -257,11 +259,11 @@ In **Program**, open a Smart training day. Below the exercises, tap **Share** fo
 
 ### Workout and Monthly Volume
 
-After Smart Training, find the volume table in the results. To reopen it, select a completed workout in **Program** and tap **View results**. The table shows the weight lifted in this workout and in its calendar month, including this workout. Kelani counts completed reps × recorded weight for each successful work set. The lifts row includes replacement exercises. Weighted accessories appear separately. For weights recorded per side, both sides count. The total combines both rows. Warm-ups, missed or skipped sets, timed and bodyweight exercises, and meet attempts are excluded. In Smart Training, **Share workout** sends a card directly to the system share menu with successful work sets, recorded accessories, lift results, stars for new 1RM and e1RM records, and the volume breakdown for the workout and month. Classic Training keeps **Share training volume**. The card omits dates and notes. Correcting a saved workout updates the figures the next time Kelani calculates the monthly total.
+After Smart Training, find the volume table in the results. To reopen it, select a completed workout in **Program** and tap **View results**. The table shows the weight lifted in this workout and in its calendar month, including this workout. Kelani counts completed reps × recorded weight for each successful work set. The lifts row includes replacement exercises. Weighted accessories appear separately. For weights recorded per side, both sides count. The total combines both rows. Warm-ups, missed or skipped sets, timed and bodyweight exercises, and meet attempts are excluded. In Smart Training, **Share workout** sends a card directly to the system share menu with successful work sets, recorded accessories, lift results, stars for new 1RM and e1RM records, and the volume breakdown for the workout and month. The Smart Training card includes the recorded workout date when available. In Classic Training, **Share training volume** omits the date. Neither card includes notes. Correcting a saved workout updates the figures the next time Kelani calculates the monthly total.
 
 ### Correct a Completed Workout
 
-In **Program**, open a completed Smart training day and select **Correct Workout**. Edit the weight or reps of a successful main lift work set, or update your exercise notes. Warm-ups, failed or skipped sets, accessory loads and meet attempts cannot be changed here.
+In **Program**, open a completed Smart training day and select **Correct Workout**. Choose **Today**, **Yesterday** or **Other date** to correct the date for all lifts in that workout. Several workouts can share a date. If the date changes your current or longest training streak, you’ll see the affected week counts before saving. The result screen and the shared workout image show the recorded date. Tap **Save** to apply your changes. You can also edit the weight or reps of a successful main lift work set, or update your exercise notes. Warm-ups, failed or skipped sets, accessory loads and meet attempts cannot be changed here.
 
 Choose **Save** to update your history. Kelani recalculates affected records and uses the corrected results for upcoming training. A workout you have already started keeps its sets. Close the panel with **×** to discard your edits.
 
@@ -271,7 +273,7 @@ With profile sync enabled, corrections to completed workouts sync with your hist
 
 Open the trophy in **Statistics** to see your completed workouts, consecutive training weeks, longest streak and lift records. Each completed training session with at least one performed work set counts once across all cycles, even if you trained multiple lifts. Rest days, meets and warm-ups alone do not count.
 
-A week runs from Monday through Sunday. Your streak continues while you still have time to train this week. A full week without training resets the current streak. Earned medals and your longest streak remain. Tap an earned medal to preview its individual card. Use **View all** to reach earlier medals. The card shows the milestone without your name, workout date or other records. Choose **Share** to share or download it. Sessions without a recorded date count toward workouts only.
+A week runs from Monday through Sunday. Your streak continues while you still have time to train this week. A full week without training resets the current streak. A missed week leaves your earned medals and longest streak intact. Correcting a workout date recalculates both streaks and weekly medals from your updated history. Moving a session across a Monday boundary can therefore unlock or remove a weekly medal. Changing a rest day’s date has no effect on streaks. Tap an earned medal to preview its individual card. Use **View all** to reach earlier medals. The card shows the milestone without your name, workout date or other records. Choose **Share** to share or download it. Sessions without a recorded date count toward workouts only.
 
 Choose **Training Streak** to preview a card with your workout count and both streaks. It excludes your lift records, dates and notes.
 

@@ -4,7 +4,7 @@ import { readProfile } from './workoutPersistence';
 import { screenContentPadding } from './appChromeLayout';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { StatsScreen, capRunningBestChart, getStatsHistoricalOneRM, mergeStatsHistoricalMaxes, replaceCurrentChartEndpoint, statsScreenStyle, statsScrollableContentStyle, statsTabListStyle } from './StatsScreen';
-import App, { AboutSupportModals, StartNewCycleSection, AllWorkouts, ProgramCompletedSetSummary, AppHeader, BOTTOM_NAV_ICON_SIZE, BOTTOM_NAV_SPACE, BodyDataSection, BottomNav, CompletedScreenHeader, CurrentWorkout, DashboardCycleWorkoutLabel, DataSection, FAILED_SET_COLOR, MeetDayDashboardPlan, MeetPlanContent, MilestoneCelebrationModal, SetRow, SettingsCard, SmartWorkoutHeader, WeightUnitSection, WorkoutCompletionButton, activeWorkoutLiftBlockStyle, activeWorkoutScreenStyle, appHeaderDividerStyle, appHeaderSecondaryStyle, appViewportStyle, bottomNavButtonStyle, bottomNavDividerStyle, bottomNavLabelStyle, bottomNavStyle, buildBodyRatioRecord, buildDashboardE1RMMetrics, buildDashboardRecentPrEvents, canSwitchClassicToSmart, compactModalActionButtonStyle, compactPrepLabelStyle, compactProgramActionButtonStyle, completedWorkoutScreenStyle, countDashboardRecentPrLines, fixedChromeScreenStyle, fixedScreenHeaderStyle, formatStrengthRatioWithMax, formatWorkoutSetPercentDisplay, getDashboardE1RMValue, getDashboardMeetState, getDashboardPrimaryBlockerLift, getDisplayedSmartIntensityRole, getLatestBodyDataValues, getSmartDecisionReasonDisplayText, getSmartModalDetailRows, getSmartProgramTitle, getWorkoutSetPhaseTag, isCompletedSuccessfulThirdAttempt, meetCompletedAchievedWeightStyle, meetDayDashboardContentStyle, meetDayDashboardScreenStyle, meetPlanModalBackButtonStyle, meetWorkoutLiftBlockStyle, meetWorkoutLiftCollectionStyle, meetWorkoutScreenStyle, preparationGridStyle, programHeaderStyle, programScreenStyle, regularDashboardContentStyle, regularDashboardScreenStyle, regularSettingsClusterStyle, resolveStoredWeightUnit, resolveWorkoutEffortForCompletion, restDayCompletedContentStyle, restDayCompletedScreenStyle, restWorkoutContentStyle, restWorkoutScreenStyle, screenContentNeedsScroll, scrollRegionNeedsScroll, scrollableScreenContentStyle, selectionModalButtonStyle, settingsContentLayoutStyle, settingsModalPanelStyle, shouldAllowAppVerticalScroll, shouldFocusWorkoutCompletion, shouldMeasureScreenMutations, shouldReserveWorkoutBottomNavSpace, shouldShowAutomaticBackupStatus, shouldShowCompletedWorkoutMetadata, shouldShowSmartDecisionReason, shouldUseCompactDashboardLayout, shouldUseExpandedDashboardLayout, shouldShowSmartReasonWithStructuredDetails, workoutCompletionButtonMargin, workoutCompletionButtonStyle, workoutSetupModalButtonStyle } from './App';
+import App, { AboutSupportModals, StartNewCycleSection, AllWorkouts, ProgramCompletedSetSummary, AppHeader, BOTTOM_NAV_ICON_SIZE, BOTTOM_NAV_SPACE, BodyDataSection, BottomNav, CompletedScreenHeader, CurrentWorkout, DashboardCycleWorkoutLabel, DataSection, FAILED_SET_COLOR, MeetDayDashboardPlan, MeetPlanContent, MilestoneCelebrationModal, SetRow, SettingsCard, SmartWorkoutHeader, WeightUnitSection, WorkoutCompletionButton, activeWorkoutLiftBlockStyle, activeWorkoutScreenStyle, appHeaderDividerStyle, appHeaderSecondaryStyle, appViewportStyle, bottomNavButtonStyle, bottomNavDividerStyle, bottomNavLabelStyle, bottomNavStyle, buildBodyRatioRecord, buildDashboardE1RMMetrics, buildDashboardRecentPrEvents, canSwitchClassicToSmart, compactModalActionButtonStyle, compactPrepLabelStyle, compactProgramActionButtonStyle, completedWorkoutScreenStyle, countDashboardRecentPrLines, fixedChromeScreenStyle, fixedScreenHeaderStyle, formatStrengthRatioWithMax, formatWorkoutSetPercentDisplay, getDashboardE1RMValue, getDashboardMeetState, getDashboardPrimaryBlockerLift, getDisplayedSmartIntensityRole, getLatestBodyDataValues, getSmartDecisionReasonDisplayText, getSmartModalDetailRows, getSmartProgramTitle, getWorkoutSetPhaseTag, isCompletedSuccessfulThirdAttempt, meetCompletedAchievedWeightStyle, meetDayDashboardContentStyle, meetDayDashboardScreenStyle, meetPlanModalBackButtonStyle, meetWorkoutLiftBlockStyle, meetWorkoutLiftCollectionStyle, meetWorkoutScreenStyle, preparationGridStyle, programHeaderStyle, programScreenStyle, regularDashboardContentStyle, regularDashboardScreenStyle, regularSettingsClusterStyle, resolveStoredWeightUnit, resolveWorkoutEffortForCompletion, restWorkoutContentStyle, restWorkoutScreenStyle, screenContentNeedsScroll, scrollRegionNeedsScroll, scrollableScreenContentStyle, selectionModalButtonStyle, settingsContentLayoutStyle, settingsModalPanelStyle, shouldAllowAppVerticalScroll, shouldFocusWorkoutCompletion, shouldMeasureScreenMutations, shouldReserveWorkoutBottomNavSpace, shouldShowAutomaticBackupStatus, shouldShowCompletedWorkoutMetadata, shouldShowSmartDecisionReason, shouldUseCompactDashboardLayout, shouldUseExpandedDashboardLayout, shouldShowSmartReasonWithStructuredDetails, workoutCompletionButtonMargin, workoutCompletionButtonStyle, workoutSetupModalButtonStyle } from './App';
 import { translations } from './translations';
 import { createWorkoutSetup } from './workoutSetup';
 import { localDateKey } from './workoutScheduleDates';
@@ -899,35 +899,27 @@ test('rest information sits optically above centre with its completion action be
   });
 });
 
-test('completed rest day content uses only the bounded middle region', () => {
-  expect(restDayCompletedScreenStyle()).toMatchObject({
-    minHeight: 0,
-    display: 'grid',
-    gridTemplateRows: 'minmax(0, 1fr)',
-    boxSizing: 'border-box',
-  });
-
-  expect(restDayCompletedContentStyle()).toMatchObject({
-    alignSelf: 'center',
-    transform: 'translateY(clamp(-24px, -2.5dvh, -16px))',
-  });
+test.each(['en','nl','ca'])('completed rest day keeps the rest layout and shows the recorded date (%s)', language => {
+  const t = translations[language];
+  const props = { language, t, currentCycle: 1, totalWorkouts: 3, scheduledDateKey: '2025-03-31',
+    workout: { type: 'rest', number: 2 }, onComplete: vi.fn() };
+  const view = render(<CurrentWorkout {...props} />);
+  const region = () => screen.getByTestId('screen-scroll-content');
+  const photo = region().querySelector('img').src;
+  const rows = region().style.gridTemplateRows;
+  view.rerender(<CurrentWorkout {...props} workout={{ ...props.workout, completed: true,
+    completedAt: '2025-03-30T12:00:00' }} />);
+  expect(region().style.gridTemplateRows).toBe(rows);
+  expect(region().querySelector('img').src).toBe(photo);
+  expect(screen.getByRole('heading', { level: 1, name: t.restDayCompleted }).nextElementSibling)
+    .toBe(screen.getByTestId('rest-completed-date'));
+  expect(region().querySelector('time')).toHaveAttribute('datetime', '2025-03-30');
+  expect(region().querySelector('time')).toHaveTextContent(new Date(2025, 2, 30).toLocaleDateString(language, {dateStyle:'medium'}));
+  expect(screen.queryByTestId('complete-rest-day-button')).toBeNull();
 });
 
 test('completion headers use the shared app divider without adding another line', () => {
-  const { rerender } = render(
-    <CompletedScreenHeader
-      compact
-      title="Rest day complete"
-      message="Rest day saved."
-    />
-  );
-
-  expect(screen.getByTestId('completed-screen-header')).toHaveStyle({
-    textAlign: 'center',
-  });
-  expect(screen.queryByTestId('app-header-divider')).not.toBeInTheDocument();
-
-  rerender(
+  render(
     <CompletedScreenHeader
       title="Workout complete"
       message="Workout saved."
@@ -3723,6 +3715,16 @@ test('Program opens earlier and next-cycle workouts read-only without replacing 
   expect(screen.getByRole('heading', { name: translations.en.restDayCompleted })).toBeVisible();
   expect(screen.queryByTestId('complete-rest-day-button')).not.toBeInTheDocument();
   expect(JSON.parse(localStorage.getItem(key)).history).toEqual(before.history);
+  fireEvent.click(screen.getByText(translations.en.correctRestDay));
+  fireEvent.click(screen.getByText(translations.en.restOtherDate));
+  fireEvent.change(screen.getByLabelText(translations.en.restOtherDate), { target: { value: '2025-03-30' } });
+  fireEvent.click(screen.getByText(translations.en.save));
+  const readProfile = () => JSON.parse(localStorage.getItem(key));
+  await waitFor(() => expect(readProfile().history[0].date).toBe('30-3-2025'));
+  expect(screen.getByTestId('rest-completed-date').querySelector('time')).toHaveAttribute('datetime', '2025-03-30');
+  expect(readProfile().history.slice(1)).toEqual(before.history.slice(1));
+  expect(readProfile().inProgress).toEqual(before.inProgress);
+  expect(readProfile().prs).toEqual(before.prs);
 }, 15000);
 
 test.each([[1, [1, 31]], [2, [1, 21, 41]], [3, [1, 16, 31, 46]], [4, [1, 13, 25, 37, 49]]])(

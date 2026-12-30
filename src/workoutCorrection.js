@@ -1,3 +1,4 @@
+import { localDateKey, parseWorkoutDateKey } from './workoutScheduleDates';
 import { getSetPctForWeight } from './warmupAndPrepGeneration';
 import { compareSyncWorkouts, groupSyncRows, sameValue, workoutSyncKey } from './profileSyncRecords';
 import { fingerprintWorkout } from './profileSyncMerge';
@@ -28,7 +29,7 @@ function recordFields(previous, actual, estimated) {
 
 // Replay only the lifts whose sets changed. Never use a later inherited record
 // as evidence for what was lifted on the corrected day.
-export async function correctWorkout({ history, key, original, blocks, notes, prs, oneRMs }) {
+export async function correctWorkout({ history, key, original, blocks, notes, prs, oneRMs, dateKey }) {
   const groups = groupSyncRows(history, workoutSyncKey);
   const rows = groups.get(key);
   if (!rows?.length || !original.completed || original.type !== 'training' ||
@@ -47,10 +48,13 @@ export async function correctWorkout({ history, key, original, blocks, notes, pr
     });
     return { ...block, sets };
   });
-  const workout = { ...original, exerciseNotes: notes };
-  if (original.lifts?.length) workout.lifts = updated;
+  const day = dateKey === undefined ? null : correctionDay(dateKey);
+  const workout = { ...original };
+  if (!sameValue(original.exerciseNotes || {}, notes)) workout.exerciseNotes = notes;
+  if (day) workout.completedAt = day.toISOString();
+  if (changed.size && original.lifts?.length) workout.lifts = updated;
   const flat = updated.find(block => block.lift === original.lift);
-  if (flat && original.sets) workout.sets = flat.sets;
+  if (changed.size && flat && original.sets) workout.sets = flat.sets;
   const tracked = [...changed].filter(lift => LIFT_ORDER.includes(lift) &&
     rows.some(row => row.lift === lift && !row.completionOnly));
   const records = new Map(tracked.map(lift => [lift, { oneRM: 0, e1rm: 0 }]));
@@ -100,15 +104,11 @@ export async function correctWorkout({ history, key, original, blocks, notes, pr
         if (target) Object.assign(next, { oneRMToday: result.oneRMToday, e1rm: result.e1RMToday,
           topWeight: result.topSet.weight, topReps: result.topSet.reps });
       }
-      return next;
+      return target && day ? datedRow(next, day, snapshot) : next;
     });
     if (sameValue(group, nextRows)) continue;
-    // Keep the normal conflict dialog for divergent edits or offline contexts
-    // without Web Crypto. Only an exact ancestor can be replaced automatically.
-    const parent = globalThis.crypto?.subtle ? await fingerprintWorkout(group) : null;
-    group.forEach((row, i) => replacements.set(row, parent ? {
-      ...nextRows[i], correctionParents: [...(row.correctionParents || []), parent].slice(-8),
-    } : nextRows[i]));
+    const corrected = await withCorrectionParents(group, nextRows);
+    group.forEach((row, i) => replacements.set(row, corrected[i]));
   }
   const nextPrs = { ...prs }, nextOne = { ...oneRMs };
   for (const [lift, value] of records) {
@@ -117,5 +117,45 @@ export async function correctWorkout({ history, key, original, blocks, notes, pr
     nextOne[lift] = Math.max(value.oneRM, oneRMs[lift] > old.oneRM ? oneRMs[lift] : 0);
   }
   return { history: history.map(row => replacements.get(row) || row), prs: nextPrs, oneRMs: nextOne,
+    dateCorrection: day ? { key, dateKey, snapshot: replacements.get(rows[0])?.workoutSnapshot || original } : null,
     recalculateRatios: tracked.length > 0 };
+}
+
+// Without Web Crypto keep the normal conflict dialog for divergent edits.
+async function withCorrectionParents(group, nextRows) {
+  if (!globalThis.crypto?.subtle) return nextRows;
+  const parent = await fingerprintWorkout(group);
+  return nextRows.map((row, i) => ({
+    ...row, correctionParents: [...(group[i].correctionParents || []), parent].slice(-8),
+  }));
+}
+
+function correctionDay(dateKey) {
+  if (!dateKey || parseWorkoutDateKey(dateKey) !== dateKey || dateKey > localDateKey()) {
+    throw new Error('Invalid completion date');
+  }
+  // Anchor the local calendar day at noon across daylight saving transitions.
+  return new Date(dateKey + 'T12:00:00');
+}
+
+function datedRow(row, day, workoutSnapshot) {
+  const next = { ...row, date: day.toLocaleDateString('nl-NL'), workoutSnapshot };
+  if (row.completedAt) next.completedAt = workoutSnapshot.completedAt;
+  if (row.timestamp) next.timestamp = typeof row.timestamp === 'number' ? day.getTime() : workoutSnapshot.completedAt;
+  if (row.completedDate) next.completedDate = localDateKey(day);
+  return next;
+}
+
+export async function correctRestDay({ history, key, original, dateKey, prs, oneRMs }) {
+  const group = history.filter(row => workoutSyncKey(row) === key);
+  const [row] = group;
+  if (group.length !== 1 || !row.restDay || row.workoutSnapshot !== original ||
+      !original?.completed || original.type !== 'rest') {
+    throw new Error('Invalid rest day correction');
+  }
+  const day = correctionDay(dateKey);
+  const next = datedRow(row, day, { ...original, completedAt: day.toISOString() });
+  const [corrected] = await withCorrectionParents(group, [next]);
+  return { history: history.map(item => item === row ? corrected : item), prs, oneRMs,
+    dateCorrection: { key, dateKey, snapshot: corrected.workoutSnapshot } };
 }

@@ -1,6 +1,6 @@
 import React from 'react';
 import { Trophy } from './TrainingAchievements';
-import CompletionVolume, { completionVolume } from './CompletionVolume';
+import CompletionVolume, { completionDateLabel, completionVolume } from './CompletionVolume';
 import { formatWeightFromKg, formatEstimatedWeightFromKg } from './workoutUnits';
 import { workoutLiftBlockLabel, formatWorkoutWeightFromKg } from './programProfiles';
 import { workoutRecapStats } from './workoutRecapStats';
@@ -14,6 +14,7 @@ export default function WorkoutRecap({ workout, cycle, history, t, unit, languag
       <div className="recap-medallion"><Trophy /></div>
       <h2>{t.workoutCompleted}</h2>
       <strong>{t.cycle} {cycle} · {t.workout} {workout.number}</strong>
+      {data.date && <time dateTime={data.date}>{completionDateLabel(data.date, language)}</time>}
       {greeting && <div>{greeting}</div>}
       {message && <div>{message}</div>}
     </header>
