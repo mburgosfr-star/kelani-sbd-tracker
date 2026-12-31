@@ -93,3 +93,8 @@ test('test and workout alerts use the device preference at delivery, including o
   expect(receiver).toContain('media ? AudioManager.STREAM_MUSIC : AudioManager.STREAM_ALARM');
   expect(read(base + 'DeviceAlertStatusPlugin.java')).toContain('RestTimerAlarmPlugin.channelId(getContext())');
 });
+
+test.each(['values', 'values-nl', 'values-ca'])('rest timer media channel has a name in %s', folder => {
+  const strings = read(`android/app/src/main/res/${folder}/strings.xml`);
+  expect(strings).toMatch(/<string name="rest_timer_media_channel_name">[^<]*\S[^<]*<\/string>/);
+});
