@@ -131,3 +131,30 @@ test.each(['en', 'nl', 'ca'])('recap and shared image use the same corrected loc
   view.rerender(<WorkoutRecap {...props} workout={{ ...day, completedAt: null }} />);
   expect(header.querySelector('time')).toBeNull();
 });
+
+test.each(['en', 'nl', 'ca'])('recap and share keep a rep record after a later improvement (%s)', async language => {
+  const { default: WorkoutRecap } = await import('./WorkoutRecap');
+  const t = translations[language];
+  const onShare = vi.fn();
+  const entry = (number, weight) => ({
+    cycle: 3, workoutNumber: number, lift: 'Bench',
+    workoutSnapshot: { ...day, number, accessories: [], lifts: [{ lift: 'Bench', sets: [{ ...set, weight }] }] },
+  });
+  const workout = entry(2, 60).workoutSnapshot;
+  workout.lifts[0].sets.push({ ...set, weight: 65 }, { ...set, weight: 65 }, { ...set, weight: 70, failed: true });
+  const props = { cycle: 3, unit: 'kg', language, t, workout, onShare,
+    accent: () => 'orange', renderSets: () => null };
+  const prior = entry(1, 55);
+  const view = render(<WorkoutRecap {...props} history={[prior]} />);
+  const label = t.repRecordWon + ' 4 × 65 kg';
+  expect(screen.getByText(label)).toBeVisible();
+  view.rerender(<WorkoutRecap {...props} history={[prior, entry(2, 65), entry(3, 80)]} />);
+  expect(screen.getByText(label)).toBeVisible();
+  screen.getByRole('button', { name: t.shareWorkout }).click();
+  const card = onShare.mock.lastCall[0];
+  expect(card.subtitle).toContain(t.liftRecords + ' 1');
+  expect(card.rows[0].value).toContain(label);
+  expect(card.rows[0].value).not.toContain('70 kg');
+  view.rerender(<WorkoutRecap {...props} history={[entry(1, 65)]} />);
+  expect(screen.queryByText(label)).toBeNull();
+});

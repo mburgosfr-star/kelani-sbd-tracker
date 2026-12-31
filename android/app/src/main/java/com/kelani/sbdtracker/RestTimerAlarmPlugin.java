@@ -62,10 +62,38 @@ public class RestTimerAlarmPlugin extends Plugin {
     private static final String LAST_TARGET_AT_PREFIX = "lastTargetAt:";
     private static final String LAST_DELIVERED_AT_PREFIX = "lastDeliveredAt:";
 
+    static final String MEDIA_CHANNEL_ID = "kelani_rest_timer_media_v1";
+    private static final String SOUND_OUTPUT = "soundOutput";
+
+    static String channelId(Context context) {
+        return "media".equals(context.getSharedPreferences(ALARM_STATE, Context.MODE_PRIVATE)
+            .getString(SOUND_OUTPUT, "alarm")) ? MEDIA_CHANNEL_ID : REST_TIMER_CHANNEL_ID;
+    }
+
+    @PluginMethod
+    public void setSoundOutput(PluginCall call) {
+        String output = call.getString("output");
+        if (!"alarm".equals(output) && !"media".equals(output)) {
+            call.reject("Unknown rest timer sound output");
+            return;
+        }
+        try {
+            ensureChannelExists(getContext(), "media".equals(output) ? MEDIA_CHANNEL_ID : REST_TIMER_CHANNEL_ID);
+            getContext().getSharedPreferences(ALARM_STATE, Context.MODE_PRIVATE)
+                .edit().putString(SOUND_OUTPUT, output).apply();
+            call.resolve();
+        } catch (RuntimeException error) {
+            call.reject("Cannot prepare rest timer channel", error);
+        }
+    }
+
     @PluginMethod
     public void ensureChannel(PluginCall call) {
-        createNotificationChannel(getContext());
-        call.resolve();
+        String id = createNotificationChannel(getContext());
+        JSObject result = new JSObject();
+        result.put("channelId", id);
+        result.put("output", MEDIA_CHANNEL_ID.equals(id) ? "media" : "alarm");
+        call.resolve(result);
     }
 
     @PluginMethod
@@ -295,23 +323,30 @@ public class RestTimerAlarmPlugin extends Plugin {
         call.resolve(result);
     }
 
-    public static void createNotificationChannel(Context context) {
+    public static String createNotificationChannel(Context context) {
+        String id = channelId(context);
+        ensureChannelExists(context, id);
+        return id;
+    }
+
+    private static void ensureChannelExists(Context context, String id) {
+        boolean media = MEDIA_CHANNEL_ID.equals(id);
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
 
         NotificationManager manager = (NotificationManager) context
             .getSystemService(Context.NOTIFICATION_SERVICE);
-        if (manager == null || manager.getNotificationChannel(REST_TIMER_CHANNEL_ID) != null) {
+        if (manager == null || manager.getNotificationChannel(id) != null) {
             return;
         }
 
         Uri soundUri = getSoundUri(context);
         AudioAttributes audioAttributes = new AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_ALARM)
+            .setUsage(media ? AudioAttributes.USAGE_MEDIA : AudioAttributes.USAGE_ALARM)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
             .build();
         NotificationChannel channel = new NotificationChannel(
-            REST_TIMER_CHANNEL_ID,
-            context.getString(R.string.rest_timer_channel_name),
+            id,
+            context.getString(media ? R.string.rest_timer_media_channel_name : R.string.rest_timer_channel_name),
             NotificationManager.IMPORTANCE_HIGH
         );
         channel.setDescription(context.getString(R.string.rest_timer_channel_description));

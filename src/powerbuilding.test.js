@@ -1,3 +1,5 @@
+import { combineFocus } from './smartLiftPriority';
+import { previewBlockDays, summarizeSmartIdealFrequency } from './smartIdealRoute';
 import { getSmartIdealRouteWorkout, buildAdjustedSmartIdealRoutePlan } from './smartIdealRoute';
 import { generateWorkoutsForTrainingModel } from './smartTrainingEngine';
 import { createWorkoutSetup, normalizeWorkoutSetup } from './workoutSetup';
@@ -75,4 +77,43 @@ test('switching approach preserves a started session in generation and merge', (
   const next = generateWorkoutsForTrainingModel('smart', { ...base, inProgressWorkout: original });
   expect(next[0]).toEqual(original);
   expect(mergeGeneratedWorkoutStructure([original], generateWorkoutsForTrainingModel('smart', base), [], 1)[0]).toBe(original);
+});
+
+test.each(levels)('route preview matches the first generated block at %s', athleteLevel => {
+  for (const route of ['standard', 'practical']) {
+    for (const priority of ['none', 'Squat', 'Bench', 'Deadlift']) {
+      const trainingFocus = combineFocus(route, priority);
+      const preview = summarizeSmartIdealFrequency(athleteLevel, trainingFocus);
+      for (const trainingApproach of ['powerlifting', 'powerbuilding']) {
+        const plan = generateWorkoutsForTrainingModel('smart', {
+          ...base, athleteLevel, trainingFocus,
+          workoutSetup: createWorkoutSetup({ trainingApproach, meetDayEnabled: false }),
+        });
+        const block = plan.filter(day => !day.smartIdealRoute?.transitionPending).slice(0, 7);
+        expect(previewBlockDays({ athleteLevel, trainingFocus, trainingApproach })).toBe(plan.indexOf(block[6]) + 1);
+        expect(block.map(day => day.smartIdealRoute?.workoutNumber)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+        for (const name of ['Squat', 'Bench', 'Deadlift']) {
+          const actual = block.filter(day => day.lifts?.some(lift => lift.lift === name)).length;
+          expect(actual, [athleteLevel, trainingFocus, trainingApproach, name].join(' ')).toBe(preview[name].days);
+        }
+      }
+    }
+  }
+});
+
+test.each(['standard', 'practical'])('block length includes weekly and priority rests on %s', route => {
+  for (const trainingApproach of ['powerlifting', 'powerbuilding']) {
+    const athleteLevel = 'advanced';
+    const trainingFocus = combineFocus(route, 'Deadlift');
+    for (const weeklyTrainingDays of [1, 2, 3]) {
+      const setup = { trainingApproach, weeklyTrainingDays, meetDayEnabled: false };
+      const plan = generateWorkoutsForTrainingModel('smart', {
+        ...base, athleteLevel, trainingFocus, workoutSetup: createWorkoutSetup(setup),
+      });
+      const end = plan.findIndex(day => day.smartIdealRoute?.workoutNumber === 7 &&
+        !day.smartIdealRoute.transitionPending);
+      expect(end).toBeGreaterThan(6);
+      expect(previewBlockDays({ athleteLevel, trainingFocus, trainingApproach, weeklyTrainingDays })).toBe(end + 1);
+    }
+  }
 });

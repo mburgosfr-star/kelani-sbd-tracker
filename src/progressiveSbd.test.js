@@ -1,4 +1,5 @@
 import { generateWorkoutsForTrainingModel } from './smartTrainingEngine';
+import { previewBlockDays } from './smartIdealRoute';
 import { progressiveSessions, resolveProgression } from './progressiveSbd';
 import { normalizeWorkoutSetup, createWorkoutSetup, applyWorkoutPreset } from './workoutSetup';
 import { readProfile, saveProfile } from './workoutPersistence';
@@ -18,6 +19,7 @@ test.each([
     const delta = Number(priority === 'Squat') - Number(priority === 'Deadlift');
     const days = generate(level, priority);
     const length = level === 'superhuman' ? 8 : 7;
+    expect(previewBlockDays({ athleteLevel: level, progression: priority })).toBe(length);
     expect(days).toHaveLength(length * 4);
     expect(days.at(-1).smartIdealRoute.endsCycle).toBe(true);
     for (let i = 0; i < 4; i++) {
@@ -83,6 +85,9 @@ test.each(['failed', 'skipped', 'good', 'hard'])('advances each lift separately 
 
 test('keeps the existing taper and meets, and respects a reduced weekly limit', () => {
   const days = generate('superhuman', 'none', { workoutSetup: { meetDayEnabled: true, progression: 'none', weeklyTrainingDays: 3 } });
+  const duration = previewBlockDays({ athleteLevel: 'superhuman', progression: 'none', weeklyTrainingDays: 3 });
+  expect(duration).toBeGreaterThan(8);
+  expect(duration).toBe(days.findIndex(day => day.smartIdealRoute?.workoutNumber === 8));
   expect(days.filter(x => x.type === 'meet')).toHaveLength(1);
   expect(days.some(x => x.smartIdealRoute?.stage === 'taper')).toBe(true);
   for (let i = 0; i < days.length; i++) {

@@ -841,6 +841,15 @@ export function buildAdjustedSmartIdealRoutePlan({
   };
 }
 
+// Include inserted rest days up to and including the last slot of a fresh block.
+export function previewBlockDays({ athleteLevel, trainingFocus, trainingApproach, weeklyTrainingDays, progression = 'off' }) {
+  const { workouts } = buildAdjustedSmartIdealRoutePlan({
+    athleteLevel, trainingFocus, trainingApproach, weeklyTrainingDays, meetDayEnabled: false,
+    progression: progression === 'off' ? null : { priority: progression, completed: [], maxes: {} },
+  });
+  return workouts.findIndex(day => day.workoutNumber === 7 && !day.transitionPending) + 1;
+}
+
 export function getSmartIdealRouteEntryWorkoutNumber({
   athleteLevel = 'intermediate',
   trainingFocus = SMART_TRAINING_FOCUSES.STANDARD,

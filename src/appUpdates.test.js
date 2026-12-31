@@ -1,6 +1,6 @@
 import {
   GITHUB_LATEST_RELEASE_API_URL,
-  compareReleaseVersions,
+  compareReleaseVersions, displayVersion,
   fetchLatestReleaseVersion,
   isFreshUpdateCheck,
   isNewerReleaseVersion,
@@ -66,4 +66,11 @@ describe('app update checks', () => {
     await expect(fetchLatestReleaseVersion({ fetchImpl, timeoutMs: 0 }))
       .rejects.toThrow('invalid');
   });
+});
+
+test('web previews show the plain version number without overriding a newer release', () => {
+  expect(displayVersion(undefined, '2.18.0', '2.19.0')).toBe('2.19.0');
+  expect(displayVersion('dev', '2.18.0')).toBe('2.18.0');
+  expect(displayVersion(undefined, '2.20.0', '2.19.0')).toBe('2.20.0');
+  expect(displayVersion('2.20.0', '2.20.0')).toBe('2.20.0');
 });

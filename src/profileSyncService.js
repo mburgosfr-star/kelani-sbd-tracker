@@ -15,11 +15,28 @@ export function createProfileSyncService(origin, publicKey, fetcher = (...args) 
   }
 
   async function call(path, payload, token) {
+    const controller = new AbortController();
+    let timer;
+    // Some WebViews leave fetch or response.json pending even after cancellation.
+    const deadline = new Promise((_, reject) => {
+      timer = setTimeout(() => {
+        reject(new DOMException('Account request timed out', 'TimeoutError'));
+        controller.abort();
+      }, 10000);
+    });
+    try {
+      return await Promise.race([request(path, payload, token, controller.signal), deadline]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async function request(path, payload, token, signal) {
     const response = await fetcher(origin + path, {
       method: 'POST',
       redirect: 'error',
       credentials: 'omit',
-      signal: AbortSignal.timeout(10000),
+      signal,
       headers: {
         apikey: publicKey,
         'Content-Type': 'application/json',
@@ -27,6 +44,7 @@ export function createProfileSyncService(origin, publicKey, fetcher = (...args) 
       },
       body: JSON.stringify(payload),
     });
+    if (signal.aborted) throw new DOMException('Account request timed out', 'TimeoutError');
     const data = response.status === 204 ? null : await response.json();
     if (!response.ok) {
       throw Object.assign(new Error('Profile sync request failed'), {

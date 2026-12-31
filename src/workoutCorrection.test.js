@@ -1,6 +1,9 @@
+import { workoutRecapStats } from "./workoutRecapStats";
+import { buildAchievementCard } from "./achievementShare";
 import React from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { addLocalDays, localDateKey, buildWorkoutScheduleDateKeys } from './workoutScheduleDates';
+import { getFutureCalendarWorkouts } from './calendarIntegration';
 import { correctRestDay, correctWorkout } from './workoutCorrection';
 import { calculatePrsFromHistory } from './workoutHistoryStats';
 import WorkoutCorrectionSheet from './WorkoutCorrectionSheet';
@@ -171,8 +174,11 @@ test('moving a rest day preserves other sessions and makes the next day availabl
   expect(result.history[0]).toBe(data.history[0]);
   expect(result.prs).toBe(data.prs);
   const rest = result.history[2].workoutSnapshot;
-  expect(buildWorkoutScheduleDateKeys({ workouts: [rest, {number:3}], currentIndex: 1,
-    history: result.history })).toEqual([dateKey, today]);
+  const workouts = [rest, { number: 3, type: 'training' }];
+  const scheduleDateKeys = buildWorkoutScheduleDateKeys({ workouts, currentIndex: 1, history: result.history });
+  expect(scheduleDateKeys).toEqual([dateKey, today]);
+  const events = getFutureCalendarWorkouts({ workouts, scheduleDateKeys, currentIndex: 1 });
+  expect(events.map(event => [event.workout.number, event.dateKey])).toEqual([[3, today]]);
   for (const invalid of ['2025-02-29', addLocalDays(today, 1)]) {
     await expect(correctRestDay({ ...data, dateKey:invalid })).rejects.toThrow();
   }
@@ -226,3 +232,27 @@ test.each(['en','nl','ca'])('date preview shows only changed streaks before savi
     expect(JSON.stringify(rows)).toBe(untouched);
   } finally { vi.useRealTimers(); }
 });
+
+test.each([[110, 120, false], [125, 115, true]])(
+  'correcting an earlier triple from %i to %i updates the later recap and share after reload',
+  async (before, after, earned) => {
+    const block = weight => ({ lift: 'Squat', sets: [{ ...set, reps: 3, weight }] });
+    const entry = (number, weight) => ({
+      ...history[0], workoutNumber: number,
+      workoutSnapshot: { ...original, number, ...block(weight), lifts: [block(weight)] }
+    });
+    const rows = [entry(1, before), entry(2, 120)];
+    const check = (entries, expected) => {
+      const workout = entries[1].workoutSnapshot;
+      const recap = workoutRecapStats(workout, entries, 1);
+      expect(recap.lifts[0].repRecords.map(r => r.weight)).toEqual(expected ? [120] : []);
+      const card = buildAchievementCard({ kind: 'recap', workout, history: entries, cycle: 1,
+        t: translations.en, stats: { session: { lifts: 360, accessories: 0, total: 360 } } });
+      expect(card.rows[0].value.includes(translations.en.repRecordWon)).toBe(expected);
+    };
+    check(rows, !earned);
+    const result = await correctWorkout({ ...params, original: rows[0].workoutSnapshot,
+      history: rows, blocks: [block(after)] });
+    check(JSON.parse(JSON.stringify(result.history)), earned);
+  }
+);

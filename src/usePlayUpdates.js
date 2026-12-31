@@ -2,23 +2,35 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { checkPlayUpdate } from './updateChannel';
 
 const preference = 'kelani-play-auto-updates';
-const lastAttempt = 'kelani-play-update-attempt';
+const postponed = 'kelani-play-update-later';
 const day = 86400000;
+const resumeInterval = 60 * 60 * 1000;
+const retryDelay = 5 * 60 * 1000;
 
-// Device-local, independent of the GitHub preference in older backups.
+// Only an explicit Later survives a restart. Old attempt timestamps are ignored.
 export function usePlayUpdates(play, safeDashboard) {
   const [enabled, setEnabled] = useState(() => localStorage.getItem(preference) !== 'false');
   const [status, setStatus] = useState('idle');
   const [notice, setNotice] = useState(false);
+  const [nextCheck, setNextCheck] = useState(0);
+  const [pending, setPending] = useState(false);
+  const lastNegative = useRef(null);
   const busy = useRef(false);
   const eligible = play && enabled && safeDashboard;
   const ready = useRef(eligible);
   ready.current = eligible;
 
   const dismiss = useCallback(() => setNotice(false), []);
+  const later = () => {
+    const until = Date.now() + day;
+    localStorage.setItem(postponed, String(until));
+    setNextCheck(until);
+    dismiss();
+  };
   const change = value => {
     localStorage.setItem(preference, String(value));
     setEnabled(value);
+    setPending(false);
     dismiss();
   };
   const check = useCallback(async (automatic = false) => {
@@ -27,42 +39,84 @@ export function usePlayUpdates(play, safeDashboard) {
     busy.current = true;
     setStatus('checking');
     try {
-      localStorage.setItem(lastAttempt, String(Date.now()));
       const available = await checkPlayUpdate();
+      lastNegative.current = available ? null : Date.now();
       setStatus(available ? 'playAvailable' : 'upToDate');
-      if (available && automatic && ready.current && !document.hidden &&
-          !document.querySelector('dialog[open], [role="dialog"], [aria-modal="true"]')) {
-        setNotice(true);
+      if (!automatic) {
+        setPending(false);
+        return;
       }
+      setPending(available);
+      setNextCheck(Date.now() + day);
     } catch (error) {
+      lastNegative.current = null;
       console.warn('Google Play update check failed', error);
       setStatus('error');
+      if (automatic) setNextCheck(Date.now() + retryDelay);
     } finally {
       busy.current = false;
     }
   }, [play]);
+
+  // A warm start can precede the daily timer, even when returning to a workout.
+  useEffect(() => {
+    if (!play || !enabled) return;
+    function resume() {
+      if (!document.hidden && lastNegative.current !== null &&
+          Date.now() - lastNegative.current >= resumeInterval) {
+        setNextCheck(0);
+      }
+    }
+    document.addEventListener('visibilitychange', resume);
+    return () => document.removeEventListener('visibilitychange', resume);
+  }, [play, enabled]);
+
+  // Keep the result while a workout or another panel occupies the screen.
+  useEffect(() => {
+    if (!pending || !eligible) return;
+    function showWhenClear() {
+      if (document.hidden || document.querySelector('dialog[open], [role="dialog"], [aria-modal="true"]')) return;
+      setPending(false);
+      setNotice(true);
+    }
+    const observer = new MutationObserver(showWhenClear);
+    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['open', 'role', 'aria-modal'] });
+    document.addEventListener('visibilitychange', showWhenClear);
+    showWhenClear();
+    return () => {
+      observer.disconnect();
+      document.removeEventListener('visibilitychange', showWhenClear);
+    };
+  }, [pending, eligible]);
 
   useEffect(() => {
     if (!eligible) {
       dismiss();
       return;
     }
+    if (notice || status === 'checking') return;
     let timer;
     function schedule() {
       clearTimeout(timer);
       if (document.hidden) return;
-      const previous = Number(localStorage.getItem(lastAttempt));
-      const age = Date.now() - previous;
-      const remaining = previous && age >= 0 && age < day ? day - age : 0;
-      if (!remaining) check(true);
-      timer = setTimeout(schedule, remaining || day);
+      const now = Date.now();
+      const until = Number(localStorage.getItem(postponed));
+      const remaining = Math.max(until > now && until <= now + day ? until - now : 0,
+        Math.min(day, nextCheck - now));
+      if (remaining > 0) timer = setTimeout(schedule, remaining);
+      else check(true);
+    }
+    function reconnect() {
+      if (status === 'error') setNextCheck(0);
     }
     schedule();
     document.addEventListener('visibilitychange', schedule);
+    window.addEventListener('online', reconnect);
     return () => {
       clearTimeout(timer);
       document.removeEventListener('visibilitychange', schedule);
+      window.removeEventListener('online', reconnect);
     };
-  }, [eligible, check, dismiss]);
-  return { enabled, change, status, check, notice: eligible && notice, dismiss };
+  }, [eligible, check, dismiss, nextCheck, notice, status]);
+  return { enabled, change, status, check, notice: eligible && notice, dismiss, later };
 }

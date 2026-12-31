@@ -58,7 +58,7 @@ export function buildAchievementCard({ completionDate, kind = 'about', variant =
       add(t.repPrevious, `${reps} × ${weight(benchmark)}`, '#ffd166');
     }
   } else if (kind === 'recap') {
-    const { lifts, count, total, records } = workoutRecapStats(workout);
+    const { lifts, count, total, records } = workoutRecapStats(workout, history, cycle, variant);
     title = t.workoutCompleted;
     subtitle = [weight(stats.session.total), count + '/' + total + ' ' + t.workSets,
       t.liftRecords + ' ' + records].join(' · ');
@@ -70,7 +70,7 @@ export function buildAchievementCard({ completionDate, kind = 'about', variant =
       }
       return groups.map(g => g.count + '×' + g.value).join(' · ');
     };
-    for (const { block, done, summary, one, estimated } of lifts) {
+    for (const { block, done, summary, one, estimated, repRecords } of lifts) {
       if (!colors[block.lift] && !(block.plannedLift && typeof t[block.exerciseId] === 'string')) continue;
       const name = workoutLiftBlockLabel(block, t, variant);
       const values = done.filter(success).map(set => Number(set.reps) + '×' +
@@ -78,6 +78,9 @@ export function buildAchievementCard({ completionDate, kind = 'about', variant =
         + (set.perSide ? ' ' + t.perSideSuffix : ''));
       if (!name || !values.length) continue;
       const lines = [grouped(values)];
+      for (const { reps, weight: kg } of repRecords) {
+        lines.push('★ ' + t.repRecordWon + ' ' + reps + ' × ' + weight(kg));
+      }
       if (summary) {
         const metric = (label, kg, pr) => label + ' ' + formatEstimatedWeightFromKg(kg, weightUnit) + (pr ? ' ★' : '');
         lines.push([metric(t.oneRM, summary.oneRMToday, one), metric(t.e1RM, summary.e1RMToday, estimated)].join(' · '));

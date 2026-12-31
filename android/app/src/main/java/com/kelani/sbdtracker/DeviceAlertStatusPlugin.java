@@ -14,7 +14,6 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 
 @CapacitorPlugin(name = "DeviceAlertStatus")
 public class DeviceAlertStatusPlugin extends Plugin {
-    private static final String REST_TIMER_CHANNEL_ID = "kelani_rest_timer_v5";
     private static final String ZEN_MODE_SETTINGS_ACTION = "android.settings.ZEN_MODE_SETTINGS";
 
     @PluginMethod
@@ -35,7 +34,7 @@ public class DeviceAlertStatusPlugin extends Plugin {
         result.put("interruptionFilter", interruptionFilterName(interruptionFilter));
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            NotificationChannel channel = manager.getNotificationChannel(REST_TIMER_CHANNEL_ID);
+            NotificationChannel channel = manager.getNotificationChannel(RestTimerAlarmPlugin.channelId(getContext()));
             result.put(
                 "channelCanBypassDoNotDisturb",
                 channel != null && channel.canBypassDnd()

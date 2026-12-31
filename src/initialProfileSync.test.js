@@ -424,8 +424,7 @@ function sharedSyncService() {
   };
 }
 
-function newDevice(service, index) {
-  const values = new Map();
+function newDevice(service, index, values = new Map()) {
   const storage = {
     getItem: key => values.get(key) ?? null,
     setItem: (key, value) => values.set(key, value),
@@ -435,6 +434,7 @@ function newDevice(service, index) {
   const options = { storage, session, service, validateProfile };
   return {
     options,
+    restart: () => newDevice({ ...service }, index, new Map(values)),
     read: () => readProfile(storage),
     save: changes => replaceProfile(storage, { ...readProfile(storage), ...changes }),
     sync: overrides => synchronizeInitialProfile({ ...options, ...overrides }),
@@ -572,7 +572,7 @@ test('the normal App reviews a conflicting offline weighing and loads the chosen
   await within(dialog).findByText(translations.en.profileSyncTimeout);
   expect(header.getByRole('button', { name: translations.en.profileSyncError })).toHaveAttribute('data-error');
 
-  fireEvent.click(sync);
+  fireEvent.click(within(dialog).getByRole('button', { name: translations.en.profileSyncRetry }));
   await within(dialog).findByText(translations.en.profileSyncUploaded);
   expect(header.getByRole('button', { name: translations.en.profileSyncHealthy })).toHaveAttribute('data-success');
 
@@ -1702,4 +1702,166 @@ test('date-only workout correction syncs all lifts while preserving strength and
   expect(saved.inProgress.workouts).toEqual([history[0].workoutSnapshot, started]);
   expect(saved.prs).toEqual(profile.prs);
   expect(saved.oneRMs).toEqual(profile.oneRMs);
+});
+
+test.each([[false, false], [true, false], [false, true], [true, true]])('offline sets survive a dropped upload (server applied: %s, restart: %s)', async (applied, restart) => {
+  const service = { ...sharedSyncService(), progressPriority: true };
+  const a = openDevice(service, 1);
+  const b = openDevice(service, 2);
+  a.save(fixture);
+  await a.sync();
+  await b.sync();
+  const plan = count => {
+    const data = openPlan(55);
+    const lift = data.workouts[1].lifts[0];
+    lift.sets = [0, 1, 2].map(i => ({ ...lift.sets[0], done: i < count }));
+    return data;
+  };
+  a.save({ inProgress: plan(0) });
+  await a.sync({ automatic: true });
+  await b.sync({ automatic: true });
+  const replace = service.replaceInitialProfile;
+  a.save({ inProgress: plan(1) });
+  service.replaceInitialProfile = async (...args) => {
+    if (applied) expect((await replace(...args)).applied).toBe(true);
+    expect(JSON.parse(a.options.storage.getItem(PROFILE_SYNC_BASE_KEY)).pendingDraft.draft.workout)
+      .toEqual(plan(1).workouts[1]);
+    a.save({ inProgress: plan(2) });
+    throw new TypeError('Connection lost');
+  };
+  await expect(a.sync({ automatic: true })).rejects.toThrow('Connection lost');
+  expect(a.read().inProgress).toEqual(plan(2));
+  service.replaceInitialProfile = replace;
+  const resumed = restart ? a.restart() : a;
+  expect(await resumed.sync({ automatic: true })).toBe('uploaded');
+  expect(await b.sync({ automatic: true })).toBe('received');
+  expect(b.read().openWorkout.workout).toEqual(plan(2).workouts[1]);
+  expect(JSON.parse(resumed.options.storage.getItem(PROFILE_SYNC_BASE_KEY)).pendingDraft).toBeUndefined();
+  expect(resumed.read().inProgress).toEqual(plan(2));
+});
+
+test.each([false, true])('a different account draft after a lost response still requires review (completed: %s)', async completed => {
+  const service = { ...sharedSyncService(), progressPriority: true };
+  const a = openDevice(service, 1);
+  const b = openDevice(service, 2);
+  a.save(fixture);
+  await a.sync();
+  await b.sync();
+  a.save({ inProgress: openPlan(55, true) });
+  service.replaceInitialProfile.mockRejectedValueOnce(new TypeError('Connection lost'));
+  await expect(a.sync({ automatic: true })).rejects.toThrow('Connection lost');
+  const history = [...fixture.history, ...completedRows(2, ['Squat', 'Bench'])];
+  a.save(completed ? { inProgress: null, history } : { inProgress: openPlan(60, true) });
+  b.save({ inProgress: openPlan(65, true) });
+  expect(await b.sync({ automatic: true })).toBe('uploaded');
+  const resumed = a.restart();
+  expect(await resumed.sync({ automatic: true })).toBe('conflict');
+  if (completed) expect(resumed.read().history).toEqual(history);
+  else expect(resumed.read().inProgress).toEqual(openPlan(60, true));
+  expect((await service.readInitialProfile()).profile.openWorkout.workout).toEqual(openPlan(65, true).workouts[1]);
+});
+
+test.each(['offline', 'set', 'completion'])('offline completion survives restart after a lost %s response', async stage => {
+  const service = { ...sharedSyncService(), progressPriority: true };
+  const phone = openDevice(service, 1);
+  const other = openDevice(service, 2);
+  phone.save(fixture);
+  await phone.sync();
+  await other.sync();
+  const dropReply = () => {
+    const replace = service.replaceInitialProfile;
+    service.replaceInitialProfile = async (...args) => {
+      const result = await replace(...args);
+      expect(result.applied).toBe(true);
+      throw new TypeError('Lost response');
+    };
+    return () => { service.replaceInitialProfile = replace; };
+  };
+  if (stage === 'set') {
+    phone.save({ inProgress: openPlan(60, true) });
+    const restore = dropReply();
+    await expect(phone.sync({ automatic: true })).rejects.toThrow('Lost response');
+    restore();
+  }
+  const rows = completedRows(2, ['Squat', 'Bench']);
+  phone.save({ inProgress: null, history: [...fixture.history, ...rows] });
+  service.readInitialProfile.mockRejectedValueOnce(new TypeError('Offline'));
+  await expect(phone.sync({ automatic: true })).rejects.toThrow('Offline');
+  if (stage === 'completion') {
+    const restore = dropReply();
+    await expect(phone.sync({ automatic: true })).rejects.toThrow('Lost response');
+    restore();
+  }
+  const resumed = phone.restart();
+  expect(await resumed.sync({ automatic: true })).toBe('uploaded');
+  await resumed.sync({ automatic: true });
+  await other.sync({ automatic: true });
+  for (const profile of [resumed.read(), other.read(), (await service.readInitialProfile()).profile]) {
+    expect(profile.history.filter(row => row.workoutNumber === 2)).toEqual(rows);
+    expect(profile.openWorkout ?? null).toBeNull();
+  }
+});
+
+async function offlineDatePair(existingRest) {
+  const service = { ...sharedSyncService(), progressPriority: true };
+  const phone = openDevice(service, 1);
+  const web = openDevice(service, 2);
+  const rest = { cycle: 1, workoutNumber: 2, restDay: true, completionOnly: true, date: '28-11-2025',
+    workoutSnapshot: { type: 'rest', number: 2, completed: true, completedAt: '2025-11-28T12:00:00Z' } };
+  phone.save({ ...fixture, history: existingRest ? [...fixture.history, rest] : fixture.history });
+  await phone.sync();
+  await web.sync();
+  return { service, phone, web, rest };
+}
+
+async function changeOfflineDate(device, number, dateKey) {
+  const { correctWorkout, correctRestDay } = await import('./workoutCorrection');
+  const profile = device.read();
+  const original = profile.history.find(row => row.workoutNumber === number).workoutSnapshot;
+  const correct = original.type === 'rest' ? correctRestDay : correctWorkout;
+  const { history } = await correct({ ...profile, original, key: '1:' + number, dateKey,
+    blocks: original.lifts, notes: {} });
+  device.save({ history });
+}
+
+test.each(['new rest', 'new rest corrected offline', 'corrected rest', 'corrected workout'])('%s survives offline save, lost reply and two restarts', async scenario => {
+  const newRest = scenario.startsWith('new rest');
+  const { service, phone, web, rest } = await offlineDatePair(!newRest);
+  const number = scenario === 'corrected workout' ? 1 : 2;
+  if (newRest) phone.save({ history: [...phone.read().history, rest] });
+  if (scenario !== 'new rest') await changeOfflineDate(phone, number, '2025-11-27');
+  const expected = phone.read().history;
+  service.readInitialProfile.mockRejectedValueOnce(new TypeError('Offline'));
+  await expect(phone.sync({ automatic: true })).rejects.toThrow('Offline');
+  const resumed = phone.restart();
+  const replace = service.replaceInitialProfile;
+  resumed.options.service.replaceInitialProfile = async (...args) => {
+    expect((await replace(...args)).applied).toBe(true);
+    throw new TypeError('Lost response');
+  };
+  await expect(resumed.sync({ automatic: true })).rejects.toThrow('Lost response');
+  const reopened = resumed.restart();
+  reopened.options.service.replaceInitialProfile = replace;
+  const revision = (await service.readInitialProfile()).revision;
+  expect(await reopened.sync({ automatic: true })).toBe('uploaded');
+  await web.sync({ automatic: true });
+  expect((await service.readInitialProfile()).revision).toBe(revision);
+  for (const profile of [reopened.read(), web.read(), (await service.readInitialProfile()).profile]) {
+    expect(profile.history).toEqual(expected);
+    expect(profile.history.filter(row => row.workoutNumber === number).map(row => row.date))
+      .toEqual(number === 1 ? ['27-11-2025', '27-11-2025'] : [scenario === 'new rest' ? rest.date : '27-11-2025']);
+    expect(profile.prs).toEqual(fixture.prs);
+  }
+});
+
+test.each([1, 2])('parallel offline date corrections require review after restart for slot %i', async number => {
+  const { service, phone, web } = await offlineDatePair(true);
+  await changeOfflineDate(phone, number, '2025-11-26');
+  await changeOfflineDate(web, number, '2025-11-27');
+  await web.sync({ automatic: true });
+  const resumed = phone.restart();
+  expect(await resumed.sync({ automatic: true })).toBe('merge-conflict');
+  const dateOf = profile => profile.history.find(row => row.workoutNumber === number).date;
+  expect(dateOf(resumed.read())).toBe('26-11-2025');
+  expect(dateOf((await service.readInitialProfile()).profile)).toBe('27-11-2025');
 });

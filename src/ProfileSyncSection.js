@@ -723,7 +723,7 @@ export default function ProfileSyncSection({
             <p>{t.profileSyncSignedIn.replace('{email}', session.email)}</p>
             <div className="kelani-button-grid">
               <button type="button" disabled={busy || automaticBusy} onClick={sync} style={buttonStyle('primary')}>
-                {t.profileSyncStart}
+                {error === t.profileSyncTimeout ? t.profileSyncRetry : t.profileSyncStart}
               </button>
               {(credentialStore || service.signOutDevice) && <button type="button" disabled={busy}
                 onClick={() => perform(forgetSession, t.profileSyncSignOutError)} style={buttonStyle()}>

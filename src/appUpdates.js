@@ -30,6 +30,13 @@ export function compareReleaseVersions(left, right) {
   return 0;
 }
 
+// Preview labels are display-only. Update checks and backups use the actual build.
+export function displayVersion(build, latest, preview) {
+  const target = normalizeReleaseVersion(preview);
+  if (target && compareReleaseVersions(target, latest) >= 0) return target;
+  return build && build !== 'dev' ? build : latest;
+}
+
 export function isNewerReleaseVersion(latestVersion, currentVersion) {
   return compareReleaseVersions(latestVersion, currentVersion) === 1;
 }

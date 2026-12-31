@@ -1,5 +1,6 @@
 package com.kelani.sbdtracker;
 
+import android.media.AudioManager;
 import android.app.Notification;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
@@ -12,7 +13,8 @@ import androidx.core.app.NotificationCompat;
 public class RestTimerAlarmReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context context, Intent intent) {
-        RestTimerAlarmPlugin.createNotificationChannel(context);
+        String channelId = RestTimerAlarmPlugin.createNotificationChannel(context);
+        boolean media = RestTimerAlarmPlugin.MEDIA_CHANNEL_ID.equals(channelId);
 
         String title = intent.getStringExtra(RestTimerAlarmPlugin.EXTRA_TITLE);
         String body = intent.getStringExtra(RestTimerAlarmPlugin.EXTRA_BODY);
@@ -41,7 +43,7 @@ public class RestTimerAlarmReceiver extends BroadcastReceiver {
 
         NotificationCompat.Builder builder = new NotificationCompat.Builder(
             context,
-            RestTimerAlarmPlugin.REST_TIMER_CHANNEL_ID
+            channelId
         )
             .setSmallIcon(R.drawable.ic_stat_rest_timer)
             .setContentTitle(title == null
@@ -50,14 +52,19 @@ public class RestTimerAlarmReceiver extends BroadcastReceiver {
             .setContentText(body == null
                 ? context.getString(R.string.rest_timer_notification_body)
                 : body)
-            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setCategory(media ? NotificationCompat.CATEGORY_REMINDER : NotificationCompat.CATEGORY_ALARM)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setSound(RestTimerAlarmPlugin.getSoundUri(context))
             .setVibrate(new long[] { 0L, 300L, 180L, 300L })
             .setWhen(triggerAt)
             .setShowWhen(true)
             .setAutoCancel(true);
+
+        // Android 7 uses a stream directly. Newer devices use the selected channel.
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.O) {
+            builder.setSound(RestTimerAlarmPlugin.getSoundUri(context),
+                media ? AudioManager.STREAM_MUSIC : AudioManager.STREAM_ALARM);
+        }
 
         if (contentIntent != null) {
             builder.setContentIntent(contentIntent);

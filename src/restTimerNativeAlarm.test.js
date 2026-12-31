@@ -81,3 +81,15 @@ test('notification taps reach React on both cold and existing Android activity l
   expect(plugin).toContain('if (notificationId != REST_TIMER_NOTIFICATION_ID) return;');
   expect(plugin).toContain('notifyListeners("notificationTapped", data, true)');
 });
+
+test('test and workout alerts use the device preference at delivery, including on Android 7', () => {
+  const base = 'android/app/src/main/java/com/kelani/sbdtracker/';
+  const plugin = read(base + 'RestTimerAlarmPlugin.java');
+  const receiver = read(base + 'RestTimerAlarmReceiver.java');
+  expect(plugin).toContain('getString(SOUND_OUTPUT, "alarm")');
+  expect(plugin).toContain('kelani_rest_timer_media_v1');
+  expect(plugin).toContain('media ? AudioAttributes.USAGE_MEDIA : AudioAttributes.USAGE_ALARM');
+  expect(receiver).toContain('String channelId = RestTimerAlarmPlugin.createNotificationChannel(context)');
+  expect(receiver).toContain('media ? AudioManager.STREAM_MUSIC : AudioManager.STREAM_ALARM');
+  expect(read(base + 'DeviceAlertStatusPlugin.java')).toContain('RestTimerAlarmPlugin.channelId(getContext())');
+});

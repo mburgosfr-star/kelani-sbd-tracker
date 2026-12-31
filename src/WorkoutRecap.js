@@ -8,7 +8,7 @@ import { workoutRecapStats } from './workoutRecapStats';
 export default function WorkoutRecap({ workout, cycle, history, t, unit, language, onShare,
   variant, greeting, message, accent, renderSets, effort, effortNotice }) {
   const data = completionVolume(workout, history, cycle, { throughWorkout: true });
-  const { lifts, records, count, total } = workoutRecapStats(workout);
+  const { lifts, records, count, total } = workoutRecapStats(workout, history, cycle, variant);
   return <section className="workout-recap">
     <header data-testid="completed-screen-header">
       <div className="recap-medallion"><Trophy /></div>
@@ -23,7 +23,7 @@ export default function WorkoutRecap({ workout, cycle, history, t, unit, languag
       <div><dt>{t.workSets}</dt><dd>{count}/{total}</dd></div>
       <div><dt>{t.liftRecords}</dt><dd className={records ? 'recap-pr' : ''}>{records}</dd></div>
     </dl>
-    {lifts.map(({ block, top, summary, one, estimated }, i) =>
+    {lifts.map(({ block, top, summary, one, estimated, repRecords }, i) =>
       <details key={i} style={{ '--lift': accent(block.plannedLift || block.lift) }}>
         <summary>
           <strong>{workoutLiftBlockLabel(block, t, variant)}</strong>
@@ -31,6 +31,9 @@ export default function WorkoutRecap({ workout, cycle, history, t, unit, languag
             {top.perSide && ' ' + t.perSideSuffix}</> : '–'}</b>
           <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="m3 6 5 5 5-5" fill="none" stroke="currentColor" strokeWidth="2"/></svg>
           {(one || estimated) && <span className="recap-pr"><Trophy />{t.newPR} · {[one && t.oneRM, estimated && t.e1RM].filter(Boolean).join(' + ')}</span>}
+          {repRecords.map(({ reps, weight }) => (
+            <span className="recap-pr" key={reps}><Trophy />{t.repRecordWon} {reps} × {formatWeightFromKg(weight, unit, { recorded: true })}</span>
+          ))}
         </summary>
         <div className="recap-details">
           {renderSets(block)}

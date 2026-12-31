@@ -2,7 +2,7 @@ import { useState } from "react";
 import { vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import {
-  RestTimer, adjustRestTimer, toggleRestPause,
+  RestTimer, RestSoundOutput, adjustRestTimer, toggleRestPause,
   classifyRestTimerTestStatus,
   createRestTimerNotificationQueue,
   getRestTimerNotificationChannelStatus,
@@ -549,4 +549,34 @@ test.each(['nl', 'en', 'ca'])('skip a paused rest without resuming or adjusting 
   expect(container).toBeEmptyDOMElement();
   expect(resume).not.toHaveBeenCalled();
   expect(adjust).not.toHaveBeenCalled();
+});
+
+test.each(['nl','en','ca'])('rest sound output persists on this device and reports save errors in %s', async language => {
+  const t = translations[language];
+  let output = 'alarm';
+  const plugin = {
+    ensureChannel: async () => ({ output }),
+    setSoundOutput: vi.fn(async request => { output = request.output; }),
+  };
+  const view = render(<RestSoundOutput t={t} plugin={plugin} />);
+  await screen.findByText(t.restSoundAlarmHint);
+  fireEvent.change(screen.getByLabelText(t.restSoundOutput), { target: { value: 'media' } });
+  await screen.findByText(t.restSoundMediaHint);
+  view.unmount();
+  render(<RestSoundOutput t={t} plugin={plugin} />);
+  await screen.findByText(t.restSoundMediaHint);
+  plugin.setSoundOutput.mockRejectedValueOnce(new Error('unavailable'));
+  fireEvent.change(screen.getByLabelText(t.restSoundOutput), { target: { value: 'alarm' } });
+  await screen.findByText(t.restSoundError);
+  expect(screen.getByLabelText(t.restSoundOutput).value).toBe('media');
+  fireEvent.change(screen.getByLabelText(t.restSoundOutput), { target: { value: 'alarm' } });
+  await screen.findByText(t.restSoundAlarmHint);
+  expect(output).toBe('alarm');
+});
+
+test('diagnostics follow the selected rest sound channel', () => {
+  const media = 'kelani_rest_timer_media_v1';
+  const channels = [{ id: 'kelani_rest_timer_v5', sound: 'bell' }, { id: media, sound: null }];
+  expect(getRestTimerNotificationChannelStatus(channels).soundEnabled).toBe(true);
+  expect(getRestTimerNotificationChannelStatus(channels, media).soundEnabled).toBe(false);
 });

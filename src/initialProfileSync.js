@@ -423,16 +423,38 @@ export async function synchronizeInitialProfile({
       const previousBase = storage.getItem(PROFILE_SYNC_BASE_KEY);
       const order = progressOrder(local, account);
       const base = readBase(storage, session, validateProfile);
-      const draft = sharing ? chooseDraft(local, account, base) : null;
+      const pending = base && JSON.parse(previousBase)?.pendingDraft;
+      const onlyDraftChanged = sharing && typeof service.replaceInitialProfile === 'function' &&
+        sameValue({ ...device, openWorkout: null }, { ...projectProfile(account), openWorkout: null });
+      // Confirm only the exact attempted revision. Completion removes the local
+      // draft, so match its history slot before retiring the account copy.
+      const acknowledged = sharing && pending?.draft && Number.isSafeInteger(pending.revision) &&
+        remote.revision === pending.revision + 1 && sameValue(account.openWorkout, pending.draft);
+      const confirmedRetry = acknowledged && (
+        (onlyDraftChanged && device.openWorkout?.cycle === pending.draft.cycle &&
+          device.openWorkout?.index === pending.draft.index) ||
+        local.history.some(row => row.cycle === pending.draft.cycle &&
+          row.workoutNumber === pending.draft.workout.number && row.workoutSnapshot?.completed)
+      );
+      const draft = sharing ? chooseDraft(local, account, confirmedRetry ? account : base) : null;
       if (draft?.conflict) return reportConflict(remote, account, local, onConflict, true);
       // A set edit normally changes only the profile metadata record. Do not
       // fingerprint or archive every completed workout on every tap.
-      if (sharing && typeof service.replaceInitialProfile === 'function' && sameValue({ ...device, openWorkout: null }, { ...projectProfile(account), openWorkout: null })) {
+      if (onlyDraftChanged) {
         if (!current()) return 'changed';
         if (!sameValue(draft.value, device.openWorkout)) {
           replaceProfile(storage, installDraft(local, draft.value));
           rememberBase(storage, session, account, remote.revision);
           return 'received';
+        }
+        // Save the attempted draft before sending. Android may terminate the app
+        // before the reply. Never advance the acknowledged baseline on an attempt.
+        let expectedBase = previousBase;
+        if (draft.value && base && Number.isSafeInteger(remote.revision)) {
+          expectedBase = JSON.stringify({ ...JSON.parse(previousBase),
+            pendingDraft: { revision: remote.revision, draft: draft.value },
+          });
+          storage.setItem(PROFILE_SYNC_BASE_KEY, expectedBase);
         }
         const result = await service.replaceInitialProfile(session, {
           expected: remote, replacement: { formatVersion: 1, profile: { ...account, openWorkout: draft.value } },
@@ -445,7 +467,7 @@ export async function synchronizeInitialProfile({
         if (!sameValue(confirmed.openWorkout, draft.value)) return 'changed';
         // A later tap may already be pending. Remember what actually reached
         // the account, but never replace the more recent local workout.
-        if (storage.getItem(PROFILE_SYNC_BASE_KEY) !== previousBase) return 'changed';
+        if (storage.getItem(PROFILE_SYNC_BASE_KEY) !== expectedBase) return 'changed';
         rememberBase(storage, session, confirmed, result.snapshot.revision);
         return current() ? 'uploaded' : 'changed';
       }

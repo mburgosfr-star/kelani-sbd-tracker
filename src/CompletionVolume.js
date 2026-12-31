@@ -66,7 +66,7 @@ export function buildVolumeCard({ workout, history, cycle, unit, language, t, sh
   return buildAchievementCard({
     kind: shareWorkout ? 'recap' : 'volume', workout: shareWorkout ? workout : undefined,
     completionDate: shareWorkout ? completionDateLabel(data.date, language) : undefined,
-    variant, stats: data, cycle, workoutNumber: workout.number, weightUnit: unit, t,
+    variant, stats: data, history, cycle, workoutNumber: workout.number, weightUnit: unit, t,
   });
 }
 
@@ -76,7 +76,7 @@ export default function CompletionVolume({ workout, history, cycle, unit, langua
   const value = kg => formatWeightDisplayValue(kgToDisplayWeight(kg, unit), unit);
   const monthName = month && new Date(date + 'T12:00:00').toLocaleDateString(language, { month: 'short' });
   const share = onShare && (
-    <WorkoutShareButton onClick={() => onShare(buildVolumeCard({ workout, cycle, unit, language, t, shareWorkout, variant, data }))}>
+    <WorkoutShareButton onClick={() => onShare(buildVolumeCard({ workout, history, cycle, unit, language, t, shareWorkout, variant, data }))}>
       {shareWorkout ? t.shareWorkout : t.shareVolume}
     </WorkoutShareButton>
   );

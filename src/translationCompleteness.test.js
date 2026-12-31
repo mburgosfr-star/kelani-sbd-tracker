@@ -183,3 +183,10 @@ test('translated UI text never falls back to a hardcoded display string', () => 
     expect(literalFallbacks).toEqual([]);
   }
 });
+
+test('Catalan bench press uses the same terminology across the exercise library and interface', () => {
+  expect(translations.ca.exerciseBenchPress).toBe('Pressió sobre banc');
+  for (const [key, value] of Object.entries(translations.ca)) {
+    expect(String(value), key).not.toMatch(/\bbanca\b/iu);
+  }
+});

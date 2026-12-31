@@ -85,3 +85,31 @@ test('only the closed registration response maps to signup_disabled', async () =
   fetcher.mockResolvedValueOnce({ ok: false, status: 403, json: async () => ({ error_code: 'forbidden' }) });
   await expect(service.requestRegistrationCode('new@example.test')).rejects.toMatchObject({ code: 'forbidden' });
 });
+
+test.each(['fetch', 'body'])('a stalled %s cannot deliver stale profile data after retry', async stage => {
+  vi.useFakeTimers();
+  try {
+    let finish;
+    const stalled = new Promise(resolve => { finish = resolve; });
+    const lateRead = vi.fn(() => stalled);
+    const fetcher = vi.fn()
+      .mockImplementationOnce(() => stage === 'fetch' ? stalled : { ok: true, json: lateRead })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ revision: 0, mode: 'empty' }) });
+    const service = createProfileSyncService(origin, key, fetcher);
+    const session = { account: 'account', token: 'fixture' };
+    const apply = vi.fn();
+    const first = service.readInitialProfile(session).then(apply);
+    const expired = expect(first).rejects.toMatchObject({ name: 'TimeoutError' });
+    await vi.advanceTimersByTimeAsync(10000);
+    await expired;
+    expect(fetcher.mock.calls[0][1].signal.aborted).toBe(true);
+    await expect(service.readInitialProfile(session)).resolves.toBeNull();
+    finish(stage === 'fetch' ? { ok: true, json: lateRead } : { revision: 1 });
+    await vi.advanceTimersByTimeAsync(1);
+    expect(apply).not.toHaveBeenCalled();
+    expect(lateRead).toHaveBeenCalledTimes(stage === 'fetch' ? 0 : 1);
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    vi.useRealTimers();
+  }
+});

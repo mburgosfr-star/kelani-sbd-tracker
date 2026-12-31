@@ -35,11 +35,15 @@ describe('app update modals', () => {
     expect(openStore).toHaveBeenCalledWith(GOOGLE_PLAY_URL);
     view.unmount();
     openStore.mockClear();
-    render(<PlayUpdateNotice t={t} dismiss={dismiss} openStore={openStore} />);
+    const later = vi.fn();
+    render(<PlayUpdateNotice t={t} dismiss={dismiss} later={later} openStore={openStore} />);
     fireEvent.click(screen.getByRole('button', { name: t.later }));
-    expect(dismiss).toHaveBeenCalledTimes(1);
+    expect(later).toHaveBeenCalledTimes(1);
+    expect(dismiss).not.toHaveBeenCalled();
     expect(openStore).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: t.playUpdateAction }));
+    expect(later).toHaveBeenCalledTimes(1);
+    expect(dismiss).toHaveBeenCalledTimes(1);
     expect(openStore).toHaveBeenCalledWith(GOOGLE_PLAY_URL);
   });
 

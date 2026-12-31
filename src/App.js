@@ -1,3 +1,4 @@
+import { repOpportunity } from './repRecords';
 import { Trophy } from './TrainingAchievements';
 import WorkoutRecap from './WorkoutRecap';
 import LiftRepRecords, { bestGuideSets, guideSessions, previousLiftSessions, isExerciseGuideAvailableForLiftBlock } from './LiftRepRecords';
@@ -189,7 +190,7 @@ import {
   isSmartIdealRouteEnabled,
   resolveSmartIdealRouteStartCycle,
   SMART_TRAINING_FOCUSES,
-  normalizeSmartTrainingFocus, summarizeSmartIdealFrequency,
+  normalizeSmartTrainingFocus, summarizeSmartIdealFrequency, previewBlockDays,
 } from './smartIdealRoute';
 import {
   calculateActualOneRMsFromHistory,
@@ -218,7 +219,7 @@ import {
   isFreshUpdateCheck,
   isNewerReleaseVersion,
   readUpdateCheckCache,
-  shouldShowUpdateNotice,
+  shouldShowUpdateNotice, displayVersion,
 } from './appUpdates';
 import { usePlayUpdates } from './usePlayUpdates';
 import { usePlayReview } from './usePlayReview';
@@ -853,11 +854,7 @@ async function ensureRestTimerNotificationChannel() {
   if (!Capacitor.isNativePlatform()) return false;
 
   try {
-    // The native plugin creates this channel with USAGE_ALARM. Android channel
-    // audio attributes are immutable, so this must happen before any generic
-    // notification-channel creation for the same id.
-    await RestTimerAlarm.ensureChannel();
-    return true;
+    return await RestTimerAlarm.ensureChannel();
   } catch (error) {
     console.error('Could not create rest timer notification channel', error);
     return false;
@@ -942,9 +939,9 @@ export function classifyRestTimerTestStatus(
   return 'not-delivered';
 }
 
-export function getRestTimerNotificationChannelStatus(channels = []) {
+export function getRestTimerNotificationChannelStatus(channels = [], channelId = REST_TIMER_NOTIFICATION_CHANNEL_ID) {
   const channel = Array.isArray(channels)
-    ? channels.find(item => item?.id === REST_TIMER_NOTIFICATION_CHANNEL_ID)
+    ? channels.find(item => item?.id === channelId)
     : null;
 
   if (!channel) {
@@ -1028,9 +1025,9 @@ async function checkRestTimerAlertReadiness(t = translations.en) {
 
     if (typeof LocalNotifications.listChannels === 'function') {
       try {
-        await ensureRestTimerNotificationChannel();
+        const activeChannel = await ensureRestTimerNotificationChannel();
         const channelResult = await LocalNotifications.listChannels();
-        channel = getRestTimerNotificationChannelStatus(channelResult?.channels);
+        channel = getRestTimerNotificationChannelStatus(channelResult?.channels, activeChannel?.channelId);
       } catch (e) {
         channel = null;
       }
@@ -4298,10 +4295,11 @@ export function WhatsNewModal({
   onClose,
 }) {
   const items = [
-    t.whatsNewCorrectDateItem,
-    t.whatsNewStreakPreviewItem,
-    t.whatsNewResultDateItem,
-    t.whatsNewRestLayoutItem,
+    t.whatsNewRepRecordsItem,
+    t.whatsNewTimerAudioItem,
+    t.whatsNewBlockDurationItem,
+    t.whatsNewPlayReminderItem,
+    t.whatsNewSyncRetryItem,
   ];
 
   return (
@@ -4472,7 +4470,7 @@ export function UpdatesSettingsModal({
   );
 }
 
-export function PlayUpdateNotice({ t, dismiss, openStore }) {
+export function PlayUpdateNotice({ t, dismiss, later = dismiss, openStore }) {
   const trigger = useRef(document.activeElement);
   const panelId = React.useId();
   return <AppSheet t={t} title={t.updateAvailableTitle} trigger={trigger} panelId={panelId} setOpen={dismiss}>
@@ -4486,7 +4484,7 @@ export function PlayUpdateNotice({ t, dismiss, openStore }) {
       <p>{t.playUpdateMessage}</p>
     </div>
     <div className="kelani-button-grid play-update-actions">
-      <button type="button" data-kelani-button-size="contextual" onClick={dismiss}>{t.later}</button>
+      <button type="button" data-kelani-button-size="contextual" onClick={later}>{t.later}</button>
       <button type="button" data-kelani-button-size="contextual"
         onClick={() => { dismiss(); openStore(GOOGLE_PLAY_URL); }}>{t.playUpdateAction}</button>
     </div>
@@ -5593,6 +5591,50 @@ export function BodyDataSection({ bodyData, onSave, t, weightUnit = WEIGHT_UNITS
   );
 }
 
+export function RestSoundOutput({ t, plugin = RestTimerAlarm }) {
+  const [output, setOutput] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState(false);
+  useEffect(() => {
+    let active = true;
+    plugin.ensureChannel().then(result => {
+      if (!active) return;
+      if (result?.output === 'media' || result?.output === 'alarm') setOutput(result.output);
+      else setError(true);
+    }).catch(() => { if (active) setError(true); });
+    return () => { active = false; };
+  }, [plugin]);
+
+  async function changeOutput(value) {
+    setSaving(true);
+    setError(false);
+    try {
+      await plugin.setSoundOutput({ output: value });
+      setOutput(value);
+    } catch {
+      setError(true);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return <div style={{ margin: '12px 0' }}>
+    <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+      {t.restSoundOutput}
+      <select className="rest-duration-select" value={output} disabled={!output || saving}
+        onChange={event => changeOutput(event.target.value)} aria-describedby="rest-output-hint">
+        {!output && <option value="">…</option>}
+        <option value="alarm">{t.restSoundAlarm}</option>
+        <option value="media">{t.restSoundMedia}</option>
+      </select>
+    </label>
+    <div id="rest-output-hint" style={{ color: THEME.muted, fontSize: 14, marginTop: 6 }}>
+      {output && (output === 'media' ? t.restSoundMediaHint : t.restSoundAlarmHint)}
+    </div>
+    {error && <div role="alert">{t.restSoundError}</div>}
+  </div>;
+}
+
 function RestDurationSection({ t, values, onChange }) {
   const [open, setOpen] = useState(false);
   return <>
@@ -5608,6 +5650,7 @@ function RestDurationSection({ t, values, onChange }) {
           {REST_DURATION_CHOICES.map(n => <option value={n} key={n}>{Math.floor(n / 60)}:{String(n % 60).padStart(2, '0')}</option>)}
         </select>
       </label>)}
+      {Capacitor.getPlatform() === 'android' && <RestSoundOutput t={t} />}
       <div className="kelani-button-grid"><RestTimeSection t={t} /></div>
     </SettingsModal>}
   </>;
@@ -6614,21 +6657,6 @@ function getExerciseGuide(lift, t) {
   return guides[lift] || null;
 }
 
-function repOpportunity(block, index, best) {
-  const next = block?.sets?.[index];
-  if (!next || next.done || next.failed || next.skipped || next.warmup || next.isWarmup || next.weightLimitUnavailable) return null;
-  const reps = Number(next.reps);
-  const weight = Number(next.weight);
-  const previous = best.find(item => item.reps === reps);
-  if (!previous || !Number.isFinite(weight)) return null;
-  let benchmark = previous.weight;
-  for (const set of block.sets) {
-    if (set?.done && !set.failed && !set.skipped && !set.warmup && !set.isWarmup &&
-        Number(set.reps) === reps && Number(set.weight) > benchmark) benchmark = Number(set.weight);
-  }
-  return weight > benchmark ? { reps, weight, benchmark, index, lift: block.lift } : null;
-}
-
 function RepRecordSheet({ block, index, logged, history, weightUnit, t, clearLogged }) {
   const lift = block?.lift;
   const best = useMemo(() => lift ? bestGuideSets(guideSessions(history, lift)) : [], [history, lift]);
@@ -7411,7 +7439,7 @@ export function buildSmartDiagnosticText(workout = {}, t = translations.en, curr
   const detailRows = getSmartModalDetailRows(workout, t, currentE1RMs);
   const lines = [
     'Kelani SBD Smart diagnosis',
-    `App version: ${import.meta.env.VITE_APP_VERSION || 'dev'}`,
+    `App version: ${visibleVersion}`,
     `Prescription version: ${Number(workout?.smartGeneratedPrescriptionVersion) || 0}`,
     `Workout: C${cycle}W${workoutNumber}`,
     `Decision: ${dayLabel}`,
@@ -9928,7 +9956,7 @@ function TrainingFocusSection({ progression = 'off', onProgression, activeProgra
           value={weeklyTrainingDays} onChange={onWeeklyTrainingDays} t={t} />
       </section>
       <section>
-        <LiftPriorityChoice {...{ athleteLevel, trainingFocus, onChange, t, sessions, progression, onProgression }} />
+        <LiftPriorityChoice {...{ weeklyTrainingDays, trainingApproach, athleteLevel, trainingFocus, onChange, t, sessions, progression, onProgression }} />
       </section>
     </AppSheet>}
   </>;
@@ -10550,10 +10578,16 @@ export function ScreenTitle({ title, fontSize = 'clamp(22px, 5.8vw, 26px)' }) {
   }}>{title}</h1>;
 }
 
+const visibleVersion = displayVersion(
+  import.meta.env.VITE_APP_VERSION,
+  LATEST_WHATS_NEW_VERSION,
+  import.meta.env.MODE === 'development' ? import.meta.env.VITE_PREVIEW_VERSION : undefined,
+);
+
 export function AppHeader({ t = translations.en, currentCycle = 1, workoutNumber = 1,
   athleteLevel = 'beginner', eStrengthRatio, eStrengthMax, recentBodyRatioEvent, onOpenAbout,
   syncStatus, onOpenSync, activityTask }) {
-  const versionLabel = import.meta.env.VITE_APP_VERSION ? `v${import.meta.env.VITE_APP_VERSION}` : 'dev';
+  const versionLabel = `v${visibleVersion}`;
   const activity = useAppActivity(activityTask);
   const syncBusy = Boolean(activity);
   const syncSucceeded = !syncBusy && syncStatus === 'synced';
@@ -10925,7 +10959,10 @@ function priorityLabels(t) {
   return { none: t.priorityEqual, Squat: t.trainingFocusSquat, Bench: t.priorityBench, Deadlift: t.priorityDeadlift };
 }
 
-function LiftPriorityChoice({ athleteLevel, trainingFocus, onChange, t, sessions = [], progression, onProgression }) {
+function LiftPriorityChoice({ weeklyTrainingDays, trainingApproach, athleteLevel, trainingFocus, onChange, t, sessions = [], progression, onProgression }) {
+  const blockDays = React.useMemo(() => previewBlockDays({
+    athleteLevel, trainingFocus, trainingApproach, weeklyTrainingDays, progression,
+  }), [athleteLevel, trainingFocus, trainingApproach, weeklyTrainingDays, progression]);
   const progressive = sessions.length > 0;
   if (!progressive && athleteLevel === 'superhuman') return <p>{t.priorityMaximum}</p>;
   const { route, priority } = splitFocus(trainingFocus);
@@ -10942,7 +10979,7 @@ function LiftPriorityChoice({ athleteLevel, trainingFocus, onChange, t, sessions
           onClick={() => progressive ? onProgression(key) : onChange(combineFocus(route, key))}>{progressive && key === 'none' ? t.progressiveDefault : label}</button>)}
     </div>
     <div className="route-counts" aria-live="polite" aria-atomic="true">
-      <span className="route-block-label">{t.priorityBlock}</span>
+      <span className="route-block-label">{t.priorityBlock.replace('{days}', blockDays)}</span>
       {['Squat', 'Bench', 'Deadlift'].map(name => {
         const count = days(counts, name);
         const delta = count - days(baseline, name);
@@ -11644,7 +11681,7 @@ export function Onboarding({ onStart, t, syncEntry, onWelcome, onName }) {
       </div>
       <small>{trainingRouteDescription(t, progressive, splitFocus(selectedTrainingFocus).route === 'practical')}</small>
       <TrainingApproachChoice progressive={progressive} value={onboardingTrainingApproach} onChange={setOnboardingTrainingApproach} t={t} />
-      <LiftPriorityChoice athleteLevel={startingProfile.athleteLevel} trainingFocus={selectedTrainingFocus}
+      <LiftPriorityChoice weeklyTrainingDays={weeklyTrainingDays} trainingApproach={onboardingTrainingApproach} athleteLevel={startingProfile.athleteLevel} trainingFocus={selectedTrainingFocus}
         progression={progression} onProgression={setProgression}
         sessions={progressive ? progressiveSessions(startingProfile.athleteLevel, progression) : []}
         onChange={setSelectedTrainingFocus} t={t} />
@@ -11818,7 +11855,7 @@ export function Onboarding({ onStart, t, syncEntry, onWelcome, onName }) {
           fontWeight: 800,
           lineHeight: 1
         }}>
-          {import.meta.env.VITE_APP_VERSION ? `v${import.meta.env.VITE_APP_VERSION}` : 'dev'}
+          {`v${visibleVersion}`}
         </div>
       </div>
 
@@ -17962,7 +17999,7 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
         t={t}
         newsOpen={showWhatsNew}
         shareOpen={Boolean(shareCard)}
-        currentVersion={installedUpdateVersion}
+        currentVersion={visibleVersion}
         updateChannel={updateChannel}
         latestVersion={latestAvailableVersion}
         checkStatus={playInstallation ? playUpdates.status : updateCheckStatus}
@@ -17990,7 +18027,7 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
   <WhatsNewModal
     nested={showAboutUpdates}
     t={t}
-    version={LATEST_WHATS_NEW_VERSION}
+    version={visibleVersion}
     showAfterUpdates={showWhatsNewAfterUpdates}
     onShowAfterUpdatesChange={setShowWhatsNewAfterUpdates}
     onClose={closeWhatsNew}
@@ -18016,12 +18053,12 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
   />
 )}
 
-{playUpdates.notice && <PlayUpdateNotice t={t} dismiss={playUpdates.dismiss} openStore={openUpdateDownload} />}
+{playUpdates.notice && <PlayUpdateNotice t={t} dismiss={playUpdates.dismiss} later={playUpdates.later} openStore={openUpdateDownload} />}
 
 {canCheckGitHubUpdates(updateChannel) && showUpdateAvailable && latestAvailableVersion && (
   <UpdateAvailableModal
     t={t}
-    currentVersion={installedUpdateVersion}
+    currentVersion={visibleVersion}
     updateChannel={updateChannel}
     latestVersion={latestAvailableVersion}
     checkAutomatically={checkForUpdatesAutomatically}

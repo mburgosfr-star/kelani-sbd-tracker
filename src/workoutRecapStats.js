@@ -1,6 +1,15 @@
-import { buildCompletedWorkoutLiftSummaries } from './workoutHistoryStats';
+import { bestGuideSets, guideSessions, isExerciseGuideAvailableForLiftBlock } from './repRecords';
+import { buildCompletedWorkoutLiftSummaries, getAbsoluteWorkoutIndex } from './workoutHistoryStats';
 
-export function workoutRecapStats(workout) {
+function earnedRepRecords(block, done, history, before, variant) {
+  if (!done.length || !history.length || !isExerciseGuideAvailableForLiftBlock(block, variant)) return [];
+  const previous = bestGuideSets(guideSessions(history, block.lift, before));
+  const today = bestGuideSets([{ groups: done.filter(set => !set.weightLimitUnavailable) }]);
+  return today.filter(set => previous.some(old => old.reps === set.reps && old.weight < set.weight));
+}
+
+export function workoutRecapStats(workout, history = [], cycle = 1, variant) {
+  const before = getAbsoluteWorkoutIndex({ cycle, workoutNumber: workout.number });
   const saved = workout.completedSummary;
   const results = saved?.results || (saved?.lift ? [saved] : []);
   const best = key => Object.fromEntries(results.map(r => [r.lift, r[key]]));
@@ -17,9 +26,10 @@ export function workoutRecapStats(workout) {
     const summary = summaries.find(r => r.lift === block.lift);
     const earned = key => Boolean(top && summary && (record['is' + key + 'PR'] ??
       (record['previousBest' + key] != null && summary[key === '1RM' ? 'oneRMToday' : 'e1RMToday'] > record['previousBest' + key])));
-    return { block, top, done, summary, count: done.length, total: sets.length, one: earned('1RM'), estimated: earned('E1RM') };
+    const repRecords = earnedRepRecords(block, done, history, before, workout.benchPressVariant || variant);
+    return { block, top, done, repRecords, summary, count: done.length, total: sets.length, one: earned('1RM'), estimated: earned('E1RM') };
   });
   const sum = key => lifts.reduce((n, item) => n + Number(item[key]), 0);
-  const records = sum('one') + sum('estimated');
+  const records = sum('one') + sum('estimated') + lifts.reduce((n, item) => n + item.repRecords.length, 0);
   return { lifts, records, count: sum('count'), total: sum('total') };
 }

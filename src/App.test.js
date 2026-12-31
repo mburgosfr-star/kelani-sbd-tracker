@@ -2296,7 +2296,7 @@ test.each([
   if (title === 'Progressive SBD Route') {
     expect(screen.queryByRole('combobox', { name: 'Training approach' })).not.toBeInTheDocument();
     expect(screen.getByText(translations.en.progressiveApproachHelp)).toBeVisible();
-    const preview = screen.getByText('Per block').parentElement;
+    const preview = screen.getByText('Per block · 7 days').parentElement;
     fireEvent.click(screen.getByRole('button', { name: 'Bench Priority' }));
     expect(preview).toHaveTextContent(translations.en.progressiveBench);
     expect(preview).toHaveTextContent('3×Bench');
@@ -2306,7 +2306,7 @@ test.each([
     expect(preview).toHaveTextContent('3×+1Deadlift');
     fireEvent.click(screen.getByRole('button', { name: 'Standard' }));
   } else if (focus === 'squatPriority') {
-    const preview = screen.getByText('Per block').parentElement;
+    const preview = screen.getByText('Per block · 7 days').parentElement;
     expect(preview).toHaveTextContent('3×+1Squat');
     expect(preview).toHaveTextContent('1×−1Deadlift');
   }
