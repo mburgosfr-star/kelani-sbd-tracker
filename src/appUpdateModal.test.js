@@ -125,7 +125,7 @@ describe('app update modals', () => {
   });
 });
 
-test('Play dashboard offers a single reminder and dismisses it with Android back', async () => {
+test.each(['dashboard', 'current', 'settings', 'stats', 'all'])('Play shows one reminder on restored %s with Android back support', async restored => {
   const { default: App } = await import('./App');
   const channel = await import('./updateChannel');
   const resolve = vi.spyOn(channel, 'resolveUpdateChannel').mockResolvedValue('play');
@@ -133,7 +133,7 @@ test('Play dashboard offers a single reminder and dismisses it with Android back
   localStorage.clear();
   try {
     localStorage.setItem('language', 'en');
-    localStorage.setItem('kelani-sbd-tracker-navigation-state', JSON.stringify({ screen: 'dashboard', selectedIndex: 0 }));
+    localStorage.setItem('kelani-sbd-tracker-navigation-state', JSON.stringify({ screen: restored, selectedIndex: 0 }));
     const maxes = { Squat: 100, Bench: 75, Deadlift: 125 };
     localStorage.setItem('kel-powerlifting-user-data-v1', JSON.stringify({
       version: 1, trainingModel: 'smart', currentCycle: 1, showWhatsNewAfterUpdates: false,

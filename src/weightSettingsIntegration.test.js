@@ -1,7 +1,7 @@
 import { readProfile } from './workoutPersistence';
 import React from 'react';
 import { render, fireEvent, screen, waitFor } from '@testing-library/react';
-import App, { WeightUnitSection, buildBackupPayload, validateImportedBackup, buildSuggestedMeetPlan } from './App';
+import App, { BodyDataSection, storeImportedBackup, WeightUnitSection, buildBackupPayload, validateImportedBackup, buildSuggestedMeetPlan } from './App';
 import { translations } from './translations';
 import { LEGACY_WEIGHT_ROUNDING, uniformWeightRounding } from './weightRounding';
 const key = 'kel-powerlifting-user-data-v1';
@@ -128,4 +128,51 @@ test('Workout warns when the equipment limit requires more than twelve reps', as
   localStorage.setItem('kelani-sbd-tracker-navigation-state', JSON.stringify({ screen: 'current', selectedIndex: 0 }));
   render(<App />);
   expect(await screen.findByText(translations.en.weightLimitRepCapped, {}, { timeout: 5000 })).toBeVisible();
+});
+
+test.each(['en', 'ca', 'nl'])('body measurements retain kg precision across lb edits and backup restore (%s)', language => {
+  const t = translations[language];
+  const save = vi.fn();
+  const panel = (weightUnit, bodyData) =>
+    <BodyDataSection {...{ t, weightUnit, bodyData }} onSave={save} />;
+  const view = render(panel('lb', { bodyWeight: 80 }));
+  const click = name => fireEvent.click(screen.getByRole('button', { name }));
+  const field = name => screen.getByRole('spinbutton', { name });
+  const enter = (name, value) => fireEvent.change(field(name), { target: { value } });
+  click(t.updateBodyData);
+  expect(field(t.bodyweight)).toHaveAccessibleDescription('lb');
+  enter(t.bodyweight, '177.3');
+  enter(t.bodyFatPercent, '20');
+  enter(t.bodyWaterPercent, '55.5');
+  enter(t.visceralFatRating, '6');
+  enter(t.physiqueRating, '5');
+  click(t.close);
+  const measured = save.mock.calls[0][0];
+  expect(measured.bodyWeight).toBeCloseTo(177.3 * 0.45359237, 7);
+  expect(measured.leanMass).toBeCloseTo(measured.bodyWeight * 0.8, 9);
+  view.rerender(panel('kg', measured));
+  click(t.updateBodyData);
+  expect(field(t.bodyweight)).toHaveAccessibleDescription('kg');
+  expect(field(t.bodyweight)).toHaveAttribute('placeholder', '80.4');
+  enter(t.bodyWaterPercent, '56');
+  click(t.close);
+  const edited = save.mock.calls[1][0];
+  expect(edited).toEqual({ ...measured, bodyWater: 56 });
+  const entry = { ...edited, cycle: 1, workoutNumber: 1, date: '12-1-2030' };
+  const backup = JSON.parse(JSON.stringify(buildBackupPayload({
+    version: 1, weightUnit: 'lb', bodyWeights: [entry], history: [],
+    prs: { Squat: 120, Bench: 90, Deadlift: 150 },
+  })));
+  expect(validateImportedBackup(backup)).toBe(true);
+  sessionStorage.clear();
+  storeImportedBackup(sessionStorage, backup.data);
+  const restored = readProfile(sessionStorage);
+  sessionStorage.clear();
+  expect(restored.weightUnit).toBe('lb');
+  expect(restored.bodyWeights).toEqual([entry]);
+  view.rerender(panel(restored.weightUnit, restored.bodyWeights[0]));
+  click(t.updateBodyData);
+  expect(field(t.bodyweight)).toHaveAttribute('placeholder', '177.3');
+  click(t.close);
+  expect(save).toHaveBeenCalledTimes(2);
 });

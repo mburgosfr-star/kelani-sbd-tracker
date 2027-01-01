@@ -5,6 +5,12 @@
 :root {
   --kelani-button-height: 52px;
   --kelani-button-width: 160px;
+  --kelani-button-radius: 14px;
+  --kelani-secondary-fill: #24211f;
+  --kelani-secondary-edge: #48413b;
+  --kelani-selected-fill: #382519;
+  --kelani-selected-edge: #ff923e;
+  --kelani-selected-ink: #ffb674;
   --kelani-button-font-size: clamp(14px, 3.5623vw, 17.5px);
   --kelani-button-font-weight: 700;
   --kelani-button-font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen', 'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue', sans-serif;
@@ -27,10 +33,10 @@ button {
 /* Named actions and choices share a surface. Contextual controls such as set
    circles keep their own shape and state colors. */
 button:not([data-kelani-button-size='contextual']) {
-  background: var(--kelani-action-fill, #1c1917);
+  background: var(--kelani-action-fill, var(--kelani-secondary-fill));
   color: var(--kelani-action-ink, #fff4e6);
-  border: 1px solid var(--kelani-action-edge, #493e35);
-  border-radius: 14px;
+  border: 1px solid var(--kelani-action-edge, var(--kelani-secondary-edge));
+  border-radius: var(--kelani-button-radius);
   max-inline-size: 100%;
   white-space: normal;
   box-shadow: none;
@@ -104,17 +110,34 @@ button.kelani-settings-card[data-wide] {
 }
 
 button[aria-pressed='true']:not([data-kelani-button-size='contextual']) {
-  --kelani-action-fill: linear-gradient(145deg, #453024, #30221a);
-  --kelani-action-ink: #ffcb9f;
-  --kelani-action-edge: #f59e60;
-  box-shadow: inset 0 -3px 0 #f59e60;
+  --kelani-action-fill: var(--kelani-selected-fill);
+  --kelani-action-ink: var(--kelani-selected-ink);
+  --kelani-action-edge: var(--kelani-selected-edge);
+  box-shadow: inset 0 0 0 1px var(--kelani-action-edge);
 }
 
-button:not([data-kelani-button-size='contextual']):disabled {
-  background: #242322;
-  color: #b5ada7;
-  border-color: #55504c;
-  box-shadow: none;
+/* Keep action states above inline and primary styles. Set circles and calendar
+   dates convey additional status and keep their contextual styling. */
+button:not([data-kelani-button-size='contextual']):disabled,
+.workout-actions button[data-workout-completion-action]:disabled,
+.workout-actions button.workout-share:disabled,
+button.workout-share:disabled:not(.sheet-heading *),
+.about-actions > button:disabled,
+.variant-picker .variant-apply:disabled,
+.month-nav button:disabled {
+  background: #242322 !important;
+  color: #b5ada7 !important;
+  border-color: #55504c !important;
+  box-shadow: none !important;
+  opacity: 1 !important;
+  cursor: not-allowed !important;
+}
+
+.sheet-heading button.workout-share:disabled,
+.record-tabs button:disabled,
+.rest-toggle:disabled {
+  filter: grayscale(1);
+  opacity: .55;
   cursor: not-allowed;
 }
 
@@ -155,6 +178,7 @@ button:enabled:active {
 /* One geometry for named actions, including legacy inline styles.
    Selection rows, tabs, inline labels and workout controls opt out explicitly. */
 button:not([data-kelani-button-size='contextual']):not([data-kelani-button-layout='selection']) {
+  border-radius: var(--kelani-button-radius) !important;
   width: min(100%, var(--kelani-button-width)) !important;
   min-width: 0 !important;
   max-width: 100% !important;
@@ -713,7 +737,7 @@ button.onboarding-route-option {
   color: #fff5e9;
   background: #171412;
   border: 2px solid #51453b;
-  border-radius: 9px;
+  border-radius: var(--kelani-button-radius);
   cursor: pointer;
 }
 
@@ -895,7 +919,7 @@ button.onboarding-route-option:disabled {
   min-height: 58px;
   padding: 7px 4px;
   border: 1px solid #493e35;
-  border-radius: 14px;
+  border-radius: var(--kelani-button-radius);
   background: #1c1917;
   color: #fff;
   font-family: inherit;
@@ -922,7 +946,7 @@ button.onboarding-route-option:disabled {
 .setup-actions > button[data-kelani-button-size] {
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   flex: 1 1 128px; max-width: 100%; gap: 6px; padding: 10px 8px;
-  min-height: 64px; border-radius: 14px; border: 1px solid #493e35;
+  min-height: 64px; border-radius: var(--kelani-button-radius); border: 1px solid #493e35;
   background: #1c1917; color: #fff4e6;
   font-family: inherit; font-weight: 700; font-size: 15px; line-height: 1.25;
   text-align: center; text-wrap: balance; cursor: pointer;
@@ -1129,7 +1153,7 @@ button.onboarding-route-option:disabled {
   min-height: 64px !important;
   margin: 0 !important;
   padding: 9px 4px !important;
-  border-radius: 14px !important;
+  border-radius: var(--kelani-button-radius) !important;
   border: 1px solid #403a35 !important;
   background: #171513 !important;
   color: #f7eade !important;
@@ -1149,12 +1173,7 @@ button.onboarding-route-option:disabled {
   color: #311a0a !important;
 }
 .workout-actions button:is([data-workout-completion-action], .workout-activate):enabled > svg { color: inherit; }
-.workout-actions button[data-workout-completion-action]:disabled {
-  border-color: #3c3733 !important;
-  background: #1c1a18 !important;
-  color: #b9afa6 !important;
-}
-.workout-actions button:disabled > svg { color: #c49975; }
+.workout-actions button:disabled > svg { color: inherit; }
 
 .extra-set-controls {
   display: flex;
@@ -1166,7 +1185,7 @@ button.onboarding-route-option:disabled {
 .extra-warmup-controls {
   display: flex;
   justify-content: center;
-  align-items: center;
+  align-items: stretch;
   gap: 8px;
   min-width: 0;
 }
@@ -1175,9 +1194,9 @@ button.onboarding-route-option:disabled {
   min-height: 44px;
   min-width: 44px;
   padding: 6px 12px;
-  border-radius: 24px;
-  border: 1px solid #55463c;
-  background: #231f1c;
+  border-radius: var(--kelani-button-radius);
+  border: 1px solid var(--kelani-secondary-edge);
+  background: var(--kelani-secondary-fill);
   color: #fff3e5;
   font: inherit;
   font-size: .9rem;
@@ -1362,7 +1381,7 @@ button.dashboard-workout-action[data-kelani-button-size] {
   min-height: 48px;
   padding: 10px 40px;
   border: 1px solid var(--kelani-primary-edge);
-  border-radius: 24px;
+  border-radius: var(--kelani-button-radius);
   background: var(--kelani-primary-fill);
   color: var(--kelani-primary-ink);
   font: 700 16px/1.3 var(--kelani-button-font-family);
@@ -1686,8 +1705,15 @@ button.dashboard-workout-action[data-kelani-button-size] {
 .library-back { display: flex; align-items: center; gap: 6px; }
 .library-back span { font-size: 1.8rem; line-height: 1; }
 .library-filter { color: #cabbaf; font-size: .92rem; font-variant-numeric: tabular-nums; }
-.library-filter button { border-radius: 24px; padding: 0 16px; border: 1px solid #755032; }
-.library-filter button[aria-pressed=true] { background: #ff913d; color: #160c05; }
+.library-filter button {
+  min-width: 0;
+  border-radius: var(--kelani-button-radius);
+  padding: 6px 12px;
+  border: 1px solid var(--kelani-secondary-edge);
+  color: #fff4e6;
+  background: var(--kelani-secondary-fill);
+}
+
 .library-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 24px; }
 .library-list .exercise-option { padding-block: 9px; }
 .library-list .exercise-choice { min-width: 0; }
@@ -1771,7 +1797,7 @@ strong + .route-options { margin-top: 9px; }
 .route-options button[data-kelani-button-size] {
   min-height: 46px;
   min-width: 0;
-  border-radius: 13px;
+  border-radius: var(--kelani-button-radius);
   padding: 8px 5px;
   border: 1px solid #48413b;
   background: #24211f;
@@ -1780,11 +1806,13 @@ strong + .route-options { margin-top: 9px; }
   overflow-wrap: anywhere !important;
   cursor: pointer;
 }
-.route-options button[aria-pressed=true] {
-  background: #382519;
-  color: #ffb674;
-  border-color: #ff923e;
-  box-shadow: inset 0 0 0 1px #ff923e;
+.route-options button[aria-pressed=true],
+.library-filter button[aria-pressed=true],
+.variant-picker button[aria-pressed=true] {
+  background: var(--kelani-selected-fill);
+  color: var(--kelani-selected-ink);
+  border-color: var(--kelani-selected-edge);
+  box-shadow: inset 0 0 0 1px var(--kelani-selected-edge);
 }
 .route-counts {
   margin-top: 10px;
@@ -1886,11 +1914,26 @@ strong + .route-options { margin-top: 9px; }
   max-width: 100%;
 }
 .sheet-overlay [data-adaptive-dialog] button:not([data-kelani-button-size=contextual]) {
-  border-radius: 14px !important;
+  border-radius: var(--kelani-button-radius) !important;
 }
-.sheet-overlay .kelani-button-grid:not(.workout-options):not(.backup-actions) > button:not([data-kelani-button-size=contextual],[data-kelani-button-layout=selection]) {
+.kelani-button-grid:not(.workout-options):not(.backup-actions) > button:not([data-kelani-button-size=contextual]) {
   --kelani-button-width: 100%;
+  overflow-wrap: anywhere !important;
 }
+
+button.settings-panel-link {
+  --kelani-button-width: 100%;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+  text-align: start;
+  --kelani-action-fill: linear-gradient(110deg, #312219, #231c18);
+  --kelani-action-edge: #775035;
+}
+.settings-panel-link svg { color: #ffac63; }
+.settings-panel-link span { overflow-wrap: anywhere; }
 .kelani-button-grid.confirmation-actions {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
@@ -2033,7 +2076,7 @@ strong + .route-options { margin-top: 9px; }
   min-height: 50px;
   padding: 10px;
   border: 1px solid #51463e;
-  border-radius: 13px;
+  border-radius: var(--kelani-button-radius);
   background: #25211f;
   color: #fff6eb;
   font: inherit;
@@ -2059,7 +2102,7 @@ strong + .route-options { margin-top: 9px; }
   min-height: 48px;
   padding: 10px 6px;
   border: 1px solid #51463e;
-  border-radius: 13px;
+  border-radius: var(--kelani-button-radius);
   background: #25211f;
   color: #fff6eb;
   font: inherit;
@@ -2197,12 +2240,12 @@ strong + .route-options { margin-top: 9px; }
 .workout-correction input { text-align: center; }
 .workout-correction [role=alert] { color: #ff947c; }
 .workout-correction footer { margin-top: 12px; }
-.workout-correction button[type=submit] { background: #ff9748; color: #271404; }
+.workout-correction button[type=submit]:enabled { background: var(--kelani-primary-fill); color: var(--kelani-primary-ink); }
 
 .workout-correction footer button[type=submit] {
   flex: 1 1 100%;
   width: 100%;
-  border-radius: 99px !important;
+  border-radius: var(--kelani-button-radius) !important;
   min-height: 50px;
 }
 
@@ -2419,7 +2462,6 @@ strong + .route-options { margin-top: 9px; }
   display: grid; place-items: center; border: 0; box-shadow: none;
 }
 .sheet-heading button.workout-share svg { width: 22px; height: 22px; }
-.sheet-heading button.workout-share:disabled { opacity: .4; }
 /* Keep the last record clear of the navigation on shorter displays. */
 @media (max-height: 850px) {
   .training-achievements { gap: 4px; }
@@ -2434,7 +2476,7 @@ strong + .route-options { margin-top: 9px; }
   padding: 8px;
   background: #30251d;
   border: 1px solid #674830;
-  border-radius: 14px;
+  border-radius: var(--kelani-button-radius);
   font-size: 14px;
   line-height: 1.25;
 }
@@ -2488,7 +2530,7 @@ strong + .route-options { margin-top: 9px; }
   border-radius: 12px; background: #272320; border: 1px solid #66594f;
   min-height: 46px; padding: 10px 12px; font: inherit; color: #fff5ea;
 }
-.variant-picker button, .variant-open { width: 100%; font-weight: 600; }
+.variant-picker button, .variant-open { width: 100%; font-weight: 600; border-radius: var(--kelani-button-radius); }
 .focus-content .variant-open {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
@@ -2508,12 +2550,11 @@ strong + .route-options { margin-top: 9px; }
 .variant-picker button[data-kelani-button-size] { min-height: 48px; text-align: left; }
 .variant-picker button.variant-apply { text-align: center; }
 .variant-picker button[aria-pressed=false] small { color: #c8bcb2; }
-.variant-picker button[aria-pressed=true] { border-color: #ff903d; color: #ffaf69; }
+
 .variant-picker small { display: block; font-weight: 400; margin-top: 4px; }
 .variant-picker label { display: grid; grid-template-columns: 1fr minmax(0, 34%) auto; align-items: center; gap: 8px; }
 .variant-picker input { min-width: 0; text-align: right; }
-.variant-picker .variant-apply:enabled { color: #241306; background: #ff9949; }
-.variant-picker .variant-apply:disabled { opacity: .6; }
+.variant-picker .variant-apply:enabled { color: var(--kelani-primary-ink); background: var(--kelani-primary-fill); border-color: var(--kelani-primary-edge); }
 
 .completion-volume {
   width: 100%;
@@ -2553,7 +2594,7 @@ strong + .route-options { margin-top: 9px; }
   font-weight: 650;
   cursor: pointer;
 }
-.workout-share:active { background: #39291e; border-radius: 10px; }
+.workout-share:active { background: #39291e; }
 
 .rest-countdown {
   container-type: inline-size;
@@ -2666,7 +2707,7 @@ strong + .route-options { margin-top: 9px; }
   min-height: 68px;
   padding: 10px 4px;
   border: 1px solid #403a35;
-  border-radius: 14px;
+  border-radius: var(--kelani-button-radius);
   background: #171513;
   box-shadow: none;
   color: #f7eade;
@@ -2867,7 +2908,7 @@ strong + .route-options { margin-top: 9px; }
   min-height: 52px;
   padding: 10px 14px;
   border: 1px solid #995b32;
-  border-radius: 14px;
+  border-radius: var(--kelani-button-radius);
   background: #291d15;
   color: #ffac68;
   font-weight: 700;

@@ -115,3 +115,43 @@ test('correcting a Monday session to Sunday fills a missed week in statistics, m
     expect(screen.queryByRole('button', { name: medal })).toBeNull();
   } finally { vi.useRealTimers(); }
 });
+
+test.each(['nl','en','ca'])('records and share cards agree across unit switches (%s)', language => {
+  const previous = localStorage.getItem('language');
+  localStorage.setItem('language', language);
+  try {
+    const t = translations[language];
+    const best1RMs = { Squat: 120, Bench: 90, Deadlift: 160 };
+    const bestE1RMs = { Squat: 125.554, Bench: 95.25, Deadlift: 169 };
+    const dashboard = {
+      lifts: Object.fromEntries(Object.keys(best1RMs).map(lift =>
+        [lift, { oneRM: best1RMs[lift], e1RM: bestE1RMs[lift] }])),
+      total: { oneRM: 370, e1RM: 389.804 },
+    };
+    const stats = weightUnit => <StatsScreen {...{ history, best1RMs, bestE1RMs, t, weightUnit }}
+      bodyWeights={[]} currentCycle={2} currentIndex={1} activescreen="achievements" />;
+    const view = render(stats('kg'));
+    for (const weightUnit of ['kg', 'lb', 'kg']) {
+      view.rerender(stats(weightUnit));
+      const local = n => language === 'en' ? n : n.replace('.', ',');
+      const numbers = (weightUnit === 'kg'
+        ? ['120','125.55','90','95.25','160','169','370','389.8']
+        : ['264.55','276.8','198.42','209.99','352.74','372.58','815.71','859.37']).map(local);
+      const expected = numbers.map(n => n + ' ' + weightUnit);
+      const cells = within(screen.getByRole('table')).getAllByRole('cell');
+      expect(cells.map(cell => cell.textContent)).toEqual(expected);
+      const card = buildAchievementCard({ t, weightUnit, dashboard });
+      expect(card.dashboardSummary.tiles.flatMap(tile => tile.values)).toEqual(expected);
+      const table = buildAchievementCard({ t, weightUnit, kind: 'repTable',
+        repTable: { rows: [{ reps: 1, ...best1RMs, Total: 370 }] } });
+      expect(table.rows[0].values).toEqual(numbers.filter((_, i) => i % 2 === 0));
+      const pr = buildAchievementCard({ t, weightUnit, kind: 'repRecord',
+        repRecord: { lift: 'Squat', weight: 120, benchmark: 117.5, reps: 3 } });
+      expect(pr.rows[0].value).toBe('3 × ' + expected[0]);
+      expect(pr.rows[0].gain).toBe('+' + local(weightUnit === 'kg' ? '2.5' : '5.51') + ' ' + weightUnit);
+    }
+  } finally {
+    if (previous == null) localStorage.removeItem('language');
+    else localStorage.setItem('language', previous);
+  }
+});

@@ -1488,32 +1488,33 @@ test('lift priority syncs separately from route and clearing it propagates', asy
   expect(phone.read()).toMatchObject({ trainingFocus: 'practical', liftPriority: 'none' });
 });
 
-test('a saved workout correction syncs both ways but parallel corrections need review', async () => {
+async function editSquat(device, weight) {
   const { correctWorkout } = await import('./workoutCorrection');
+  const profile = device.read();
+  const original = profile.history[0].workoutSnapshot;
+  const blocks = JSON.parse(JSON.stringify(original.lifts));
+  blocks[0].sets[0].weight = weight;
+  const { history, prs, oneRMs } = await correctWorkout({ ...profile, original, blocks,
+    key: '1:1', notes: { 'lift:Squat:standard': 'test' } });
+  device.save({ history, prs, oneRMs });
+}
+
+test('a saved workout correction syncs both ways but parallel corrections need review', async () => {
   const { devices: [phone, web, other] } = await connectThreeDevices();
-  async function edit(device, weight) {
-    const profile = device.read();
-    const original = profile.history[0].workoutSnapshot;
-    const blocks = JSON.parse(JSON.stringify(original.lifts));
-    blocks[0].sets[0].weight = weight;
-    const { history, prs, oneRMs } = await correctWorkout({ ...profile, original, blocks,
-      key: '1:1', notes: { 'lift:Squat:standard': 'test' } });
-    device.save({ history, prs, oneRMs });
-  }
   const started = { ...workoutSnapshot, completed: false, number: 2 };
   web.save({ inProgress: { currentCycle: 1, currentIndex: 1, workouts: [workoutSnapshot, started] } });
-  await edit(phone, 135);
+  await editSquat(phone, 135);
   await phone.sync();
   await web.sync();
   expect(web.read().oneRMs.Squat).toBe(135);
   expect(web.read().history[1].workoutSnapshot.exerciseNotes['lift:Squat:standard']).toBe('test');
   expect(web.read().inProgress.workouts).toEqual([web.read().history[0].workoutSnapshot, started]);
-  await edit(web, 115);
+  await editSquat(web, 115);
   await web.sync();
   await phone.sync();
   expect(phone.read().oneRMs.Squat).toBe(115);
   expect(phone.read().prs.Squat).toBeCloseTo(126.5);
-  await edit(other, 120);
+  await editSquat(other, 120);
   expect(await other.sync()).toBe('merge-conflict');
 });
 
@@ -1865,3 +1866,152 @@ test.each([1, 2])('parallel offline date corrections require review after restar
   expect(dateOf(resumed.read())).toBe('26-11-2025');
   expect(dateOf((await service.readInitialProfile()).profile)).toBe('27-11-2025');
 });
+
+test.each([true, false])('offline load corrections survive stale reconnect and lost response (stale first: %s)', async staleFirst => {
+  const { service, devices: [phone, web, tablet] } = await connectThreeDevices();
+  await editSquat(phone, 135);
+  await phone.sync();
+  await web.sync();
+  await tablet.sync();
+  await editSquat(phone, 125);
+  await editSquat(phone, 115);
+  web.save({ restTimeSeconds: 180, restDurations: { work: 180 } });
+  if (staleFirst) await web.sync();
+  const resumed = phone.restart();
+  const replace = service.replaceInitialProfile;
+  resumed.options.service.replaceInitialProfile = async (...args) => {
+    expect((await replace(...args)).applied).toBe(true);
+    throw new TypeError('Lost response');
+  };
+  await expect(resumed.sync()).rejects.toThrow('Lost response');
+  const reopened = resumed.restart();
+  reopened.options.service.replaceInitialProfile = replace;
+  await web.sync();
+  await reopened.sync();
+  await tablet.sync();
+  for (const device of [web, reopened, tablet]) {
+    const saved = device.restart().read();
+    expect(saved.restDurations.work).toBe(180);
+    expect(saved.restTimeSeconds).toBe(device === web ? 180 : device === reopened ? 480 : undefined);
+    expect(saved.history).toHaveLength(2);
+    expect(saved.oneRMs.Squat).toBe(115);
+    expect(saved.prs.Squat).toBeCloseTo(126.5);
+    expect(calculatePrsFromHistory(saved.history).Squat).toBeCloseTo(126.5);
+    for (const row of saved.history) {
+      expect(row.workoutSnapshot.lifts[0].sets[0].weight).toBe(115);
+      expect(row.workoutSnapshot.lifts[1].sets[0].weight).toBe(50);
+    }
+  }
+});
+
+test.each(['account', 'device'])('conflicting load edits respect the %s choice and allow a later correction', async side => {
+  const { devices: [phone, web, tablet] } = await connectThreeDevices();
+  await editSquat(phone, 140);
+  await editSquat(web, 110);
+  await phone.sync();
+  const review = vi.fn();
+  expect(await web.sync({ onMergeConflict: review })).toBe('merge-conflict');
+  expect(web.read().oneRMs.Squat).toBe(110);
+  expect(phone.read().oneRMs.Squat).toBe(140);
+  await resolveProfileSyncRecords({ ...web.options, expected: review.mock.lastCall[1],
+    choices: { workouts: { '1:1': side } } });
+  const selected = side === 'account' ? 140 : 110;
+  for (const device of [phone, web, tablet]) {
+    await device.sync();
+    expect(device.read().oneRMs.Squat).toBe(selected);
+    expect(device.read().prs.Squat).toBeCloseTo(selected * 1.1);
+  }
+  await editSquat(tablet, 120);
+  await tablet.sync();
+  for (const device of [phone, web, tablet]) {
+    await device.sync();
+    const profile = device.restart().read();
+    expect(profile.oneRMs.Squat).toBe(120);
+    expect(profile.prs.Squat).toBeCloseTo(132);
+    expect(profile.history[0].workoutSnapshot.lifts[0].sets[0].weight).toBe(120);
+  }
+});
+
+test('offline rest duration survives restart and can be reverted without editing history', async () => {
+  const { service, devices: [phone, web] } = await connectThreeDevices();
+  const before = phone.read();
+  phone.save({ restDurations: { ...before.restDurations, work: 270 } });
+  service.readInitialProfile.mockRejectedValueOnce(new TypeError('Offline'));
+  await expect(phone.sync({ automatic: true })).rejects.toThrow('Offline');
+  const resumed = phone.restart();
+  expect(resumed.read().restDurations.work).toBe(270);
+  expect(web.read().restDurations.work).toBe(240);
+  await resumed.sync({ automatic: true });
+  await web.sync();
+  expect(web.read().restDurations.work).toBe(270);
+  resumed.save({ restDurations: before.restDurations });
+  await resumed.sync();
+  await web.sync();
+  for (const device of [resumed, web]) {
+    const saved = device.restart().read();
+    expect(saved.restDurations).toEqual(before.restDurations);
+    expect(saved.history).toEqual(before.history);
+    expect(saved.oneRMs).toEqual(before.oneRMs);
+    expect(saved.prs).toEqual(before.prs);
+  }
+});
+
+test('offline restart reaches a green sync status without opening the account after a failed reconnect', async () => {
+  const account = 'fixture-account';
+  const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+  const credential = JSON.stringify({ account, email: fixtureEmail, refreshToken: 'first-refresh' });
+  vi.stubGlobal('kelaniDesktop', { profileSyncCredential: {
+    loadCredential: async () => ({ credential }), saveCredential: vi.fn(),
+  } });
+  try {
+    localStorage.setItem('language', 'en');
+    replaceProfile(localStorage, fixture);
+    localStorage.setItem('kelani-profile-sync-v1', JSON.stringify({ enabled: true, account }));
+    const service = { ...sharedSyncService(), progressPriority: true,
+      refreshSession: vi.fn(async () => ({ account, token: 'access', refreshToken: 'rotated' }))
+        .mockRejectedValueOnce(new TypeError('Failed to fetch')),
+    };
+    render(<App syncService={service} />);
+    const header = within(await screen.findByTestId('app-header', {}, { timeout: 3500 }));
+    expect(header.getByRole('button', { name: translations.en.profileSyncShort })).toHaveAttribute('data-neutral');
+    online.mockReturnValue(true);
+    fireEvent(window, new Event('online'));
+    await header.findByRole('button', { name: translations.en.profileSyncHealthy }, { timeout: 5500 });
+    expect(service.refreshSession).toHaveBeenCalledTimes(2);
+    expect(service.seedInitialProfile).toHaveBeenCalledTimes(1);
+
+    // Stay signed in, lose connectivity again and miss the online event.
+    online.mockReturnValue(false);
+    fireEvent(window, new Event('offline'));
+    expect(header.getByRole('button', { name: translations.en.profileSyncShort })).toHaveAttribute('data-neutral');
+    const reads = service.readInitialProfile.mock.calls.length;
+    online.mockReturnValue(true);
+    await header.findByRole('button', { name: translations.en.profileSyncHealthy }, { timeout: 4500 });
+    expect(service.readInitialProfile.mock.calls.length).toBeGreaterThan(reads);
+
+    // Android may resume without a WebView visibility or focus event.
+    online.mockReturnValue(false);
+    fireEvent(window, new Event('offline'));
+    const beforeResume = service.readInitialProfile.mock.calls.length;
+    online.mockReturnValue(true);
+    fireEvent(window, new Event('kelani-app-resumed'));
+    await header.findByRole('button', { name: translations.en.profileSyncHealthy });
+    expect(service.readInitialProfile).toHaveBeenCalledTimes(beforeResume + 1);
+
+    // The session is healthy but the first profile read after reconnect fails.
+    // Retry the read without signing in again or repeating the initial upload.
+    online.mockReturnValue(false);
+    fireEvent(window, new Event('offline'));
+    service.readInitialProfile.mockRejectedValueOnce(Object.assign(new Error('Unavailable'), { status: 503 }));
+    online.mockReturnValue(true);
+    fireEvent(window, new Event('online'));
+    await header.findByRole('button', { name: translations.en.profileSyncError });
+    await header.findByRole('button', { name: translations.en.profileSyncHealthy }, { timeout: 4500 });
+    expect(service.refreshSession).toHaveBeenCalledTimes(2);
+    expect(service.seedInitialProfile).toHaveBeenCalledTimes(1);
+  } finally {
+    cleanup();
+    online.mockRestore();
+    vi.unstubAllGlobals();
+  }
+}, 21000);

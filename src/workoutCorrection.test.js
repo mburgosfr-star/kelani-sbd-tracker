@@ -256,3 +256,79 @@ test.each([[110, 120, false], [125, 115, true]])(
     check(JSON.parse(JSON.stringify(result.history)), earned);
   }
 );
+
+test('retyping the displayed pounds while correcting reps keeps the original kilograms', async () => {
+  const t = translations.en;
+  const save = vi.fn(() => true);
+  render(<WorkoutCorrectionSheet {...params} t={t} slot="1:1" unit="lb" onSave={save} label={b => b.lift} />);
+  fireEvent.click(screen.getByText(t.correctWorkout));
+  const input = screen.getByLabelText('Squat 1 ' + t.weight);
+  expect(input.value).toBe('330.69');
+  fireEvent.change(input, { target: { value: '330,69' } });
+  fireEvent.change(screen.getByLabelText('Squat 1 ' + t.reps), { target: { value: '3' } });
+  fireEvent.click(screen.getByText(t.save));
+  await waitFor(() => expect(save).toHaveBeenCalledOnce());
+  const result = save.mock.calls[0][0];
+  expect(result.oneRMs.Squat).toBe(150);
+  expect(result.history[0].workoutSnapshot.lifts[0].sets[0]).toMatchObject({ weight: 150, reps: 3 });
+});
+
+test.each([80, 160])('correcting to %i kg updates records and sharing without counting failed sets', async weight => {
+  const blocks = [{ lift: 'Squat', sets: [{ ...set, weight }, original.lifts[0].sets[1]] }, original.lifts[1]];
+  // History-only statistics need the baseline as a row, not just a recap field.
+  const seed = { seedMax: true, lift: 'Squat', cycle: 1, workoutNumber: 0, topWeight: 90, e1rm: 95 };
+  const result = await correctWorkout({ ...params, history: [seed, ...history], blocks });
+  const entries = JSON.parse(JSON.stringify(result.history));
+  const workout = entries.find(row => !row.seedMax).workoutSnapshot;
+  expect(result.oneRMs.Squat).toBe(Math.max(90, weight));
+  expect(result.prs.Squat).toBe(Math.max(95, weight));
+  expect(calculatePrsFromHistory(entries).Squat).toBe(result.prs.Squat);
+  const recap = workoutRecapStats(workout, entries, 1);
+  expect(recap.lifts[0]).toMatchObject({ count: 1, one: weight > 90, estimated: weight > 95 });
+  const card = buildAchievementCard({ kind: 'recap', workout, history: entries, cycle: 1,
+    t: translations.en, stats: { session: { lifts: weight + 60, accessories: 0, total: weight + 60 } } });
+  expect(card.rows[0].value).toContain(weight + ' kg');
+  expect(card.rows[0].value).not.toContain('200 kg');
+  expect(card.rows[0].value.includes('★')).toBe(weight > 95);
+});
+
+test.each(['en', 'nl', 'ca'])('workout and rest edits are discarded on every dismissal in %s', language => {
+  const t = translations[language];
+  for (const rest of [false, true]) {
+    const data = rest ? restParams() : params;
+    const save = vi.fn();
+    const view = render(<WorkoutCorrectionSheet {...data} rest={rest} slot={data.key} language={language}
+      label={b => b.lift} unit="kg" onSave={save} t={t} />);
+    const open = screen.getByText(rest ? t.correctRestDay : t.correctWorkout);
+    for (const close of ['x', 'escape', 'android', 'outside']) {
+      fireEvent.click(open);
+      const button = screen.getByRole('button', { name: t.save });
+      expect(button).toBeDisabled();
+      if (!rest) {
+        const input = screen.getByLabelText('Squat 1 ' + t.weight);
+        expect(input.value).toBe('150');
+        fireEvent.change(input, { target: { value: '125' } });
+        expect(button).toBeEnabled();
+        fireEvent.change(input, { target: { value: '150,0' } });
+        expect(button).toBeDisabled();
+        const note = screen.getAllByLabelText(t.exerciseNote)[0];
+        expect(note.value).toBe('');
+        fireEvent.change(note, { target: { value: 'Test' } });
+        expect(button).toBeEnabled();
+        fireEvent.change(note, { target: { value: '' } });
+        expect(button).toBeDisabled();
+        fireEvent.change(input, { target: { value: '125' } });
+        fireEvent.change(note, { target: { value: 'Discard' } });
+      }
+      fireEvent.click(screen.getByText(t.restYesterday));
+      expect(button).toBeEnabled();
+      if (close === 'x') fireEvent.click(screen.getByRole('button', { name: t.cancel }));
+      if (close === 'escape') fireEvent.keyDown(document, { key: 'Escape' });
+      if (close === 'android') fireEvent(window, new Event('kelani-data-back', { cancelable: true }));
+      if (close === 'outside') fireEvent.click(screen.getByRole('dialog'), { clientY: -10 });
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(save).not.toHaveBeenCalled();
+    }
+    view.unmount();
+  }
+});

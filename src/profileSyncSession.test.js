@@ -1,4 +1,5 @@
 import {
+  watchRememberedProfile,
   isInvalidProfileSyncSession, refreshProfileSyncSession, restoreProfileSyncSession, saveProfileSyncSession,
 } from './profileSyncSession';
 
@@ -86,4 +87,96 @@ test('opening the account during reconnect shares one refresh token rotation', a
   expect(automatic).toEqual(manual);
   expect(service.refreshSession).toHaveBeenCalledTimes(1);
   expect(JSON.parse((await store.loadCredential()).credential).refreshToken).toBe(refreshed.refreshToken);
+});
+
+describe('automatic sign-in after an offline restart', () => {
+  let stop;
+  afterEach(() => {
+    stop?.();
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  async function setup() {
+    vi.useFakeTimers();
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    const store = credentialStore();
+    await saveProfileSyncSession(store, previous);
+    const service = { refreshSession: vi.fn(async () => refreshed) };
+    const storage = { getItem: vi.fn(() => JSON.stringify({ enabled: true, account: previous.account })) };
+    const onRestore = vi.fn();
+    const onFailure = vi.fn();
+    stop = watchRememberedProfile({ storage, store, service, onRestore, onFailure });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(store.loadCredential).not.toHaveBeenCalled();
+    online.mockReturnValue(true);
+    return { service, storage, onRestore, onFailure };
+  }
+
+  test('recovers immediately on reconnect, even with simultaneous focus', async () => {
+    const { service, onRestore } = await setup();
+    window.dispatchEvent(new Event('online'));
+    window.dispatchEvent(new Event('focus'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(onRestore).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(service.refreshSession).toHaveBeenCalledTimes(1);
+  });
+
+  test('native resume restores a hidden offline start without a browser event', async () => {
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    const { service, onRestore } = await setup();
+    await vi.advanceTimersByTimeAsync(30000);
+    expect(service.refreshSession).not.toHaveBeenCalled();
+    hidden.mockReturnValue(false);
+    window.dispatchEvent(new Event('kelani-app-resumed'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(onRestore).toHaveBeenCalledOnce();
+    window.dispatchEvent(new Event('kelani-app-resumed'));
+    await vi.advanceTimersByTimeAsync(30000);
+    expect(service.refreshSession).toHaveBeenCalledOnce();
+  });
+
+  test('an online signal during a failed refresh gives one immediate retry', async () => {
+    const { service, onRestore } = await setup();
+    let fail;
+    service.refreshSession.mockReturnValueOnce(new Promise((_, reject) => { fail = reject; }));
+    window.dispatchEvent(new Event('online'));
+    await vi.advanceTimersByTimeAsync(0);
+    window.dispatchEvent(new Event('online'));
+    window.dispatchEvent(new Event('online'));
+    expect(service.refreshSession).toHaveBeenCalledOnce();
+    fail(new TypeError('offline'));
+    await vi.advanceTimersByTimeAsync(1);
+    expect(onRestore).toHaveBeenCalledOnce();
+    expect(service.refreshSession).toHaveBeenCalledTimes(2);
+  });
+
+  test('detects missed online events and retries an early network failure without a tap', async () => {
+    const { service, onRestore, onFailure } = await setup();
+    service.refreshSession.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await vi.advanceTimersByTimeAsync(5999);
+    expect(service.refreshSession).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(onRestore).toHaveBeenCalledTimes(1);
+    expect(onFailure).not.toHaveBeenCalled();
+  });
+
+  test('does not retry expired credentials on a timer', async () => {
+    const { service, onFailure } = await setup();
+    service.refreshSession.mockRejectedValueOnce({ code: 'session_expired', status: 401 });
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(service.refreshSession).toHaveBeenCalledTimes(1);
+    expect(onFailure).toHaveBeenCalledTimes(1);
+  });
+
+  test('turning sync off cancels the pending retry', async () => {
+    const { service, storage, onRestore } = await setup();
+    service.refreshSession.mockRejectedValueOnce({ status: 503 });
+    await vi.advanceTimersByTimeAsync(3000);
+    storage.getItem.mockReturnValue(null);
+    await vi.advanceTimersByTimeAsync(30000);
+    expect(service.refreshSession).toHaveBeenCalledTimes(1);
+    expect(onRestore).not.toHaveBeenCalled();
+  });
 });

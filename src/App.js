@@ -34,7 +34,7 @@ import { getBackupHistoryIO, writeVerifiedNativeBackup } from './backupHistorySt
 import BackupHistoryModal from './BackupHistoryModal';
 import ProfileSyncSection from './ProfileSyncSection';
 import { browserCredentialStore } from './browserSyncCredential';
-import { PROFILE_SYNC_PREFERENCE_KEY, readProfileSyncPreference, restoreProfileSyncSession, refreshProfileSyncSession } from './profileSyncSession';
+import { PROFILE_SYNC_PREFERENCE_KEY, readProfileSyncPreference, watchRememberedProfile, temporarySyncFailure, refreshProfileSyncSession } from './profileSyncSession';
 import { getProfileSyncErrorKey, PROFILE_SYNC_RECOVERY_KEY, synchronizeInitialProfile } from './initialProfileSync';
 import { responsiveFontSize } from './responsiveTypography';
 import { getDesktopBridge, isDesktopRuntime, DESKTOP_AUTOMATIC_BACKUP_PATH } from './desktopRuntime';
@@ -2363,7 +2363,7 @@ export function workoutCompletionButtonStyle({ enabled = true, active = false } 
     fontSize: RESPONSIVE_WORKOUT_UI.textFontSize,
     fontWeight: 700,
     ...(isActive ? actionButtonColors('primary') : {}),
-    borderRadius: 8,
+    borderRadius: 'var(--kelani-button-radius)',
     cursor: enabled ? 'pointer' : 'not-allowed',
     margin: '14px auto 0',
     opacity: 1,
@@ -4295,11 +4295,12 @@ export function WhatsNewModal({
   onClose,
 }) {
   const items = [
-    t.whatsNewRepRecordsItem,
-    t.whatsNewTimerAudioItem,
-    t.whatsNewBlockDurationItem,
-    t.whatsNewPlayReminderItem,
-    t.whatsNewSyncRetryItem,
+    t.whatsNewAutoReconnectItem,
+    t.whatsNewPlayCheckItem,
+    t.whatsNewStartingWeightsItem,
+    t.whatsNewPlateLoadItem,
+    t.whatsNewSoundControlsItem,
+    t.whatsNewCorrectionWeightItem,
   ];
 
   return (
@@ -4590,7 +4591,7 @@ function modalActionButtonStyle(variant = 'secondary') {
     fontSize: RESPONSIVE_SETTINGS_UI.buttonFontSize,
     fontWeight: 800,
     ...actionButtonColors(variant),
-    borderRadius: 8,
+    borderRadius: 'var(--kelani-button-radius)',
     cursor: 'pointer',
     boxSizing: 'border-box'
   };
@@ -4877,7 +4878,7 @@ export function DataSection({ t, importOnly = false, triggerOnly = false, welcom
             padding: '11px 8px',
             fontSize: 14,
             fontWeight: 800,
-            borderRadius: 6,
+            borderRadius: 'var(--kelani-button-radius)',
             cursor: 'pointer',
             whiteSpace: 'normal',
             overflowWrap: 'anywhere',
@@ -5111,7 +5112,7 @@ function SupportActionButton({ children, onClick, compact = false }) {
         padding: '9px 11px',
         fontSize: RESPONSIVE_SETTINGS_UI.buttonFontSize,
         fontWeight: 800,
-        borderRadius: 8,
+        borderRadius: 'var(--kelani-button-radius)',
         cursor: 'pointer',
         minHeight: RESPONSIVE_SETTINGS_UI.buttonMinHeight,
         width: compact ? 'fit-content' : '100%',
@@ -5618,28 +5619,40 @@ export function RestSoundOutput({ t, plugin = RestTimerAlarm }) {
     }
   }
 
-  return <div style={{ margin: '12px 0' }}>
-    <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-      {t.restSoundOutput}
-      <select className="rest-duration-select" value={output} disabled={!output || saving}
-        onChange={event => changeOutput(event.target.value)} aria-describedby="rest-output-hint">
-        {!output && <option value="">…</option>}
-        <option value="alarm">{t.restSoundAlarm}</option>
-        <option value="media">{t.restSoundMedia}</option>
-      </select>
-    </label>
-    <div id="rest-output-hint" style={{ color: THEME.muted, fontSize: 14, marginTop: 6 }}>
+  const hintId = React.useId();
+  return <div style={{ marginBottom: 14 }}>
+    <h4>{t.restSoundOutput}</h4>
+    <div className="route-options" role="group" aria-label={t.restSoundOutput}>
+      {['alarm', 'media'].map(value => (
+        <button key={value} type="button" data-kelani-button-size="contextual"
+          style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7 }}
+          aria-pressed={output === value} disabled={!output || saving}
+          aria-describedby={output === value ? hintId : undefined}
+          onClick={() => { if (output !== value) changeOutput(value); }}>
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            {value === 'alarm'
+              ? <path d="M6 9a6 6 0 0 1 12 0c0 5 2 6 2 8H4c0-2 2-3 2-8M10 20q2 3 4 0" />
+              : <path d="M3 16v-4a9 9 0 0 1 18 0v4M3 14h4v7H5a2 2 0 0 1-2-2zM21 14h-4v7h2a2 2 0 0 0 2-2z" />}
+          </svg>
+          {value === 'alarm' ? t.restSoundAlarm : t.restSoundMedia}
+        </button>
+      ))}
+    </div>
+    <div id={hintId} aria-live="polite" style={{ color: THEME.muted, fontSize: 14, marginTop: 6 }}>
       {output && (output === 'media' ? t.restSoundMediaHint : t.restSoundAlarmHint)}
     </div>
     {error && <div role="alert">{t.restSoundError}</div>}
   </div>;
 }
 
-function RestDurationSection({ t, values, onChange }) {
+export function RestDurationSection({ t, values, onChange,
+  soundPlugin = Capacitor.getPlatform() === 'android' ? RestTimerAlarm : null }) {
   const [open, setOpen] = useState(false);
   return <>
     <SettingsCard label={t.restTimerSettings} onAction={() => setOpen(true)} />
     {open && <SettingsModal closeLabel={t.close} title={t.restTimerSettings} onClose={() => setOpen(false)}>
+      {soundPlugin && <RestSoundOutput t={t} plugin={soundPlugin} />}
       <h4>{t.restDurationTitle}</h4>
       {Object.keys(REST_DURATION_DEFAULTS).map(key => <label key={key} style={{display:'flex', alignItems:'center', justifyContent:'space-between', gap:8, marginBottom:6}}>
         {t['restDuration_' + key]}
@@ -5650,10 +5663,21 @@ function RestDurationSection({ t, values, onChange }) {
           {REST_DURATION_CHOICES.map(n => <option value={n} key={n}>{Math.floor(n / 60)}:{String(n % 60).padStart(2, '0')}</option>)}
         </select>
       </label>)}
-      {Capacitor.getPlatform() === 'android' && <RestSoundOutput t={t} />}
-      <div className="kelani-button-grid"><RestTimeSection t={t} /></div>
+      <RestTimeSection t={t} />
     </SettingsModal>}
   </>;
+}
+
+function RestAlertsButton({ t, onClick }) {
+  return <button type="button" className="settings-panel-link" aria-haspopup="dialog" onClick={onClick}>
+    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeWidth="2" strokeLinejoin="round" strokeLinecap="round">
+      <path d="M6 9a6 6 0 0 1 12 0c0 5 2 6 2 8H4c0-2 2-3 2-8M10 20q2 3 4 0" />
+    </svg>
+    <span>{t.restTimerAlerts}</span>
+    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m9 6 6 6-6 6" /></svg>
+  </button>;
 }
 
 function RestTimeSection({ t }) {
@@ -5673,7 +5697,7 @@ export function DesktopRestTimeSection({ t }) {
   }
   return (
     <>
-      <SettingsCard label={t.restTimerAlerts} onAction={() => setOpen(true)} />
+      <RestAlertsButton t={t} onClick={() => setOpen(true)} />
       {open && <SettingsModal back closeLabel={t.back} zIndex={660} title={t.restTimerAlerts} onClose={() => setOpen(false)}>
         <p style={{ textAlign: 'center', lineHeight: 1.4 }}>{t.desktopTimerHelp}</p>
         <p role="status" style={{ textAlign: 'center' }}>{status}</p>
@@ -5797,10 +5821,7 @@ function MobileRestTimeSection({ t }) {
 
   return (
     <>
-      <SettingsCard
-        label={t.restTimerAlerts}
-        onAction={handleCheckAlerts}
-      />
+      <RestAlertsButton t={t} onClick={handleCheckAlerts} />
 
       {showAlertHelp && (
         <SettingsModal back closeLabel={t.back}
@@ -5952,7 +5973,7 @@ function MobileRestTimeSection({ t }) {
                 padding: 10,
                 fontSize: 14,
                 fontWeight: 800,
-                borderRadius: 8,
+                borderRadius: 'var(--kelani-button-radius)',
                 cursor: 'pointer'
               }}
             >
@@ -5978,7 +5999,6 @@ export function selectionModalButtonStyle() {
     padding: 12,
     fontSize: RESPONSIVE_SETTINGS_UI.buttonFontSize,
     fontWeight: 700,
-    borderRadius: 8,
     cursor: 'pointer',
     margin: '0 auto 6px'
   };
@@ -9556,7 +9576,7 @@ function programActionButtonStyle(accentColor = THEME.primary, margin = '0') {
     fontSize: 14,
     fontWeight: 800,
     '--kelani-action-edge': accentColor === THEME.primary ? undefined : accentColor,
-    borderRadius: 8,
+    borderRadius: 'var(--kelani-button-radius)',
     cursor: 'pointer',
   };
 }
@@ -9913,7 +9933,7 @@ function trainingRouteDescription(t, progressive, practical) {
   return practical ? t.trainingFocusPracticalExplanation : t.trainingFocusBalancedExplanation;
 }
 
-function TrainingFocusSection({ progression = 'off', onProgression, activeProgram, weeklyTrainingDays, onWeeklyTrainingDays, trainingFocus, onChange, athleteLevel, t, trainingApproach, onChangeApproach }) {
+export function TrainingFocusSection({ progression = 'off', onProgression, activeProgram, weeklyTrainingDays, onWeeklyTrainingDays, trainingFocus, onChange, athleteLevel, t, trainingApproach, onChangeApproach }) {
   const [open, setOpen] = useState(false);
   const { route: activeFocus, priority } = splitFocus(trainingFocus);
   const progressive = progression !== 'off';
@@ -10056,7 +10076,7 @@ function ProgramProfileSection({
           fontSize: 15,
           fontWeight: 800,
           textAlign: 'left',
-          borderRadius: 8,
+          borderRadius: 'var(--kelani-button-radius)',
           cursor: 'pointer'
         }}
       >
@@ -11385,7 +11405,7 @@ export function Onboarding({ onStart, t, syncEntry, onWelcome, onName }) {
       event.preventDefault();
       if (starting) return;
       if (step === 0) onWelcome();
-      else { setOnboardingError(''); setStep(step - 1); }
+      else { setShowError(false); setStep(step - 1); }
     }
     window.addEventListener('kelani-data-back', back);
     document.addEventListener('keydown', back);
@@ -11394,7 +11414,7 @@ export function Onboarding({ onStart, t, syncEntry, onWelcome, onName }) {
       document.removeEventListener('keydown', back);
     };
   }, [personal, step, onWelcome, starting]);
-  const [onboardingError, setOnboardingError] = useState('');
+  const [showError, setShowError] = useState(false);
   const [weeklyTrainingDays, setWeeklyTrainingDays] = useState();
   const [progression, setProgression] = useState('off');
   const progressive = progression !== 'off';
@@ -11402,11 +11422,19 @@ export function Onboarding({ onStart, t, syncEntry, onWelcome, onName }) {
   const [onboardingMeetDayEnabled, setOnboardingMeetDayEnabled] = useState(false);
   const [onboardingTrainingApproach, setOnboardingTrainingApproach] = useState('powerlifting');
   const [onboardingWeightUnit, setOnboardingWeightUnit] = useState(() => normalizeWeightUnit(localStorage.getItem('weightUnit')));
-  const [bodyWeight, setBodyWeight] = useState('');
+  // Preserve each original entry so repeated unit switches never round the saved weight.
+  function weightEntry(value) {
+    return { value, unit: onboardingWeightUnit, kg: value === '' ? null : displayWeightToKg(value, onboardingWeightUnit) };
+  }
+  function visibleWeight(entry) {
+    if (entry.kg === null || entry.unit === onboardingWeightUnit) return entry.value;
+    return String(Number(kgToDisplayWeight(entry.kg, onboardingWeightUnit).toFixed(2)));
+  }
+  const [bodyWeight, setBodyWeight] = useState(() => weightEntry(''));
   const [liftInputs, setLiftInputs] = useState({
-    Squat: { weight: '', reps: '1' },
-    Bench: { weight: '', reps: '1' },
-    Deadlift: { weight: '', reps: '1' },
+    Squat: { weight: weightEntry(''), reps: '1' },
+    Bench: { weight: weightEntry(''), reps: '1' },
+    Deadlift: { weight: weightEntry(''), reps: '1' },
   });
 
   function updateLiftInput(lift, field, value) {
@@ -11421,25 +11449,37 @@ export function Onboarding({ onStart, t, syncEntry, onWelcome, onName }) {
 
   const minimumBodyWeight = onboardingWeightUnit === WEIGHT_UNITS.LB ? 2.3 : 1;
   function startingInputError() {
-    if (!bodyWeight.trim()) return t.fillRequiredFields;
-    if (!Number.isFinite(Number(bodyWeight)) || Number(bodyWeight) < minimumBodyWeight) {
-      return t.startBodyMinimum.replace('{weight}', minimumBodyWeight + ' ' + onboardingWeightUnit);
+    const missing = (field, label) => ({ field, message: t.startMissingField.replace('{field}', label) });
+    if (bodyWeight.kg === null) return missing('body', t.bodyweight);
+    if (Number(bodyWeight.value) < (bodyWeight.unit === WEIGHT_UNITS.LB ? 2.3 : 1)) {
+      return { field: 'body', message: t.startBodyMinimum.replace('{weight}', minimumBodyWeight + ' ' + onboardingWeightUnit) };
     }
-    for (const { weight, reps } of Object.values(liftInputs)) {
-      if (!weight.trim() || !reps.trim()) return t.fillRequiredFields;
-      if (!Number.isFinite(Number(weight)) || Number(weight) < 0) return t.startLiftMinimum;
-      if (!Number.isInteger(Number(reps)) || Number(reps) < 1 || Number(reps) > 12) return t.startRepRange;
+    for (const [lift, label] of [['Squat', t.squat], ['Bench', t.bench], ['Deadlift', t.deadlift]]) {
+      const { weight, reps } = liftInputs[lift];
+      if (weight.kg === null) return missing(lift + 'Weight', `${label} ${t.weight}`);
+      if (weight.kg < 0) return { field: lift + 'Weight', message: `${label} · ${t.startLiftMinimum}` };
+      if (!reps.trim()) return missing(lift + 'Reps', `${label} ${t.reps}`);
+      if (!Number.isInteger(Number(reps)) || Number(reps) < 1 || Number(reps) > 12) {
+        return { field: lift + 'Reps', message: `${label} · ${t.startRepRange}` };
+      }
     }
-    return '';
+    return null;
+  }
+
+  const inputError = startingInputError();
+  const onboardingError = showError && (step === 1 ? inputError?.message : t.planStartError);
+  function errorProps(field) {
+    return showError && inputError?.field === field
+      ? { 'aria-invalid': true, 'aria-describedby': 'starting-weight-error' } : {};
   }
 
   function getStartingProfile() {
-    if (startingInputError()) return null;
+    if (inputError) return null;
 
     const selectedWeightUnit = normalizeWeightUnit(onboardingWeightUnit);
-    const startingBodyWeight = displayWeightToKg(parseFloat(bodyWeight), selectedWeightUnit);
+    const startingBodyWeight = bodyWeight.kg;
     const startingSets = LIFT_ORDER.map(lift => {
-      const topWeight = displayWeightToKg(Number(liftInputs[lift].weight), selectedWeightUnit);
+      const topWeight = liftInputs[lift].weight.kg;
       const topReps = Number(liftInputs[lift].reps);
       const e1rm = topReps === 1 ? topWeight : topWeight * (1 + topReps / 30);
       return { lift, topWeight, topReps, e1rm };
@@ -11461,13 +11501,13 @@ export function Onboarding({ onStart, t, syncEntry, onWelcome, onName }) {
   function handleNext() {
     const profile = getStartingProfile();
     if (step === 1 && !profile) {
-      setOnboardingError(startingInputError());
+      setShowError(true);
       return;
     }
     if (step === 1 && profile.athleteLevel === 'superhuman') {
       setSelectedTrainingFocus(splitFocus(selectedTrainingFocus).route);
     }
-    setOnboardingError('');
+    setShowError(false);
     setStep(current => Math.min(current + 1, 3));
   }
 
@@ -11476,11 +11516,11 @@ export function Onboarding({ onStart, t, syncEntry, onWelcome, onName }) {
 
     if (!startingProfile) {
       setStep(1);
-      setOnboardingError(startingInputError());
+      setShowError(true);
       return;
     }
 
-    setOnboardingError('');
+    setShowError(false);
     if (personal) {
       const nickname = name.trim();
       try {
@@ -11547,9 +11587,10 @@ export function Onboarding({ onStart, t, syncEntry, onWelcome, onName }) {
                 id="onboarding-bodyweight" inputMode="decimal"
                 type="number"
                 min={minimumBodyWeight}
-                step="0.1"
-                value={bodyWeight}
-                onChange={e => setBodyWeight(e.target.value)}
+                step={bodyWeight.unit === onboardingWeightUnit ? 0.1 : 0.01}
+                value={visibleWeight(bodyWeight)}
+                {...errorProps('body')}
+                onChange={e => setBodyWeight(weightEntry(e.target.value))}
                 style={personal ? undefined : {
                   width: '100%',
                   padding: '8px 38px 8px 9px',
@@ -11606,9 +11647,10 @@ export function Onboarding({ onStart, t, syncEntry, onWelcome, onName }) {
                 type="number"
                 inputMode="decimal" aria-label={`${label} ${t.weight}`}
                 min="0"
-                step="0.5"
-                value={liftInputs[lift]?.weight || ''}
-                onChange={e => updateLiftInput(lift, 'weight', e.target.value)}
+                step={liftInputs[lift].weight.unit === onboardingWeightUnit ? 0.5 : 0.01}
+                value={visibleWeight(liftInputs[lift].weight)}
+                {...errorProps(lift + 'Weight')}
+                onChange={e => updateLiftInput(lift, 'weight', weightEntry(e.target.value))}
                 style={personal ? undefined : {
                   width: '100%',
                   padding: '8px 36px 8px 9px',
@@ -11634,7 +11676,7 @@ export function Onboarding({ onStart, t, syncEntry, onWelcome, onName }) {
             </div>
             <input
               type="number"
-              inputMode="numeric" aria-label={`${label} ${t.reps}`}
+              inputMode="numeric" {...errorProps(lift + 'Reps')} aria-label={`${label} ${t.reps}`}
               min="1"
               max="12"
               step="1"
@@ -11704,7 +11746,7 @@ export function Onboarding({ onStart, t, syncEntry, onWelcome, onName }) {
           handleStart();
         } catch (error) {
           console.error('Unable to start training', error);
-          setOnboardingError(t.planStartError);
+          setShowError(true);
         } finally {
           setStarting(false);
         }
@@ -11716,7 +11758,7 @@ export function Onboarding({ onStart, t, syncEntry, onWelcome, onName }) {
     <main key={step} className={`welcome-auth welcome-name${step ? ' welcome-strength' : ''}${step === 2 ? ' welcome-route' : step === 3 ? ' welcome-plan' : ''}`}>
       <header>
         <button type="button" className="auth-link" data-kelani-button-size="contextual"
-          disabled={starting} onClick={step ? () => { setOnboardingError(''); setStep(step - 1); } : onWelcome} aria-label={t.onboardingBack}>‹</button>
+          disabled={starting} onClick={step ? () => { setShowError(false); setStep(step - 1); } : onWelcome} aria-label={t.onboardingBack}>‹</button>
         <img src="/kelani-wordmark.png" alt={t.appName} />
       </header>
       <form key={step} noValidate onSubmit={submitWelcome}>
@@ -11791,7 +11833,7 @@ export function Onboarding({ onStart, t, syncEntry, onWelcome, onName }) {
             <p>{t.strengthHelpZero}</p>
           </HelpSheet>
           <div className="strength-fields">{strengthFields}</div>
-          {onboardingError && <p role="alert">{onboardingError}</p>}
+          {onboardingError && <p id="starting-weight-error" role="alert">{onboardingError}</p>}
           <div className="auth-footer"><button type="submit" className="welcome-start">{t.onboardingNext}</button></div>
         </> : <>
         <h1>{t.nicknameTitle}</h1>
@@ -11911,7 +11953,7 @@ export function Onboarding({ onStart, t, syncEntry, onWelcome, onName }) {
           </div>}
 
         {onboardingError && (
-          <div style={{
+          <div id="starting-weight-error" role="alert" style={{
             margin: 0,
             padding: '10px 12px',
             borderRadius: 8,
@@ -11981,7 +12023,7 @@ export function Onboarding({ onStart, t, syncEntry, onWelcome, onName }) {
               minHeight: 'var(--kelani-button-height)',
               padding: '9px 16px',
               fontSize: 16,
-              borderRadius: 4,
+              borderRadius: 'var(--kelani-button-radius)',
               cursor: 'pointer',
               fontWeight: 700
             }}
@@ -12630,6 +12672,7 @@ export default function App({ syncService = null } = {}) {
     let listener;
     let disposed = false;
     CapacitorApp.addListener('appStateChange', ({ isActive }) => {
+      if (isActive) window.dispatchEvent(new Event('kelani-app-resumed'));
       if (!isActive) {
         if (timer) persistRestTimerState(timer);
       }
@@ -13470,31 +13513,20 @@ export default function App({ syncService = null } = {}) {
     }
   }, [hasLoadedData, storedData, profileSaveAttempt, updatingWorkoutPlan]);
 
+  const restoredSync = useRef(null);
   useEffect(() => {
     if (!syncService?.progressPriority || !credentialStore || syncSession) return undefined;
-    let cancelled = false;
-    const restore = async () => {
-      if (cancelled || document.hidden || !navigator.onLine) return;
-      try {
-        const pref = readProfileSyncPreference(localStorage);
-        if (!pref.enabled || !pref.account) return;
-        const restored = await restoreProfileSyncSession({ store: credentialStore, service: syncService, account: pref.account });
-        const now = readProfileSyncPreference(localStorage);
-        if (!cancelled && restored && now.enabled && now.account === pref.account) setSyncSession(restored);
-      } catch { /* Retry a remembered sign-in on reconnect or return to the app. */ }
-    };
-    const task = setTimeout(restore, 0);
-    window.addEventListener('online', restore);
-    window.addEventListener('focus', restore);
-    document.addEventListener('visibilitychange', restore);
-    return () => {
-      cancelled = true;
-      clearTimeout(task);
-      window.removeEventListener('online', restore);
-      window.removeEventListener('focus', restore);
-      document.removeEventListener('visibilitychange', restore);
-    };
-  }, [syncService, credentialStore, syncSession]);
+    return watchRememberedProfile({
+      storage: localStorage, store: credentialStore, service: syncService,
+      onRestore: session => {
+        restoredSync.current = session;
+        setSyncSession(session);
+      },
+      onFailure: (account, error) => setSyncNotice({
+        account, result: 'error', review: { errorKey: getProfileSyncErrorKey(error) },
+      }),
+    });
+  }, [syncService, credentialStore, syncSession, syncPreference.enabled, syncPreference.account]);
 
   const syncWorkout = syncPreference.openWorkouts ? workouts[currentIndex] : null;
   const profileSyncRunning = useRef(false);
@@ -13505,14 +13537,33 @@ export default function App({ syncService = null } = {}) {
     let active = true;
     let retryTimer;
     let retriedChange = false;
+    let networkDelay = 3000;
     const enabled = () => {
       const pref = readProfileSyncPreference(localStorage);
       return active && pref.enabled && pref.account === syncSession.account;
     };
     const clearSuccess = () => setSyncNotice(notice => notice?.result === 'synced' ? null : notice);
+    let reconnectTimer;
+    const disconnected = () => {
+      clearSuccess();
+      // Some WebViews miss the online event. Check only the local connection
+      // flag while offline, without sending requests or polling in background.
+      if (enabled() && !document.hidden) {
+        reconnectTimer ??= setTimeout(() => {
+          reconnectTimer = undefined;
+          if (!document.hidden) run();
+        }, 3000);
+      }
+    };
     let finishSync;
     const run = async () => {
-      if (!enabled() || !navigator.onLine) return;
+      if (!enabled()) return;
+      if (!navigator.onLine) {
+        disconnected();
+        return;
+      }
+      clearTimeout(reconnectTimer);
+      reconnectTimer = undefined;
       const delay = syncRetryAfter.current - Date.now();
       if (delay > 0) {
         retryTimer ??= setTimeout(() => { retryTimer = undefined; run(); }, delay);
@@ -13539,6 +13590,7 @@ export default function App({ syncService = null } = {}) {
           onMergeConflict: (merged, expected) => { review = { merged, expected }; },
         });
         if (!enabled()) return;
+        networkDelay = 3000;
         if (['conflict', 'merge-conflict', 'started-workout'].includes(result)) {
           setSyncNotice({ account: session.account, result, review });
         } else if (['uploaded', 'synced', 'received', 'restored'].includes(result)) {
@@ -13557,10 +13609,15 @@ export default function App({ syncService = null } = {}) {
       } catch (error) {
         if (active) {
           const errorKey = getProfileSyncErrorKey(error);
-          syncRetryAfter.current = Date.now() + 30000;
+          const retry = temporarySyncFailure(error);
+          syncRetryAfter.current = Date.now() + (retry ? networkDelay : 30000);
+          if (retry) {
+            retryTimer ??= setTimeout(() => { retryTimer = undefined; run(); }, networkDelay);
+            networkDelay = Math.min(30000, networkDelay * 2);
+          }
           setSyncNotice({ account: syncSession.account, result: 'error', review: { errorKey } });
         }
-        // Keep local changes; retry on reconnect, focus, or the next save.
+
       }
       finally {
         finishSync?.();
@@ -13569,15 +13626,19 @@ export default function App({ syncService = null } = {}) {
       }
     };
     clearSuccess();
-    const timer = setTimeout(run, 1200);
+    const timer = setTimeout(() => {
+      restoredSync.current = null;
+      run();
+    }, restoredSync.current === syncSession ? 0 : 1200);
     // A poll or focus event during a slow upload does not represent a new edit.
     // Only the save timer should queue a follow-up when the lock is held.
     const checkVisible = () => {
       if (!document.hidden && !profileSyncRunning.current) run();
     };
     const refresh = setInterval(checkVisible, 30000);
-    window.addEventListener('online', run);
-    window.addEventListener('offline', clearSuccess);
+    window.addEventListener('online', checkVisible);
+    window.addEventListener('kelani-app-resumed', checkVisible);
+    window.addEventListener('offline', disconnected);
     window.addEventListener('focus', checkVisible);
     document.addEventListener('visibilitychange', checkVisible);
     return () => {
@@ -13586,8 +13647,10 @@ export default function App({ syncService = null } = {}) {
       clearTimeout(timer);
       clearInterval(refresh);
       clearTimeout(retryTimer);
-      window.removeEventListener('online', run);
-      window.removeEventListener('offline', clearSuccess);
+      window.removeEventListener('online', checkVisible);
+      window.removeEventListener('kelani-app-resumed', checkVisible);
+      window.removeEventListener('offline', disconnected);
+      clearTimeout(reconnectTimer);
       window.removeEventListener('focus', checkVisible);
       document.removeEventListener('visibilitychange', checkVisible);
     };
@@ -13685,10 +13748,11 @@ export default function App({ syncService = null } = {}) {
 
   const playInstallation = updateChannel === 'play';
   const playUpdates = usePlayUpdates(playInstallation,
-    screen === 'dashboard' && hasLoadedData && hasExistingProfile && !showLaunchSplash &&
-    !showWhatsNew && !showAboutUpdates && !shareCard && !activeMilestoneCelebration &&
+    RESTORABLE_APP_SCREENS.has(screen) && !showLaunchSplash && !showWhatsNew &&
+    !showAboutUpdates && !shareCard && !activeMilestoneCelebration &&
     !timer && Boolean(workouts[currentIndex]) &&
-    (workouts[currentIndex].completed || !workoutHasAnyUserProgress(workouts[currentIndex])));
+    (workouts[currentIndex].completed || !workoutHasAnyUserProgress(workouts[currentIndex])),
+    hasLoadedData && hasExistingProfile);
 
   const applyLatestReleaseVersion = useCallback((latestVersion, { automatic = false } = {}) => {
     if (!canCheckGitHubUpdates(updateChannelRef.current)) return false;
@@ -18084,6 +18148,7 @@ const shareContext = { athleteLevel, cycle: currentCycle, workoutNumber: display
   <React.Suspense fallback={null}>
     <PlateCalculator
       weightKg={plateCalculator.weightKg}
+      weightUnit={weightUnit}
       adjustmentNote={plateCalculator.adjustmentNote}
       weightLimitDisabled={plateCalculator.weightLimitDisabled}
       onToggleWeightLimit={plateCalculator.onToggleWeightLimit ? () => {

@@ -4,7 +4,7 @@ import { AppSheet } from './HelpSheet';
 import { correctedBlocks, correctRestDay, correctWorkout, successfulWork } from './workoutCorrection';
 import { displayWeightToKg, kgToDisplayWeight } from './workoutUnits';
 import { trainingMilestones } from './trainingMilestones';
-import { workoutSyncKey } from './profileSyncRecords';
+import { sameValue, workoutSyncKey } from './profileSyncRecords';
 
 export function liftNoteId(block, benchPressVariant) {
   if (block.plannedLift) return 'lift:' + block.plannedLift + ':standard';
@@ -78,6 +78,7 @@ function CorrectionForm({ t, language, row, history, unit, benchPressVariant, la
       }} />
     </label>;
   }
+  const displayedWeight = kg => Number(kgToDisplayWeight(kg, unit).toFixed(2));
   function field(key, value, name, decimal) {
     return <input aria-label={name} inputMode={decimal ? 'decimal' : 'numeric'}
       required pattern={decimal ? '[0-9]+([.,][0-9]+)?' : '[0-9]+'}
@@ -86,16 +87,24 @@ function CorrectionForm({ t, language, row, history, unit, benchPressVariant, la
         setValues({ ...values, [key]: event.target.value });
       }} />;
   }
+  const updated = blocks.map((block, i) => ({ ...block, sets: block.sets.map((set, j) => {
+    const prefix = i + '-' + j;
+    const weight = values[prefix + 'w']?.replace(',', '.');
+    const reps = values[prefix + 'r'];
+    return { ...set, weight: weight == null || Number(weight) === displayedWeight(set.weight)
+      ? set.weight : displayWeightToKg(weight, unit),
+      reps: reps == null ? set.reps : Number(reps) };
+  }) }));
+  const changed = date.dateKey !== date.recorded || !sameValue(notes, original.exerciseNotes || {}) ||
+    updated.some((block, i) => block.sets.some((set, j) => {
+      const before = blocks[i].sets[j];
+      return successfulWork(before) && (set.weight !== before.weight || set.reps !== before.reps);
+    }));
+  const disabled = busy || !changed || (date.choice === 'other' && (!date.dateKey || date.dateKey > date.today));
+
   async function submit(event) {
     event.preventDefault();
-    if (busy) return;
-    const updated = blocks.map((block, i) => ({ ...block, sets: block.sets.map((set, j) => {
-      const prefix = i + '-' + j;
-      const weight = values[prefix + 'w'];
-      const reps = values[prefix + 'r'];
-      return { ...set, weight: weight == null ? set.weight : displayWeightToKg(weight.replace(',', '.'), unit),
-        reps: reps == null ? set.reps : Number(reps) };
-    }) }));
+    if (disabled) return;
     if (updated.some((b,i) => b.sets.some((s,j) => successfulWork(blocks[i].sets[j]) &&
       (!(s.weight > 0) || !Number.isSafeInteger(s.reps) || s.reps <= 0)))) {
       setError(t.correctionInvalid);
@@ -126,7 +135,7 @@ function CorrectionForm({ t, language, row, history, unit, benchPressVariant, la
         const prefix = i + '-' + j;
         const name = label(block) + ' ' + (j + 1) + ' ';
         return <div key={j}><span>{j + 1}</span>
-          {field(prefix+'w', Number(kgToDisplayWeight(set.weight, unit).toFixed(2)), name+t.weight, true)}
+          {field(prefix+'w', displayedWeight(set.weight), name+t.weight, true)}
           {field(prefix+'r', set.reps, name+t.reps, false)}
         </div>;
       })}
@@ -137,7 +146,7 @@ function CorrectionForm({ t, language, row, history, unit, benchPressVariant, la
     {(original.cooldownItems?.length || notes.cooldown) ? note('cooldown', t.cooldownTitle + ' · ' + t.exerciseNote) : null}
     {error && <p role="alert">{error}</p>}
     <footer className="kelani-button-grid">
-      <button type="submit" disabled={busy}>{t.save}</button>
+      <button type="submit" disabled={disabled}>{t.save}</button>
     </footer>
   </form>;
 }

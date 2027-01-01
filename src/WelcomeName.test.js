@@ -121,7 +121,7 @@ test('starting strength distinguishes missing fields, invalid inputs and unknown
   const change = (name, value) => fireEvent.change(screen.getByLabelText(name), { target: { value } });
   fireEvent.click(screen.getByRole('button', { name: t.actionSkip }));
   next();
-  expect(screen.getByRole('alert')).toHaveTextContent(t.fillRequiredFields);
+  expect(screen.getByRole('alert')).toHaveTextContent(t.startMissingField.replace('{field}', t.bodyweight));
   for (const name of ['Body weight', 'Squat Weight', 'Bench Weight', 'Deadlift Weight']) change(name, '0');
   next();
   expect(screen.getByRole('alert')).toHaveTextContent(t.startBodyMinimum.replace('{weight}', '1 kg'));
@@ -155,4 +155,84 @@ test('Progressive shows the eight-day rhythm and switches to weekly limits in th
   expect(screen.getByLabelText(t.onboardingPlannedDays)).toHaveValue('4');
   click(t.onboardingNext);
   expect(screen.getByText(t.onboardingPlannedDays).nextElementSibling).toHaveTextContent('4');
+});
+
+test.each(['nl', 'en', 'ca'])('onboarding preserves physical weights and clears field errors in %s', async language => {
+  const labels = translations[language];
+  const start = vi.fn();
+  render(<Onboarding t={labels} onWelcome={vi.fn()} onName={vi.fn()} onStart={start} />);
+  const click = name => fireEvent.click(screen.getByRole('button', { name }));
+  const change = (field, value) => fireEvent.change(field, { target: { value } });
+  click(labels.actionSkip);
+  const unit = screen.getByLabelText(labels.weightUnit);
+  const [body, squat, reps, bench, , deadlift, deadliftReps] = screen.getAllByRole('spinbutton');
+  change(body, '80');
+  change(squat, '100');
+  change(reps, '3');
+  change(bench, '0');
+  change(unit, 'lb');
+  expect(body).toHaveValue(176.37);
+  expect(squat).toHaveValue(220.46);
+  expect(squat.validity.stepMismatch).toBe(false);
+  expect(body.validity.stepMismatch).toBe(false);
+  expect(reps).toHaveValue(3);
+  expect(bench).toHaveValue(0);
+  expect(deadlift).toHaveValue(null);
+  click(labels.onboardingNext);
+  expect(deadlift).toHaveAttribute('aria-invalid', 'true');
+  expect(deadlift).toHaveAccessibleDescription(labels.startMissingField.replace('{field}', labels.deadlift + ' ' + labels.weight));
+  change(deadlift, '250');
+  expect(screen.queryByRole('alert')).toBeNull();
+  change(deadliftReps, '');
+  expect(deadliftReps).toHaveAttribute('aria-invalid', 'true');
+  change(deadliftReps, '1');
+  expect(screen.queryByRole('alert')).toBeNull();
+  change(unit, 'kg');
+  expect(body).toHaveValue(80);
+  expect(squat).toHaveValue(100);
+  expect(deadlift).toHaveValue(113.4);
+  change(unit, 'lb');
+  expect(deadlift).toHaveValue(250);
+  click(labels.onboardingNext);
+  click(labels.onboardingNext);
+  click(labels.planStart);
+  await waitFor(() => expect(start).toHaveBeenCalledTimes(1));
+  const [, , pull, options, profile] = start.mock.calls[0];
+  expect(options.weightUnit).toBe('lb');
+  expect(options.startingSets.map(set => set.topWeight)).toEqual([100, 0, pull]);
+  expect(pull).toBeCloseTo(113.39809, 5);
+  expect(profile.bodyWeight).toBe(80);
+});
+
+test.each(['nl', 'ca', 'en'])('retry after failed plan creation retains settings (%s)', async language => {
+  const labels = translations[language];
+  const start = vi.fn().mockImplementationOnce(() => { throw new Error('Plan unavailable'); });
+  render(<Onboarding t={labels} onWelcome={vi.fn()} onName={vi.fn()} onStart={start} />);
+  const click = name => fireEvent.click(screen.getByRole('button', { name }));
+  const change = (input, value) => fireEvent.change(input, { target: { value } });
+  change(screen.getByLabelText(labels.nicknameLabel), '   ');
+  expect(screen.getByRole('button', { name: labels.onboardingNext })).toBeDisabled();
+  click(labels.actionSkip);
+  const fields = screen.getAllByRole('spinbutton');
+  [0, 1, 3, 5].forEach((index, i) => change(fields[index], ['80', '100', '75', '125'][i]));
+  click(labels.onboardingNext);
+  change(screen.getByLabelText(labels.onboardingPlannedDays), '2');
+  fireEvent.click(screen.getByRole('checkbox', { name: labels.includeMeetDay }));
+  click(labels.onboardingNext);
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    click(labels.planStart);
+    expect(await screen.findByRole('alert')).toHaveTextContent(labels.planStartError);
+  } finally {
+    log.mockRestore();
+  }
+  fireEvent(window, new Event('kelani-data-back', { cancelable: true }));
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.getByLabelText(labels.onboardingPlannedDays)).toHaveValue('2');
+  click(labels.onboardingNext);
+  expect(screen.queryByRole('alert')).toBeNull();
+  click(labels.planStart);
+  await waitFor(() => expect(start).toHaveBeenCalledTimes(2));
+  expect(start.mock.calls[1]).toEqual(start.mock.calls[0]);
+  expect(start.mock.calls[1][3]).toMatchObject({ weeklyTrainingDays: 2, meetDayEnabled: true });
 });

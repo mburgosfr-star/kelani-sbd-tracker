@@ -1,7 +1,8 @@
+import { formatWeightFromKg } from './workoutUnits';
 import SheetHeader, { SheetOverlay } from './SheetHeader';
 import AdaptiveDialogPanel from './AdaptiveDialogPanel';
 import {
-  calculatePlateBreakdown,
+  calculatePlateBreakdown, plateLoadKg,
   plateSetForLoad,
   DEFAULT_BARBELL_WEIGHT_KG,
 } from './plateMath';
@@ -20,13 +21,14 @@ const PLATE_COLORS = {
 };
 
 export default function PlateCalculator({
-  weightKg, adjustmentNote, incrementKg = 0.5, onClose, theme, t,
+  weightKg, weightUnit = 'kg', adjustmentNote, incrementKg = 0.5, onClose, theme, t,
   onToggleWeightLimit, weightLimitDisabled = false,
 }) {
   const barWeightKg = DEFAULT_BARBELL_WEIGHT_KG;
-  const breakdown = calculatePlateBreakdown(weightKg, {
+  const load = plateLoadKg(weightKg);
+  const breakdown = calculatePlateBreakdown(load, {
     barWeightKg,
-    availablePlatesKg: plateSetForLoad(weightKg, incrementKg),
+    availablePlatesKg: plateSetForLoad(load, incrementKg),
   });
 
   return (
@@ -54,7 +56,7 @@ export default function PlateCalculator({
         </p>}
 
         <p style={{ margin: '0 0 4px', fontSize: 14, color: theme.muted }}>
-          {t.plateCalculatorTotal}: <strong style={{ color: theme.text }}>{breakdown.requestedTotalKg} kg</strong>
+          {t.plateCalculatorTotal}: <strong style={{ color: theme.text }}>{formatWeightFromKg(load, weightUnit)}{weightUnit === 'lb' && ' (' + formatWeightFromKg(load, 'kg') + ')'}</strong>
         </p>
 
         <p style={{ margin: '10px 0 16px', fontSize: 14, color: theme.muted }}>
@@ -103,14 +105,14 @@ export default function PlateCalculator({
 
         {!breakdown.isExact && breakdown.requestedTotalKg >= barWeightKg && (
           <p style={{ fontSize: 12.5, color: '#f39c12', marginBottom: 12 }}>
-            {t.plateCalculatorNotExact}
+            {t.plateCalculatorNotExact} {formatWeightFromKg(breakdown.achievedTotalKg, weightUnit)}
           </p>
         )}
 
         <div className="kelani-button-grid">
           {onToggleWeightLimit && <button type="button" onClick={onToggleWeightLimit} style={{
             minWidth: 0, maxWidth: '100%', padding: 12, fontSize: 14, fontWeight: 700,
-            borderRadius: 8, cursor: 'pointer',
+            borderRadius: 'var(--kelani-button-radius)', cursor: 'pointer',
           }}>
             {weightLimitDisabled ? t.plateCalculatorEnableLimit : t.plateCalculatorDisableLimit}
           </button>}

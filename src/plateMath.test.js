@@ -1,3 +1,5 @@
+import { displayWeightToKg, kgToDisplayWeight } from './workoutUnits';
+import { plateLoadKg, plateSetForLoad } from './plateMath';
 import {
   calculatePlateBreakdown,
   DEFAULT_BARBELL_WEIGHT_KG,
@@ -93,4 +95,16 @@ test('the standard plate set loads every half-kilogram total from the empty bar 
     { weightKg: 25, count: 1 }, { weightKg: 5, count: 1 }, { weightKg: 1.25, count: 1 }, { weightKg: 0.25, count: 1 },
   ]);
   expect(calculatePlateBreakdown(19).isExact).toBe(false);
+});
+
+test('two-decimal lb inputs preserve every loadable half kilo in both rounding modes', () => {
+  for (let kg = 20; kg <= 500; kg += 0.5) {
+    const load = plateLoadKg(displayWeightToKg(kgToDisplayWeight(kg, 'lb').toFixed(2), 'lb'));
+    expect(load).toBe(kg);
+    for (const step of [0.5, 2.5]) {
+      expect(calculatePlateBreakdown(load, { availablePlatesKg: plateSetForLoad(load, step) }).achievedTotalKg).toBe(kg);
+    }
+  }
+  expect(plateLoadKg(119.99)).toBe(119.99);
+  expect(plateLoadKg(displayWeightToKg(264.54, 'lb'))).toBeLessThan(120);
 });

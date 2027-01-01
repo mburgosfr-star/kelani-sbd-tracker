@@ -633,7 +633,7 @@ test('rest and training completion actions share the same compact button style',
     minHeight: 'var(--kelani-button-height)',
     padding: '10px 28px',
     fontWeight: 700,
-    borderRadius: 8,
+    borderRadius: 'var(--kelani-button-radius)',
     margin: '14px auto 0',
   });
 });
@@ -2170,7 +2170,7 @@ test('meet planner Back action keeps a compact centered button shape', () => {
     display: 'block',
     width: 'min(160px, 100%)',
     margin: '16px auto 0',
-    borderRadius: 8,
+    borderRadius: 'var(--kelani-button-radius)',
   });
 });
 
@@ -2181,7 +2181,7 @@ test('Workout setup actions use compact centered button shapes', () => {
     minWidth: 128,
     maxWidth: '100%',
     margin: '0 auto 10px',
-    borderRadius: 8,
+    borderRadius: 'var(--kelani-button-radius)',
   });
   expect(workoutSetupModalButtonStyle('#fff', '14px auto 0').margin)
     .toBe('14px auto 0');

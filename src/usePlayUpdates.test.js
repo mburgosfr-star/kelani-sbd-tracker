@@ -130,12 +130,12 @@ test('returning to a workout recap defers the update until the dashboard is clea
   }
 });
 
-test('resuming after a negative check refreshes only after an hour and on a clear dashboard', async () => {
+test('resuming after a negative check refreshes after five minutes when ready', async () => {
   checkPlayUpdate.mockResolvedValueOnce(false);
   const view = renderHook(safe => usePlayUpdates(true, safe), { initialProps: true });
   await act(async () => {});
   const resume = () => document.dispatchEvent(new Event('visibilitychange'));
-  await act(async () => vi.advanceTimersByTimeAsync(3599999));
+  await act(async () => vi.advanceTimersByTimeAsync(299999));
   await act(async () => { resume(); });
   expect(checkPlayUpdate).toHaveBeenCalledTimes(1);
   view.rerender(false);
@@ -149,4 +149,74 @@ test('resuming after a negative check refreshes only after an hour and on a clea
   await act(async () => vi.advanceTimersByTimeAsync(3600000));
   await act(async () => { resume(); });
   expect(checkPlayUpdate).toHaveBeenCalledTimes(2);
+});
+
+test('checks at startup during a workout and holds the result until safe', async () => {
+  const view = renderHook(([safe, loaded]) => usePlayUpdates(true, safe, loaded), { initialProps: [false, false] });
+  expect(checkPlayUpdate).not.toHaveBeenCalled();
+  await act(async () => view.rerender([false, true]));
+  expect(checkPlayUpdate).toHaveBeenCalledOnce();
+  expect(view.result.current.notice).toBe(false);
+  view.rerender([true, true]);
+  expect(view.result.current.notice).toBe(true);
+  expect(checkPlayUpdate).toHaveBeenCalledOnce();
+});
+
+test('native resume detects a new version even without visibilitychange and avoids duplicate checks', async () => {
+  checkPlayUpdate.mockResolvedValueOnce(false);
+  const view = renderHook(() => usePlayUpdates(true, true, true));
+  await act(async () => vi.advanceTimersByTimeAsync(300000));
+  await act(async () => {
+    window.dispatchEvent(new Event('kelani-app-resumed'));
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  expect(checkPlayUpdate).toHaveBeenCalledTimes(2);
+  expect(view.result.current.notice).toBe(true);
+});
+
+test('opting out during the launch check prevents a late prompt', async () => {
+  let finish;
+  checkPlayUpdate.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  const view = renderHook(() => usePlayUpdates(true, true, true));
+  act(() => view.result.current.change(false));
+  await act(async () => finish(true));
+  expect(view.result.current.notice).toBe(false);
+  expect(view.result.current.status).toBe('idle');
+});
+
+test('reconnect during a failing launch check retries once and waits for workout completion', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    let fail;
+    checkPlayUpdate.mockReturnValueOnce(new Promise((_, reject) => { fail = reject; }));
+    const view = renderHook(safe => usePlayUpdates(true, safe, true), { initialProps: false });
+    window.dispatchEvent(new Event('online'));
+    window.dispatchEvent(new Event('online'));
+    expect(checkPlayUpdate).toHaveBeenCalledOnce();
+    await act(async () => fail(new Error('offline')));
+    expect(checkPlayUpdate).toHaveBeenCalledTimes(2);
+    expect(view.result.current.notice).toBe(false);
+    view.rerender(true);
+    expect(view.result.current.notice).toBe(true);
+  } finally {
+    warn.mockRestore();
+  }
+});
+
+test('reconnect does not bypass the retry delay twice', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    checkPlayUpdate.mockRejectedValueOnce(new Error('offline')).mockRejectedValueOnce(new Error('timeout'));
+    const view = renderHook(() => usePlayUpdates(true, true));
+    window.dispatchEvent(new Event('online'));
+    await act(async () => {});
+    await act(async () => vi.advanceTimersByTimeAsync(299999));
+    expect(checkPlayUpdate).toHaveBeenCalledTimes(2);
+    expect(view.result.current.status).toBe('error');
+    await act(async () => vi.advanceTimersByTimeAsync(1));
+    expect(checkPlayUpdate).toHaveBeenCalledTimes(3);
+    expect(view.result.current.notice).toBe(true);
+  } finally {
+    warn.mockRestore();
+  }
 });

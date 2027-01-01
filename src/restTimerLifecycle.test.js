@@ -2,7 +2,7 @@ import { useState } from "react";
 import { vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import {
-  RestTimer, RestSoundOutput, adjustRestTimer, toggleRestPause,
+  RestTimer, RestSoundOutput, RestDurationSection, adjustRestTimer, toggleRestPause,
   classifyRestTimerTestStatus,
   createRestTimerNotificationQueue,
   getRestTimerNotificationChannelStatus,
@@ -551,6 +551,20 @@ test.each(['nl', 'en', 'ca'])('skip a paused rest without resuming or adjusting 
   expect(adjust).not.toHaveBeenCalled();
 });
 
+test.each(['nl','en','ca'])('rest timer alerts open as a separate settings panel in %s', async language => {
+  const t = translations[language];
+  render(<RestDurationSection t={t} values={{}} onChange={vi.fn()} soundPlugin={null} />);
+  fireEvent.click(screen.getByRole('button', { name: t.restTimerSettings }));
+  const alerts = screen.getByRole('button', { name: t.restTimerAlerts });
+  expect(alerts).toHaveAttribute('aria-haspopup', 'dialog');
+  expect(alerts.closest('.kelani-button-grid')).toBeNull();
+  fireEvent.click(alerts);
+  expect(await screen.findByText(t.restTimerHelp)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: t.back }));
+  expect(screen.queryByText(t.restTimerHelp)).toBeNull();
+  expect(alerts).toBeInTheDocument();
+});
+
 test.each(['nl','en','ca'])('rest sound output persists on this device and reports save errors in %s', async language => {
   const t = translations[language];
   let output = 'alarm';
@@ -559,17 +573,24 @@ test.each(['nl','en','ca'])('rest sound output persists on this device and repor
     setSoundOutput: vi.fn(async request => { output = request.output; }),
   };
   const view = render(<RestSoundOutput t={t} plugin={plugin} />);
+  const alarm = () => screen.getByRole('button', { name: t.restSoundAlarm });
+  const media = () => screen.getByRole('button', { name: t.restSoundMedia });
+  expect(media().disabled).toBe(true);
   await screen.findByText(t.restSoundAlarmHint);
-  fireEvent.change(screen.getByLabelText(t.restSoundOutput), { target: { value: 'media' } });
+  expect(alarm().getAttribute('aria-pressed')).toBe('true');
+  fireEvent.click(alarm());
+  expect(plugin.setSoundOutput).not.toHaveBeenCalled();
+  fireEvent.click(media());
+  expect(alarm().disabled).toBe(true);
   await screen.findByText(t.restSoundMediaHint);
   view.unmount();
   render(<RestSoundOutput t={t} plugin={plugin} />);
   await screen.findByText(t.restSoundMediaHint);
   plugin.setSoundOutput.mockRejectedValueOnce(new Error('unavailable'));
-  fireEvent.change(screen.getByLabelText(t.restSoundOutput), { target: { value: 'alarm' } });
+  fireEvent.click(alarm());
   await screen.findByText(t.restSoundError);
-  expect(screen.getByLabelText(t.restSoundOutput).value).toBe('media');
-  fireEvent.change(screen.getByLabelText(t.restSoundOutput), { target: { value: 'alarm' } });
+  expect(media().getAttribute('aria-pressed')).toBe('true');
+  fireEvent.click(alarm());
   await screen.findByText(t.restSoundAlarmHint);
   expect(output).toBe('alarm');
 });

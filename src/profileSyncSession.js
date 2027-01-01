@@ -71,3 +71,71 @@ export function restoreProfileSyncSession({ store, service, account }) {
   pendingRestores.set(store, { service, account, promise });
   return promise;
 }
+
+export function temporarySyncFailure(error) {
+  return !isInvalidProfileSyncSession(error) && (error?.name === 'TimeoutError' ||
+    error?.name === 'TypeError' || error?.name === 'NetworkError' ||
+    error?.status === 408 || error?.status >= 500);
+}
+
+// A WebView can report online before the first network request succeeds.
+// The regular profile poll only runs once a session has been restored.
+export function watchRememberedProfile({ storage, store, service, onRestore, onFailure }) {
+  let stopped = false;
+  let running = false;
+  let timer;
+  let delay = 3000;
+  let reconnected = false;
+  function online() {
+    if (running) reconnected = true;
+    else restore();
+  }
+  const current = account => {
+    const pref = readProfileSyncPreference(storage);
+    return !stopped && pref.enabled && pref.account === account;
+  };
+  async function restore() {
+    clearTimeout(timer);
+    if (stopped || running || document.hidden) return;
+    const { enabled, account } = readProfileSyncPreference(storage);
+    if (!enabled || !account) return;
+    if (!navigator.onLine) {
+      timer = setTimeout(restore, 3000);
+      return;
+    }
+    running = true;
+    reconnected = false;
+    try {
+      const session = await restoreProfileSyncSession({ store, service, account });
+      if (session && current(account)) {
+        stop();
+        onRestore(session);
+      }
+    } catch (error) {
+      if (!current(account)) return;
+      const retry = temporarySyncFailure(error);
+      if (!retry || delay > 3000) onFailure(account, error);
+      if (retry) {
+        // Retry only once immediately, without racing a rotating refresh token.
+        timer = setTimeout(restore, reconnected && delay === 3000 ? 0 : delay);
+        delay = Math.min(30000, delay * 2);
+      }
+    } finally {
+      running = false;
+    }
+  }
+  function stop() {
+    stopped = true;
+    clearTimeout(timer);
+    window.removeEventListener('online', online);
+    window.removeEventListener('kelani-app-resumed', restore);
+    window.removeEventListener('focus', restore);
+    document.removeEventListener('visibilitychange', restore);
+  }
+  timer = setTimeout(restore, 0);
+  window.addEventListener('online', online);
+  window.addEventListener('kelani-app-resumed', restore);
+  window.addEventListener('focus', restore);
+  document.addEventListener('visibilitychange', restore);
+  return stop;
+}

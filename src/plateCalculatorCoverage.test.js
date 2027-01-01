@@ -1,3 +1,4 @@
+import { displayWeightToKg } from './workoutUnits';
 import fs from 'fs';
 import path from 'path';
 import { fireEvent, render, screen } from '@testing-library/react';
@@ -292,4 +293,15 @@ test.each([['en', 'much easier'], ['nl', 'veel lichter'], ['ca', 'molt més fàc
   const note = show.mock.calls[0][1];
   expect(note).toMatch(/170 kg.*100 kg.*3.*26.*12/);
   expect(note).toContain(effort);
+});
+
+test('re-entering the displayed pounds loads the original plates even after switching units', () => {
+  const props = { weightKg: displayWeightToKg(264.55, 'lb'), incrementKg: 2.5, onClose: noop, theme: {}, t: translations.en };
+  const { rerender } = render(<PlateCalculator {...props} weightUnit="lb" />);
+  expect(screen.getByText('264.55 lb (120 kg)')).toBeVisible();
+  expect(screen.getByText('× 2')).toBeVisible();
+  expect(screen.queryByText('0.25 kg')).toBeNull();
+  rerender(<PlateCalculator {...props} weightUnit="kg" />);
+  expect(screen.getByText('120 kg')).toBeVisible();
+  expect(screen.getByText('× 2')).toBeVisible();
 });
