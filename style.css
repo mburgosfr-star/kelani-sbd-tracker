@@ -61,3 +61,13 @@ footer nav{gap:0 22px}
 #language{font:inherit;background:#211c19;color:#fff8f1;border:1px solid #554b43;border-radius:12px;padding:0 10px;min-height:44px}
 #android .actions a{text-align:center;padding-inline:10px}
 @media(max-width:420px){#android .actions a{font-size:.92rem}.switch a{padding:0 8px}#language{font-size:.9rem}}
+.quick-play{display:none}
+@media(max-width:780px){
+ .sample .sample-heading{display:flex;width:100%;align-items:center;justify-content:space-between;gap:10px}
+ .sample .sample-heading h1{margin:0;font-size:clamp(1.25rem,5.6vw,1.5rem);text-wrap:balance}
+ .sample .quick-play{display:inline-flex;flex:none;gap:7px;justify-content:center;min-height:44px;border:1px solid #995a2a;border-radius:14px;background:#2b1d13;color:#ffb36e;text-decoration:none;font-size:.9rem;font-weight:700;padding:0 12px}
+ .quick-play::after{content:"";width:7px;height:7px;border:solid currentColor;border-width:2px 2px 0 0;transform:rotate(45deg)}
+ .sample main:has(.offer.won) .quick-play{display:none}
+ .sample main{gap:9px}
+ .sample .lead+p{line-height:1.35}
+}

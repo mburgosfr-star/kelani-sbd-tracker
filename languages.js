@@ -75,6 +75,16 @@
   return;
  }
  const offer=$('.offer'), play=$('.offer a:last-child');
+ const quickPlay=play.cloneNode(false);
+ quickPlay.className='quick-play';
+ quickPlay.textContent='Google Play';
+ $('.sample-heading').append(quickPlay);
+ function alignWeight(){
+  const target=$('.lead+p strong:last-child');
+  if(!target || offer.classList.contains('won'))return;
+  const weight=demo.contentDocument?.querySelector('#rep-demo')?.textContent.match(/112[.,]5\s*kg/);
+  if(weight && target.textContent!==weight[0])target.textContent=weight[0];
+ }
  const success={
   nl:['Nieuw <span>squatrecord</span>','Je hebt een record gehaald in de voorbeeldtraining.','Wil je je eigen records bijhouden? Kelani plant je volgende sets op basis van je prestaties. Je kunt offline trainen zonder account.'],
   en:['New <span>squat record</span>','You set a record in the sample workout.','Want to track your own records? Kelani plans your next sets based on your performance. Train offline without an account.'],
@@ -87,6 +97,7 @@
   demo.title=t[5];$('.intro > small').textContent=t[6];
   const copy=offer.classList.contains('won')?success[lang]:t.slice(7);
   $('h1').innerHTML=copy[0];$('.lead').textContent=copy[1];$('.lead+p').innerHTML=copy[2];
+  alignWeight();
   play.textContent=offer.classList.contains('won')?t[4]:'Google Play';
  }
  translate();
@@ -109,6 +120,7 @@
     picker.value=lang;
     picker.dispatchEvent(new Event('change',{bubbles:true}));
    }
+   alignWeight();
    const current=doc.querySelector('#rep-demo')?.dataset.session;
    if(current===undefined)return;
    const reset=current!==session;
