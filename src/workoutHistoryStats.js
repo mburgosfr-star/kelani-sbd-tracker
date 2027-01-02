@@ -35,6 +35,14 @@ export function normalizeRestTimeSeconds(value) {
   return REST_TIME_OPTIONS.includes(Number(value)) ? Number(value) : DEFAULT_REST_TIME_SECONDS;
 }
 
+// Equivalent Epley estimates can differ by a few floating-point steps.
+// Compare at machine precision without rounding the stored estimate or prescription.
+export function isNewE1RM(value, previous) {
+  const best = Number(previous);
+  const kg = Number(value);
+  return kg > 0 && kg - best > 4 * Number.EPSILON * Math.max(kg, best);
+}
+
 export function epley(weight, reps) {
   const w = Number(weight) || 0;
   const r = Number(reps) || 0;
@@ -219,7 +227,9 @@ export function buildCompletedWorkoutLiftSummaries({
         ? completedWorkout?.sets
         : [];
 
-    return (rawSets || []).filter(set => set.done && !set.failed && !set.skipped);
+    return (rawSets || []).filter(set => (
+      set?.done && !set.failed && !set.skipped && !set.warmup && !set.isWarmup
+    ));
   };
 
   const trackableResults = (completedSummary?.results || []).filter(
@@ -255,7 +265,7 @@ export function buildCompletedWorkoutLiftSummaries({
       best1RM,
       bestE1RM,
       is1RMPR: oneRMToday > previousBest1RM && oneRMToday > 0,
-      isE1RMPR: e1RMToday > prBaselineE1RM && e1RMToday > 0,
+      isE1RMPR: isNewE1RM(e1RMToday, prBaselineE1RM),
     };
   });
 }

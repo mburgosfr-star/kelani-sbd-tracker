@@ -2,7 +2,7 @@ import { localDateKey, parseWorkoutDateKey } from './workoutScheduleDates';
 import { getSetPctForWeight } from './warmupAndPrepGeneration';
 import { compareSyncWorkouts, groupSyncRows, sameValue, workoutSyncKey } from './profileSyncRecords';
 import { fingerprintWorkout } from './profileSyncMerge';
-import { LIFT_ORDER, epley, getHistoryMaxCandidates } from './workoutHistoryStats';
+import { LIFT_ORDER, isNewE1RM, epley, getHistoryMaxCandidates } from './workoutHistoryStats';
 
 export const successfulWork = set => set?.done && !set.failed && !set.skipped &&
   !set.warmup && !set.isWarmup && set.weight > 0 && set.reps > 0;
@@ -24,7 +24,7 @@ function recordFields(previous, actual, estimated) {
   const { oneRM: previousBest1RM, e1rm: previousBestE1RM } = previous;
   return { previousBest1RM, previousBestE1RM,
     best1RM: Math.max(previousBest1RM, actual), bestE1RM: Math.max(previousBestE1RM, estimated),
-    is1RMPR: actual > previousBest1RM, isE1RMPR: estimated > previousBestE1RM };
+    is1RMPR: actual > previousBest1RM, isE1RMPR: isNewE1RM(estimated, previousBestE1RM) };
 }
 
 // Replay only the lifts whose sets changed. Never use a later inherited record

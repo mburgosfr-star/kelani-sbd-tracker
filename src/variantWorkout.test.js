@@ -1,8 +1,9 @@
+import { createWorkoutSetup } from './workoutSetup';
 import { applyAccessoryPlanToWorkouts } from './accessoryGeneration';
 import { applyWorkoutWeightLimits } from './weightLimits';
 import { finishVariants } from './variantSnapshot';
 import { readProfile } from './workoutPersistence';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import App, { CurrentWorkout, buildBackupPayload, validateImportedBackup } from './App';
 import { translations } from './translations';
 import { replaceLift } from './variantLoads';
@@ -231,3 +232,75 @@ test.each(['en', 'nl', 'ca'])('planned share uses the scheduled day and actual v
   view.rerender(<CurrentWorkout {...props} workout={{ ...workout, completed: true }} />);
   expect(screen.queryByRole('button', { name: t.shareWorkoutPlan })).toBeNull();
 });
+
+test('rapid finish and feedback taps save one workout and keep the first rating', async () => {
+  const logged = structuredClone(day);
+  logged.lifts[0].warmups[0].done = true;
+  logged.lifts[0].sets[0].done = true;
+  localStorage.clear();
+  localStorage.setItem('language', 'en');
+  localStorage.setItem('kel-powerlifting-user-data-v1', JSON.stringify({
+    ...local(logged), workoutSetup: createWorkoutSetup({ weeklyTrainingDays: 1 }), version: 1, trainingModel: 'smart', showWhatsNewAfterUpdates: false,
+  }));
+  const view = render(<App />);
+  try {
+    const t = translations.en;
+    fireEvent.click(await screen.findByRole('button', { name: 'Workout' }, { timeout: 5000 }));
+    const finish = screen.getByRole('button', { name: t.completeWorkout });
+    expect(finish).toBeEnabled();
+    act(() => { finish.click(); finish.click(); });
+    expect(screen.getAllByText(t.workoutEffortQuestion)).toHaveLength(1);
+    expect(readProfile(localStorage).history).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: t.cancel }));
+    expect(readProfile(localStorage).history).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: t.completeWorkout }));
+    const good = screen.getByText(t.workoutEffortGood);
+    const hard = screen.getByText(t.workoutEffortHard);
+    act(() => { good.click(); good.click(); hard.click(); });
+    const saved = readProfile(localStorage);
+    expect(saved.history).toHaveLength(1);
+    expect(saved.history[0].workoutSnapshot.workoutEffort).toBe('good');
+    expect(saved.inProgress.currentIndex).toBe(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Workout' }));
+    const rest = await screen.findByTestId('complete-rest-day-button');
+    expect(rest).toBeEnabled();
+    fireEvent.click(rest);
+    const afterRest = readProfile(localStorage);
+    expect(afterRest.history).toHaveLength(2);
+    expect(afterRest.history[0]).toEqual(saved.history[0]);
+    expect(afterRest.history[1]).toMatchObject({ restDay: true, workoutNumber: 2, date: saved.history[0].date });
+  } finally {
+    view.unmount();
+    localStorage.clear();
+  }
+}, 15000);
+
+test('two quick taps on a work set adjust reps without resetting rest or completing the workout', async () => {
+  const logged = structuredClone(day);
+  logged.lifts[0].warmups[0].done = true;
+  logged.lifts[0].sets.push({ labelKey: 'backoff', weight: 70, reps: 5, pct: .7 });
+  localStorage.clear();
+  localStorage.setItem('language', 'en');
+  localStorage.setItem('kel-powerlifting-user-data-v1', JSON.stringify({
+    ...local(logged), version: 1, trainingModel: 'smart', showWhatsNewAfterUpdates: false,
+  }));
+  const view = render(<App />);
+  try {
+    fireEvent.click(await screen.findByRole('button', { name: 'Workout' }, { timeout: 5000 }));
+    const first = () => screen.getAllByTestId('workout-circle-reps')[1].closest('button');
+    fireEvent.click(first());
+    const timerKey = 'kelani-sbd-tracker-active-rest-timer';
+    const deadline = JSON.parse(localStorage.getItem(timerKey)).endTime;
+    expect(deadline).toBeGreaterThan(Date.now());
+    fireEvent.click(first());
+    const saved = readProfile(localStorage);
+    expect(saved.inProgress.workouts[0].lifts[0].sets[0]).toMatchObject({ done: true, reps: 2, plannedReps: 3 });
+    expect(saved.inProgress.workouts[0].lifts[0].sets[1].done).toBeFalsy();
+    expect(JSON.parse(localStorage.getItem(timerKey)).endTime).toBe(deadline);
+    expect(saved.history).toHaveLength(0);
+    expect(screen.getByRole('button', { name: translations.en.completeWorkout })).toBeDisabled();
+  } finally {
+    view.unmount();
+    localStorage.clear();
+  }
+}, 15000);

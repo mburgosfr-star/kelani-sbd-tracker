@@ -1,3 +1,5 @@
+import { onTestFinished } from 'vitest';
+
 const {
   parseArguments,
   expectedGithubAssets,
@@ -180,7 +182,22 @@ test('requires matching package, versionName and versionCode in both APKs', () =
   )).toThrow();
 });
 
+function expectRetries(host, seconds) {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  onTestFinished(() => {
+    const calls = warn.mock.calls;
+    warn.mockRestore();
+    expect(calls).toEqual(seconds.map(delay => [
+      expect.stringContaining(host),
+    ]));
+    calls.forEach(([message], index) => {
+      expect(message).toContain(`Retrying after ${seconds[index]} seconds.`);
+    });
+  });
+}
+
 test('retries an itch.io rate limit only after Retry-After and returns the verified response path', async () => {
+  expectRetries('itch.io', [60]);
   const ready = new Response('download');
   const limited = new Response(null, { status: 429, headers: { 'Retry-After': '60' } });
   const send = vi.fn().mockResolvedValueOnce(limited).mockResolvedValueOnce(ready);
@@ -196,6 +213,7 @@ test.each([
   [429, '300', [], 1],
   [403, null, [], 1],
 ])('fails closed on HTTP %s with Retry-After %s', async (status, retryAfter, waits, requests) => {
+  expectRetries('itch.io', waits.map(ms => ms / 1000));
   const send = vi.fn(async () => new Response(null, {
     status,
     headers: retryAfter ? { 'Retry-After': retryAfter } : undefined,
@@ -207,6 +225,7 @@ test.each([
 });
 
 test('recovers from refusal and a temporary upstream failure within three requests', async () => {
+  expectRetries('apt.izzysoft.de', [15, 50]);
   const wait = vi.fn();
   const ready = new Response('ready');
   const send = vi.fn()
@@ -218,6 +237,7 @@ test('recovers from refusal and a temporary upstream failure within three reques
 });
 
 test('persistent refusal reports the host and fails after three attempts', async () => {
+  expectRetries('apt.izzysoft.de', [15, 45]);
   const send = vi.fn().mockRejectedValue(new TypeError('fetch failed', { cause: { code: 'ECONNREFUSED' } }));
   const wait = vi.fn();
   await expect(fetchWithRetry(send, 'apt.izzysoft.de', { wait }))
@@ -227,6 +247,7 @@ test('persistent refusal reports the host and fails after three attempts', async
 });
 
 test('restarts an interrupted APK transfer before returning bytes', async () => {
+  expectRetries('github.com', [15]);
   const send = vi.fn(async () => new Response('complete'));
   const consume = vi.fn(response => response.text())
     .mockRejectedValueOnce(new TypeError('terminated', { cause: { code: 'UND_ERR_SOCKET' } }));

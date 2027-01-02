@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parseEnv } from 'node:util';
-import { defineConfig, transformWithOxc } from 'vite';
+import { defineConfig, loadEnv, transformWithOxc } from 'vite';
 import react from '@vitejs/plugin-react';
 import { configDefaults } from 'vitest/config';
 
@@ -50,9 +50,40 @@ function desktopSyncOrigin() {
   };
 }
 
+// A separate release workspace can supply the display label during development.
+// Only the version string is exposed to the client.
+function previewVersion() {
+  let manifest;
+  return {
+    name: 'kelani-preview-version',
+    apply: (_, env) => env.command === 'serve' && env.mode === 'development',
+    config(config, { mode }) {
+      const root = resolve(config.root || '.');
+      const { KELANI_RELEASE_MANIFEST: file } = loadEnv(mode, root, 'KELANI_RELEASE_MANIFEST');
+      if (!file) return;
+      manifest = resolve(root, file);
+      try {
+        const { version } = JSON.parse(readFileSync(manifest, 'utf8'));
+        if (typeof version !== 'string' || !/^\d+\.\d+\.\d+$/.test(version)) throw new Error('Invalid release version');
+        return { define: { 'import.meta.env.VITE_RELEASE_VERSION': JSON.stringify(version) } };
+      } catch {
+        console.warn('Release version unavailable. Using the local preview version.');
+      }
+    },
+    configureServer(server) {
+      if (!manifest) return;
+      server.watcher.add(manifest);
+      server.watcher.on('all', (event, path) => {
+        if (path === manifest && event === 'change') void server.restart();
+      });
+    },
+  };
+}
+
 export default defineConfig({
   base: './',
   plugins: [
+    previewVersion(),
     {
       name: 'kelani-webtest-cache',
       config(config, { command, mode }) {
@@ -84,6 +115,19 @@ export default defineConfig({
   },
   build: {
     outDir: 'build',
+    // Keep reusable modules cacheable across UI updates without deferring offline features.
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            { name: 'react', test: /node_modules\/(react|react-dom|scheduler)\// },
+            { name: 'language', test: /src\/translations\.js$/ },
+            { name: 'training', test: /src\/smartTrainingEngine\.js$/ },
+            { name: 'profile', test: /src\/ProfileSyncSection\.js$/ },
+          ],
+        },
+      },
+    },
     sourcemap: false,
   },
   test: {

@@ -123,6 +123,22 @@ describe('automatic sign-in after an offline restart', () => {
     expect(service.refreshSession).toHaveBeenCalledTimes(1);
   });
 
+  test('reconnection and native resume before visibility restore the session only once', async () => {
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    const { service, onRestore } = await setup();
+    window.dispatchEvent(new Event('online'));
+    window.dispatchEvent(new Event('kelani-app-resumed'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(service.refreshSession).not.toHaveBeenCalled();
+    hidden.mockReturnValue(false);
+    document.dispatchEvent(new Event('visibilitychange'));
+    window.dispatchEvent(new Event('focus'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(onRestore).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(service.refreshSession).toHaveBeenCalledOnce();
+  });
+
   test('native resume restores a hidden offline start without a browser event', async () => {
     const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
     const { service, onRestore } = await setup();

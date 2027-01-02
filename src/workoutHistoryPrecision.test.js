@@ -1,3 +1,6 @@
+import { workoutRecapStats } from './workoutRecapStats';
+import { buildAchievementCard } from './achievementShare';
+import { translations } from './translations';
 import {
   calculateAchievedMaxesFromHistory,
   calculateBestMaxesFromHistory,
@@ -270,4 +273,39 @@ test('load formatting preserves manual half-kilograms and per-arm quarter weight
     expect(formatWeightFromKg(weight, 'kg')).toBe(`${weight} kg`);
   }
   expect(formatWeightFromKg(21.25, 'kg')).toBe('21.25 kg');
+});
+
+test.each([
+  [100, 110, false],
+  [100.01, 110, true],
+  [100, 110.01, false],
+])('an estimated triple at %s compared with %s has consistent PR flags', (weight, previousBestE1RM, expected) => {
+  const result = { lift: 'Squat', previousBestE1RM, previousBest1RM: 110, best1RM: 110 };
+  const workout = { type: 'training', completed: true, number: 2, completedSummary: { results: [result] },
+    lifts: [{ lift: 'Squat', sets: [{ weight, reps: 3, done: true }] }] };
+  const [summary] = buildCompletedWorkoutLiftSummaries({
+    completedSummary: workout.completedSummary, completedWorkout: workout,
+  });
+  expect(summary.isE1RMPR).toBe(expected);
+  expect(workoutRecapStats(workout).records).toBe(Number(expected));
+  const card = buildAchievementCard({ kind: 'recap', workout, t: translations.en, stats: { session: { total: weight * 3 } } });
+  expect(card.rows[0].value.includes('★')).toBe(expected);
+  if (weight === 100 && previousBestE1RM === 110) {
+    result.isE1RMPR = true;
+    expect(workoutRecapStats(workout).records).toBe(0);
+  }
+});
+
+test.each(['warmup', 'isWarmup'])('a set marked %s cannot create a recap PR alongside a work set', flag => {
+  const workout = {
+    number: 1, lift: 'Squat',
+    sets: [
+      { weight: 90, reps: 10, done: true, [flag]: true },
+      { weight: 100, reps: 3, done: true },
+    ],
+    completedSummary: { lift: 'Squat', previousBestE1RM: 115, previousBest1RM: 100 },
+  };
+  const recap = workoutRecapStats(workout);
+  expect(recap.lifts[0].summary.e1RMToday).toBeCloseTo(110);
+  expect(recap.records).toBe(0);
 });

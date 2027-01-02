@@ -103,9 +103,16 @@ test('lighter completed volume influences the next prescription without lowering
   expect(plan(withExtra).sets[0].reps).toBe(4);
 });
 
-test('failed and skipped extras cannot inflate records', () => {
-  expect(maxes(finishLast(updated, markOpenWorkoutSetFailed)).oneRM).toBe(80);
-  expect(maxes(finishLast(updated, set => ({ ...set, done: true, skipped: true }))).oneRM).toBe(80);
+test.each([
+  ['failed', markOpenWorkoutSetFailed],
+  ['skipped', set => ({ ...set, done: true, skipped: true })],
+])('%s extras cannot inflate either record before or after reload', (flag, action) => {
+  const result = finishLast(updated, action);
+  const expected = { oneRM: 80, e1rm: 88 };
+  expect(maxes(result)).toEqual(expected);
+  const [restored] = mergeGeneratedWorkoutStructure(JSON.parse(JSON.stringify([result])), [workout], [], 1);
+  expect(restored.lifts[0].sets[1]).toMatchObject({ weight: 120, [flag]: true });
+  expect(maxes(restored)).toEqual(expected);
 });
 
 test('matching backoffs count as volume once and appear only once in the finished view', () => {

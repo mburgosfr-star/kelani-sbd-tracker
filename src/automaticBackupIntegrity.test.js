@@ -527,6 +527,15 @@ test('backup export/import preserves the level migration floor and workout state
       athleteLevelThresholdVersion: 2, athleteLevelFloor: 'intermediate',
     },
   });
+  data.inProgress.workouts[12] = {
+    number: 13, type: 'training',
+    exerciseNotes: { 'lift:Squat:standard': 'Same stance' },
+    lifts: [{ lift: 'Squat', sets: [
+      { weight: 100, reps: 3, done: true },
+      { weight: 92.5, reps: 5, done: false },
+    ] }],
+  };
+  const expectedProgress = structuredClone(data.inProgress);
   const backup = JSON.parse(JSON.stringify(buildBackupPayload(data)));
   expect(validateImportedBackup(backup)).toBe(true);
   const values = new Map();
@@ -534,7 +543,7 @@ test('backup export/import preserves the level migration floor and workout state
   storeImportedBackup(storage, backup.data);
   const restored = JSON.parse(values.get('kel-powerlifting-user-data-v1'));
   expect(restored.strengthRatioMaxes).toEqual(data.strengthRatioMaxes);
-  expect(restored.inProgress).toEqual(data.inProgress);
+  expect(restored.inProgress).toEqual(expectedProgress);
   for (const policy of [
     { athleteLevelThresholdVersion: 2, athleteLevelFloor: 'invalid' },
     { athleteLevelThresholdVersion: 2 },

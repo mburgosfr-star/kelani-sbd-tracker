@@ -37,7 +37,8 @@ describe('app update modals', () => {
     openStore.mockClear();
     const later = vi.fn();
     render(<PlayUpdateNotice t={t} dismiss={dismiss} later={later} openStore={openStore} />);
-    fireEvent.click(screen.getByRole('button', { name: t.later }));
+    expect(screen.queryByRole('button', { name: t.later })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: t.close }));
     expect(later).toHaveBeenCalledTimes(1);
     expect(dismiss).not.toHaveBeenCalled();
     expect(openStore).not.toHaveBeenCalled();
@@ -151,15 +152,51 @@ test.each(['dashboard', 'current', 'settings', 'stats', 'all'])('Play shows one 
   }
 }, 10000);
 
-test.each(['close', 'Escape'])('Play reminder dismisses via %s without opening the store', action => {
+test.each(['close', 'Escape', 'back', 'outside'])('Play reminder dismisses via %s without opening the store', action => {
   const openStore = vi.fn();
+  const postpone = vi.fn();
   function Reminder() {
     const [open, setOpen] = React.useState(true);
-    return open ? <PlayUpdateNotice t={translations.en} dismiss={() => setOpen(false)} openStore={openStore} /> : null;
+    return open ? <PlayUpdateNotice t={translations.en} dismiss={vi.fn()} later={() => { postpone(); setOpen(false); }} openStore={openStore} /> : null;
   }
   render(<Reminder />);
   if (action === 'Escape') fireEvent.keyDown(document, { key: 'Escape' });
+  else if (action === 'back') fireEvent(window, new Event('kelani-data-back'));
+  else if (action === 'outside') fireEvent.click(screen.getByRole('dialog'), { clientX: -1 });
   else fireEvent.click(screen.getByRole('button', { name: translations.en.close }));
+  expect(postpone).toHaveBeenCalledTimes(1);
   expect(screen.queryByText(translations.en.playUpdateMessage)).not.toBeInTheDocument();
   expect(openStore).not.toHaveBeenCalled();
 });
+
+test('a fast Play result waits until the release highlights are closed', async () => {
+  const { default: App } = await import('./App');
+  const { LATEST_WHATS_NEW_VERSION } = await import('./whatsNew');
+  const channel = await import('./updateChannel');
+  const resolve = vi.spyOn(channel, 'resolveUpdateChannel').mockResolvedValue('play');
+  const check = vi.spyOn(channel, 'checkPlayUpdate').mockResolvedValue(true);
+  vi.stubEnv('VITE_APP_VERSION', LATEST_WHATS_NEW_VERSION);
+  localStorage.clear();
+  try {
+    localStorage.setItem('language', 'en');
+    const maxes = { Squat: 100, Bench: 75, Deadlift: 125 };
+    localStorage.setItem('kel-powerlifting-user-data-v1', JSON.stringify({
+      version: 1, trainingModel: 'smart', currentCycle: 1, showWhatsNewAfterUpdates: true,
+      prs: maxes, oneRMs: maxes, history: [],
+    }));
+    render(<App />);
+    const t = translations.en;
+    expect(await screen.findByText(t.whatsNewTitle, {}, { timeout: 6000 })).toBeVisible();
+    expect(check).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(t.playUpdateMessage)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: t.close }));
+    expect(await screen.findByText(t.playUpdateMessage)).toBeVisible();
+    expect(screen.queryByText(t.whatsNewTitle)).not.toBeInTheDocument();
+    expect(check).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.unstubAllEnvs();
+    resolve.mockRestore();
+    check.mockRestore();
+    localStorage.clear();
+  }
+}, 10000);

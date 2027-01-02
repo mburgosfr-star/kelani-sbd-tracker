@@ -16,6 +16,10 @@ const original = { type: 'training', completed: true, number: 1, lift: 'Squat',
   completedSummary: { lift: 'Squat', oneRMToday: 150, previousBest1RM: 90,
     previousBestE1RM: 95, results: [{ lift: 'Squat', oneRMToday: 150, previousBest1RM: 90, previousBestE1RM: 95 }] } };
 const history = ['Squat','Bench'].map(lift => ({ lift, cycle: 1, workoutNumber: 1, workoutSnapshot: original }));
+function sheetProps({ key, ...props }) {
+  return { ...props, slot: key };
+}
+
 const params = { history, original, key: '1:1', notes: {}, prs: { Squat: 150, Bench: 70 }, oneRMs: { Squat: 150, Bench: 65 } };
 
 test('record correction restores subsequent records and keeps all copies coherent on reload', async () => {
@@ -35,7 +39,7 @@ test('record correction restores subsequent records and keeps all copies coheren
 test.each(['nl','ca','en'])('correction requires explicit save and accepts decimal weights in %s', async language => {
   const t = translations[language];
   const save = vi.fn(() => true);
-  render(<WorkoutCorrectionSheet {...params} t={t} slot="1:1" unit="kg" onSave={save} label={b => b.lift} />);
+  render(<WorkoutCorrectionSheet {...sheetProps(params)} t={t} unit="kg" onSave={save} label={b => b.lift} />);
   const open = screen.getByText(t.correctWorkout);
   fireEvent.click(open);
   fireEvent.change(screen.getByLabelText('Squat 1 '+t.weight), { target: { value: '90' } });
@@ -153,7 +157,7 @@ function restParams() {
 
 test.each(['en','nl','ca'])('rest correction requires explicit save (%s)', language => {
   const data = restParams(), t = translations[language], save = vi.fn(() => true);
-  render(<WorkoutCorrectionSheet rest {...data} t={t} slot={data.key} language={language} onSave={save} />);
+  render(<WorkoutCorrectionSheet rest {...sheetProps(data)} t={t} language={language} onSave={save} />);
   const open = screen.getByText(t.correctRestDay);
   fireEvent.click(open);
   expect(screen.getByText(t.save)).toBeDisabled();
@@ -209,7 +213,7 @@ test.each(['en','nl','ca'])('date preview shows only changed streaks before savi
   const untouched = JSON.stringify(rows);
   vi.setSystemTime(new Date(2025, 2, 31, 12));
   try {
-    render(<WorkoutCorrectionSheet {...params} history={rows} t={t} slot="1:1" language={language}
+    render(<WorkoutCorrectionSheet {...sheetProps(params)} history={rows} t={t} language={language}
       unit="kg" onSave={save} label={block => block.lift} />);
     fireEvent.click(screen.getByText(t.correctWorkout));
     expect(screen.queryByText(t.streakAfterSave)).toBeNull();
@@ -260,7 +264,7 @@ test.each([[110, 120, false], [125, 115, true]])(
 test('retyping the displayed pounds while correcting reps keeps the original kilograms', async () => {
   const t = translations.en;
   const save = vi.fn(() => true);
-  render(<WorkoutCorrectionSheet {...params} t={t} slot="1:1" unit="lb" onSave={save} label={b => b.lift} />);
+  render(<WorkoutCorrectionSheet {...sheetProps(params)} t={t} unit="lb" onSave={save} label={b => b.lift} />);
   fireEvent.click(screen.getByText(t.correctWorkout));
   const input = screen.getByLabelText('Squat 1 ' + t.weight);
   expect(input.value).toBe('330.69');
@@ -297,7 +301,7 @@ test.each(['en', 'nl', 'ca'])('workout and rest edits are discarded on every dis
   for (const rest of [false, true]) {
     const data = rest ? restParams() : params;
     const save = vi.fn();
-    const view = render(<WorkoutCorrectionSheet {...data} rest={rest} slot={data.key} language={language}
+    const view = render(<WorkoutCorrectionSheet {...sheetProps(data)} rest={rest} language={language}
       label={b => b.lift} unit="kg" onSave={save} t={t} />);
     const open = screen.getByText(rest ? t.correctRestDay : t.correctWorkout);
     for (const close of ['x', 'escape', 'android', 'outside']) {
@@ -332,3 +336,40 @@ test.each(['en', 'nl', 'ca'])('workout and rest edits are discarded on every dis
     view.unmount();
   }
 });
+
+test.each([[109.99, true], [110, false], [110.01, false]])(
+  'correcting an earlier single to %s keeps a later triple consistent after backup restore and sharing',
+  async (weight, earned) => {
+    const triple = { lift: 'Squat', sets: [{ ...set, weight: 100, reps: 3 }] };
+    const prior = { lift: 'Squat', previousBest1RM: 150, previousBestE1RM: 150, isE1RMPR: false };
+    const later = { ...history[0], workoutNumber: 2, workoutSnapshot: {
+      ...original, number: 2, ...triple, lifts: [triple], completedSummary: { ...prior, results: [prior] },
+    } };
+    const blocks = [{ lift: 'Squat', sets: [{ ...set, weight }] }, original.lifts[1]];
+    const result = await correctWorkout({ ...params, history: [...history, later], blocks });
+    const { buildBackupPayload, validateImportedBackup, storeImportedBackup } = await import('./App');
+    const data = { version: 1, currentCycle: 1, history: result.history,
+      prs: { ...result.prs, Deadlift: 180 }, oneRMs: { ...result.oneRMs, Deadlift: 180 } };
+    const backup = JSON.parse(JSON.stringify(buildBackupPayload(data)));
+    expect(validateImportedBackup(backup)).toBe(true);
+    const values = new Map();
+    storeImportedBackup({
+      setItem: (key, value) => values.set(key, value),
+      removeItem: key => values.delete(key),
+    }, backup.data);
+    const restored = JSON.parse(values.get(backup.storageKey));
+    expect(restored.prs.Squat).toBeCloseTo(Math.max(weight, 110), 9);
+    for (const rows of [result.history, restored.history]) {
+      const workout = rows[2].workoutSnapshot;
+      expect(calculatePrsFromHistory(rows).Squat).toBeCloseTo(Math.max(weight, 110), 9);
+      expect(workout.completedSummary.results[0]).toMatchObject({
+        previousBestE1RM: weight, isE1RMPR: earned, is1RMPR: false,
+      });
+      const recap = workoutRecapStats(workout, rows, 1);
+      expect(recap.records).toBe(Number(earned));
+      const card = buildAchievementCard({ kind: 'recap', workout, history: rows, cycle: 1,
+        t: translations.en, stats: { session: { lifts: 300, accessories: 0, total: 300 } } });
+      expect(card.rows[0].value.includes('★')).toBe(earned);
+    }
+  }
+);

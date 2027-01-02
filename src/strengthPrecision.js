@@ -1,5 +1,5 @@
 import {
-  LIFT_ORDER, calculatePrsFromHistory,
+  LIFT_ORDER, isNewE1RM, calculatePrsFromHistory,
   calculateStrengthRatioMaxes, getAbsoluteWorkoutIndex, getAthleteLevel,
   getCelebratedStrengthRatioMaxes, getHistoryMaxCandidates,
   getSmartLiftSetsFromSnapshot, initializeAthleteLevelPolicy, mergeStrengthRatioMaxes,
@@ -47,7 +47,7 @@ export function normalizeStrengthHistory(history = []) {
             Number(row.previousBest1RM) || 0
           );
           return { ...row, e1RMToday: estimate, previousBestE1RM: previous,
-            bestE1RM: Math.max(previous, estimate), isE1RMPR: estimate > previous };
+            bestE1RM: Math.max(previous, estimate), isE1RMPR: isNewE1RM(estimate, previous) };
         };
         const results = Array.isArray(summary.results) ? summary.results.map(normalizeResult) : null;
         const primary = results?.find(row => row.lift === summary.lift) || results?.[0];

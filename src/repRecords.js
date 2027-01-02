@@ -85,14 +85,20 @@ export function bestGuideSets(sessions) {
 
 export function repOpportunity(block, index, best) {
   const next = block?.sets?.[index];
-  if (!next || next.done || next.failed || next.skipped || next.warmup || next.isWarmup || next.weightLimitUnavailable) return null;
+  if (!next || next.done) return null;
+  return repImprovement(block, index, best);
+}
+
+export function repImprovement(block, index, best) {
+  const next = block?.sets?.[index];
+  if (!next || next.failed || next.skipped || next.warmup || next.isWarmup || next.weightLimitUnavailable) return null;
   const reps = Number(next.reps);
   const weight = Number(next.weight);
   const previous = best.find(item => item.reps === reps);
   if (!previous || !Number.isFinite(weight)) return null;
   let benchmark = previous.weight;
-  for (const set of block.sets) {
-    if (set?.done && !set.failed && !set.skipped && !set.warmup && !set.isWarmup &&
+  for (const [i, set] of block.sets.entries()) {
+    if (i !== index && set?.done && !set.failed && !set.skipped && !set.warmup && !set.isWarmup &&
         Number(set.reps) === reps && Number(set.weight) > benchmark) benchmark = Number(set.weight);
   }
   return weight > benchmark ? { reps, weight, benchmark, index, lift: block.lift } : null;

@@ -4,7 +4,7 @@ import { readProfile } from './workoutPersistence';
 import { screenContentPadding } from './appChromeLayout';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { StatsScreen, capRunningBestChart, getStatsHistoricalOneRM, mergeStatsHistoricalMaxes, replaceCurrentChartEndpoint, statsScreenStyle, statsScrollableContentStyle, statsTabListStyle } from './StatsScreen';
-import App, { AboutSupportModals, StartNewCycleSection, AllWorkouts, ProgramCompletedSetSummary, AppHeader, BOTTOM_NAV_ICON_SIZE, BOTTOM_NAV_SPACE, BodyDataSection, BottomNav, CompletedScreenHeader, CurrentWorkout, DashboardCycleWorkoutLabel, DataSection, FAILED_SET_COLOR, MeetDayDashboardPlan, MeetPlanContent, MilestoneCelebrationModal, SetRow, SettingsCard, SmartWorkoutHeader, WeightUnitSection, WorkoutCompletionButton, activeWorkoutLiftBlockStyle, activeWorkoutScreenStyle, appHeaderDividerStyle, appHeaderSecondaryStyle, appViewportStyle, bottomNavButtonStyle, bottomNavDividerStyle, bottomNavLabelStyle, bottomNavStyle, buildBodyRatioRecord, buildDashboardE1RMMetrics, buildDashboardRecentPrEvents, canSwitchClassicToSmart, compactModalActionButtonStyle, compactPrepLabelStyle, compactProgramActionButtonStyle, completedWorkoutScreenStyle, countDashboardRecentPrLines, fixedChromeScreenStyle, fixedScreenHeaderStyle, formatStrengthRatioWithMax, formatWorkoutSetPercentDisplay, getDashboardE1RMValue, getDashboardMeetState, getDashboardPrimaryBlockerLift, getDisplayedSmartIntensityRole, getLatestBodyDataValues, getSmartDecisionReasonDisplayText, getSmartModalDetailRows, getSmartProgramTitle, getWorkoutSetPhaseTag, isCompletedSuccessfulThirdAttempt, meetCompletedAchievedWeightStyle, meetDayDashboardContentStyle, meetDayDashboardScreenStyle, meetPlanModalBackButtonStyle, meetWorkoutLiftBlockStyle, meetWorkoutLiftCollectionStyle, meetWorkoutScreenStyle, preparationGridStyle, programHeaderStyle, programScreenStyle, regularDashboardContentStyle, regularDashboardScreenStyle, regularSettingsClusterStyle, resolveStoredWeightUnit, resolveWorkoutEffortForCompletion, restWorkoutContentStyle, restWorkoutScreenStyle, screenContentNeedsScroll, scrollRegionNeedsScroll, scrollableScreenContentStyle, selectionModalButtonStyle, settingsContentLayoutStyle, settingsModalPanelStyle, shouldAllowAppVerticalScroll, shouldFocusWorkoutCompletion, shouldMeasureScreenMutations, shouldReserveWorkoutBottomNavSpace, shouldShowAutomaticBackupStatus, shouldShowCompletedWorkoutMetadata, shouldShowSmartDecisionReason, shouldUseCompactDashboardLayout, shouldUseExpandedDashboardLayout, shouldShowSmartReasonWithStructuredDetails, workoutCompletionButtonMargin, workoutCompletionButtonStyle, workoutSetupModalButtonStyle } from './App';
+import App, { AboutSupportModals, StartNewCycleSection, AllWorkouts, ProgramCompletedSetSummary, AppHeader, BOTTOM_NAV_ICON_SIZE, BOTTOM_NAV_SPACE, BodyDataSection, BottomNav, CompletedScreenHeader, CurrentWorkout, DashboardCycleWorkoutLabel, DataSection, FAILED_SET_COLOR, MeetDayDashboardPlan, MeetPlanContent, MeetPlanModal, MilestoneCelebrationModal, SetRow, SettingsCard, SmartWorkoutHeader, WeightUnitSection, WorkoutCompletionButton, activeWorkoutLiftBlockStyle, activeWorkoutScreenStyle, appHeaderDividerStyle, appHeaderSecondaryStyle, appViewportStyle, bottomNavButtonStyle, bottomNavDividerStyle, bottomNavLabelStyle, bottomNavStyle, buildBodyRatioRecord, buildDashboardE1RMMetrics, buildDashboardRecentPrEvents, canSwitchClassicToSmart, compactModalActionButtonStyle, compactPrepLabelStyle, compactProgramActionButtonStyle, completedWorkoutScreenStyle, countDashboardRecentPrLines, fixedChromeScreenStyle, fixedScreenHeaderStyle, formatStrengthRatioWithMax, formatWorkoutSetPercentDisplay, getDashboardE1RMValue, getDashboardMeetState, getDashboardPrimaryBlockerLift, getDisplayedSmartIntensityRole, getLatestBodyDataValues, getSmartDecisionReasonDisplayText, getSmartModalDetailRows, getSmartProgramTitle, getWorkoutSetPhaseTag, isCompletedSuccessfulThirdAttempt, meetCompletedAchievedWeightStyle, meetDayDashboardContentStyle, meetDayDashboardScreenStyle, meetPlanModalBackButtonStyle, meetWorkoutLiftBlockStyle, meetWorkoutLiftCollectionStyle, meetWorkoutScreenStyle, preparationGridStyle, programHeaderStyle, programScreenStyle, regularDashboardContentStyle, regularDashboardScreenStyle, regularSettingsClusterStyle, resolveStoredWeightUnit, resolveWorkoutEffortForCompletion, restWorkoutContentStyle, restWorkoutScreenStyle, screenContentNeedsScroll, scrollRegionNeedsScroll, scrollableScreenContentStyle, selectionModalButtonStyle, settingsContentLayoutStyle, settingsModalPanelStyle, shouldAllowAppVerticalScroll, shouldFocusWorkoutCompletion, shouldMeasureScreenMutations, shouldReserveWorkoutBottomNavSpace, shouldShowAutomaticBackupStatus, shouldShowCompletedWorkoutMetadata, shouldShowSmartDecisionReason, shouldUseCompactDashboardLayout, shouldUseExpandedDashboardLayout, shouldShowSmartReasonWithStructuredDetails, workoutCompletionButtonMargin, workoutCompletionButtonStyle, workoutSetupModalButtonStyle } from './App';
 import { translations } from './translations';
 import { createWorkoutSetup } from './workoutSetup';
 import { localDateKey } from './workoutScheduleDates';
@@ -1663,12 +1663,12 @@ test.each(['en', 'nl', 'ca'])('the level modal shows small workout record gains 
   expect(screen.getByText(t.athleteLevelRecentWorkoutProgress
     .replace('{gain}', '0.01').replace('{level}', t.athleteLevelIntermediate)))
     .toBeInTheDocument();
-  const back = screen.getByRole('button', { name: t.back });
-  const overlay = back.closest('.sheet-overlay');
+  const close = screen.getByRole('button', { name: t.close });
+  const overlay = close.closest('.sheet-overlay');
   expect(overlay.parentElement).toBe(document.body);
   expect(Number(overlay.style.zIndex)).toBeGreaterThan(bottomNavStyle().zIndex);
-  expect(back.closest('.sheet-heading')).toBeInTheDocument();
-  fireEvent.click(back);
+  expect(close.closest('.sheet-heading')).not.toHaveAttribute('data-back');
+  fireEvent.click(close);
   expect(screen.queryByText(t.athleteLevelModalTitle)).not.toBeInTheDocument();
 });
 
@@ -3601,7 +3601,7 @@ test('Classic Program factors stay accessible after removing the visible route t
   expect(screen.queryByTestId('screen-title')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: t.programTrainingFactors }));
   expect(screen.getByRole('heading', { level: 3, name: 'Kelani SBD' })).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: t.back }));
+  fireEvent.click(screen.getByRole('button', { name: t.close }));
   expect(screen.queryByRole('heading', { level: 3 })).not.toBeInTheDocument();
 });
 
@@ -3956,4 +3956,34 @@ test.each(['en', 'nl', 'ca'])('Share Kelani opens web sharing with only the link
     if (old) Object.defineProperty(navigator, 'share', old);
     else delete navigator.share;
   }
+});
+
+test.each(['en', 'nl', 'ca'])('meet planner closes directly from the dashboard in %s', language => {
+  const t = translations[language];
+  const onClose = vi.fn();
+  render(<MeetPlanModal t={t} meetPlan={[]} meetTotals={{}} onClose={onClose} />);
+  const close = screen.getByRole('button', { name: t.close });
+  expect(close.closest('.sheet-heading')).not.toHaveAttribute('data-back');
+  fireEvent.click(close);
+  expect(onClose).toHaveBeenCalledTimes(1);
+});
+
+test.each(['en', 'nl', 'ca'])('Classic Program navigation preserves the draft until cancellation in %s', language => {
+  const t = translations[language];
+  const apply = vi.fn();
+  render(<AllWorkouts workouts={[{ number: 1, type: 'rest' }]} currentIndex={0}
+    currentCycle={1} onSelect={() => {}} programProfile="kelaniSbd" t={t} onApplyProgramSettings={apply} />);
+  fireEvent.click(screen.getByRole('button', { name: t.adjustProgram }));
+  const choose = () => fireEvent.click(screen.getByText(t.programFocusLower));
+  choose();
+  const back = screen.getByRole('button', { name: t.back });
+  expect(back.closest('.sheet-heading')).toHaveAttribute('data-back', 'true');
+  fireEvent.click(back);
+  expect(screen.getByText(t.programFocusLower).closest('button')).toHaveAttribute('aria-pressed', 'true');
+  choose();
+  fireEvent(window, new Event('kelani-data-back', { cancelable: true }));
+  expect(screen.getByRole('heading', { name: t.programStepFocusTitle })).toBeVisible();
+  fireEvent.keyDown(document, { key: 'Escape' });
+  expect(screen.queryByText(t.programStepFocusTitle)).toBeNull();
+  expect(apply).not.toHaveBeenCalled();
 });

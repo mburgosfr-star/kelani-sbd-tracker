@@ -31,10 +31,13 @@ export function compareReleaseVersions(left, right) {
 }
 
 // Preview labels are display-only. Update checks and backups use the actual build.
-export function displayVersion(build, latest, preview) {
-  const target = normalizeReleaseVersion(preview);
-  if (target && compareReleaseVersions(target, latest) >= 0) return target;
-  return build && build !== 'dev' ? build : latest;
+export function displayVersion(build, latest, preview, release) {
+  const installed = normalizeReleaseVersion(build);
+  if (installed && preview === undefined && release === undefined) return installed;
+  return [latest, preview, release].reduce((best, value) => {
+    const version = normalizeReleaseVersion(value);
+    return version && (!best || compareReleaseVersions(version, best) > 0) ? version : best;
+  }, installed) || latest;
 }
 
 export function isNewerReleaseVersion(latestVersion, currentVersion) {

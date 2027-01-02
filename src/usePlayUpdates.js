@@ -7,7 +7,7 @@ const day = 86400000;
 const resumeInterval = 5 * 60 * 1000;
 const retryDelay = 5 * 60 * 1000;
 
-// Only an explicit Later survives a restart. Old attempt timestamps are ignored.
+// Closing the reminder postpones automatic checks across restarts.
 export function usePlayUpdates(play, safeToNotify, loaded = safeToNotify) {
   const [enabled, setEnabled] = useState(() => localStorage.getItem(preference) !== 'false');
   const [status, setStatus] = useState('idle');
@@ -22,12 +22,12 @@ export function usePlayUpdates(play, safeToNotify, loaded = safeToNotify) {
   ready.current = eligible;
 
   const dismiss = useCallback(() => setNotice(false), []);
-  const later = () => {
+  const later = useCallback(() => {
     const until = Date.now() + day;
     localStorage.setItem(postponed, String(until));
     setNextCheck(until);
     dismiss();
-  };
+  }, [dismiss]);
   const change = value => {
     localStorage.setItem(preference, String(value));
     setEnabled(value);

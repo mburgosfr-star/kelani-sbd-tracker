@@ -1,7 +1,11 @@
+import { applyWorkoutWeightLimits } from './weightLimits';
+import { bestGuideSets, guideSessions, repOpportunity } from './repRecords';
+import { workoutRecapStats } from './workoutRecapStats';
+import { buildAchievementCard } from './achievementShare';
 import { WorkoutShareButton } from './CompletionVolume';
 import { previousLiftSessions } from './LiftRepRecords';
 import { mergeWorkoutPrepItems } from "./workoutStateMerge";
-import { toggleChecklistItem } from "./workoutSetActions";
+import { cycleWorkoutSetReps, toggleChecklistItem } from "./workoutSetActions";
 import { fireEvent, render, screen, within, waitFor } from '@testing-library/react';
 import {
   AccessoryGroup,
@@ -1460,4 +1464,55 @@ test.each(['en', 'nl', 'ca'])('workout footer keeps sharing and restart availabl
   fireEvent.click(screen.getByText(t.confirmRestart));
   expect(restart).toHaveBeenCalledOnce();
   expect(screen.queryByRole('alertdialog')).toBeNull();
+});
+
+test.each([
+  ['corrected', 65, 5, 4, 64.5],
+  ['two corrections', 65, 5, 3, 64.5],
+  ['small gain', 65.01, 4, 4, 65],
+  ['limited', 90, 3, 5, 84.5],
+])('rep record agrees in the workout, history, recap and share card: %s', async (kind, weight, reps, actual, previous) => {
+  const t = translations.en;
+  const prior = [{ reps: actual, weight: previous, done: true }];
+  if (kind === 'two corrections') prior.push({ reps: 4, weight: 60, done: true });
+  const history = [{ cycle: 1, workoutNumber: 1, lift: 'Squat', workoutSnapshot: {
+    completed: true, lifts: [{ lift: 'Squat', sets: prior }],
+  } }];
+  const day = { type: 'training', number: 2, lifts: [{ lift: 'Squat', warmups: [],
+    sets: [{ labelKey: 'topSet', weight, reps, pct: .8, done: false }] }] };
+  const workout = kind === 'limited' ? applyWorkoutWeightLimits(day, { Squat: 85 }) : day;
+  const block = workout.lifts[0];
+  block.warmups = block.warmups.map(set => ({ ...set, done: true }));
+  const load = kind === 'limited' ? 85 : weight;
+  expect(block.sets[0].reps).toBe(kind === 'limited' ? 5 : reps);
+  const draw = () => <CurrentWorkout t={t} currentCycle={1} totalWorkouts={12} trainingModel="smart"
+    workout={{ ...workout, lifts: [{ ...block }] }} onToggleMeetSet={vi.fn()} isReadOnly={false} history={history} />;
+  const view = render(draw());
+  if (screen.queryByText(t.repRecordChance)) fireEvent.keyDown(window, { key: 'Escape' });
+  const taps = 1 + block.sets[0].reps - actual;
+  for (let tap = 0; tap < taps; tap++) {
+    fireEvent.click(screen.getAllByTestId('workout-circle-reps').at(-1).closest('button'));
+    block.sets = [cycleWorkoutSetReps(block.sets[0])];
+    view.rerender(draw());
+    if (tap + 1 < taps) expect(screen.queryByText(t.repRecordWon)).toBeNull();
+  }
+  const completed = JSON.parse(JSON.stringify({ ...workout, completed: true }));
+  const saved = [...history, { cycle: 1, workoutNumber: 2, lift: 'Squat', workoutSnapshot: completed }];
+  expect(bestGuideSets(guideSessions(saved, 'Squat')).find(row => row.reps === actual)).toMatchObject({ weight: load });
+  expect(workoutRecapStats(completed, saved).lifts[0].repRecords).toMatchObject([{ reps: actual, weight: load }]);
+  const card = buildAchievementCard({ kind: 'recap', workout: completed, history: saved, t,
+    stats: { session: { total: load * actual } } });
+  const result = actual + ' × ' + load + ' kg';
+  expect(card.rows[0].value).toContain(t.repRecordWon + ' ' + result);
+  expect(await screen.findByRole('dialog', { name: t.repRecordWon })).toHaveTextContent(result);
+});
+
+test.each([65, 64.99])('a tie or lower load (%s) does not create a rep record', weight => {
+  const block = { lift: 'Squat', sets: [{ weight, reps: 4 }] };
+  expect(repOpportunity(block, 0, [{ reps: 4, weight: 65 }])).toBeNull();
+  const history = [{ cycle: 1, workoutNumber: 1, lift: 'Squat', workoutSnapshot: {
+    completed: true, lifts: [{ lift: 'Squat', sets: [{ reps: 4, weight: 65, done: true }] }],
+  } }];
+  block.sets[0].done = true;
+  expect(workoutRecapStats({ number: 2, lifts: [block] }, history).lifts[0].repRecords).toEqual([]);
 });

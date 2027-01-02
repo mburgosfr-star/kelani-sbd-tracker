@@ -1,4 +1,4 @@
-import { repOpportunity } from './repRecords';
+import { repImprovement, repOpportunity } from './repRecords';
 import { Trophy } from './TrainingAchievements';
 import WorkoutRecap from './WorkoutRecap';
 import LiftRepRecords, { bestGuideSets, guideSessions, previousLiftSessions, isExerciseGuideAvailableForLiftBlock } from './LiftRepRecords';
@@ -73,7 +73,7 @@ import {
   epley,
   roundE1RM,
   getActualOneRMFromSets,
-  getTopWeightFromSets,
+  getTopWeightFromSets, isNewE1RM,
   buildCompletedWorkoutLiftSummaries,
   isFlatLegacyTrainingWorkout,
   getRecommendedRestTimeSeconds, REST_DURATION_DEFAULTS, REST_DURATION_CHOICES, normalizeRestDurations,
@@ -4201,17 +4201,12 @@ export function CalendarSettingsModal({ t, classic = false, settings, onChange, 
             <>
               <div data-dialog-body-text="true" style={{ display: 'grid', gap: 6, color: THEME.text, fontSize: 13, fontWeight: 800 }}>
                 <div>{t.calendarChoose}</div>
-                <button
-                  type="button"
-                  data-kelani-button-layout="selection"
-                  aria-haspopup="dialog"
-                  aria-expanded={false}
+                <SettingsPanelLink aria-expanded={false}
+                  icon={<><rect x="3" y="5" width="18" height="16" rx="3" /><path d="M7 3v4m10-4v4M3 10h18" /></>}
                   disabled={syncing || calendars.length === 0}
-                  onClick={() => onPickerOpenChange(true)}
-                  style={{ ...modalInputStyle(), textAlign: 'left', cursor: 'pointer', overflowWrap: 'anywhere' }}
-                >
+                  onClick={() => onPickerOpenChange(true)}>
                   {selectedCalendar ? calendarLabel(selectedCalendar) : t.calendarChoosePlaceholder}
-                </button>
+                </SettingsPanelLink>
               </div>
               {calendars.length === 0 && <p style={{ color: THEME.muted, fontSize: 13 }}>{t.calendarNoneWritable}</p>}
               {normalized.calendarId && !selectedCalendarAvailable && (
@@ -4295,12 +4290,11 @@ export function WhatsNewModal({
   onClose,
 }) {
   const items = [
-    t.whatsNewAutoReconnectItem,
-    t.whatsNewPlayCheckItem,
-    t.whatsNewStartingWeightsItem,
-    t.whatsNewPlateLoadItem,
-    t.whatsNewSoundControlsItem,
-    t.whatsNewCorrectionWeightItem,
+    t.whatsNewRepRecordItem,
+    t.whatsNewEstimateItem,
+    t.whatsNewDoubleTapItem,
+    t.whatsNewSettingsItem,
+    t.whatsNewPlayReminderItem,
   ];
 
   return (
@@ -4474,20 +4468,17 @@ export function UpdatesSettingsModal({
 export function PlayUpdateNotice({ t, dismiss, later = dismiss, openStore }) {
   const trigger = useRef(document.activeElement);
   const panelId = React.useId();
-  return <AppSheet t={t} title={t.updateAvailableTitle} trigger={trigger} panelId={panelId} setOpen={dismiss}>
-    <div className="play-update-message">
-      <span aria-hidden="true">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+  return <AppSheet t={t} title={t.updateAvailableTitle} trigger={trigger} panelId={panelId} setOpen={later}>
+    <p className="play-update-message">{t.playUpdateMessage}</p>
+    <div className="kelani-button-grid play-update-actions">
+      <button type="button" data-kelani-button-size="contextual"
+        onClick={() => { dismiss(); openStore(GOOGLE_PLAY_URL); }}>
+        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
           strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <path d="M12 3v12m-5-5 5 5 5-5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" />
         </svg>
-      </span>
-      <p>{t.playUpdateMessage}</p>
-    </div>
-    <div className="kelani-button-grid play-update-actions">
-      <button type="button" data-kelani-button-size="contextual" onClick={later}>{t.later}</button>
-      <button type="button" data-kelani-button-size="contextual"
-        onClick={() => { dismiss(); openStore(GOOGLE_PLAY_URL); }}>{t.playUpdateAction}</button>
+        <span>{t.playUpdateAction}</span>
+      </button>
     </div>
   </AppSheet>;
 }
@@ -5014,8 +5005,8 @@ export function DataSection({ t, importOnly = false, triggerOnly = false, welcom
               <button type="button" onClick={() => importInputRef.current?.click()} style={modalActionButtonStyle()}>
                 {t.importDataShort || t.importData}
               </button>
-              <button type="button" onClick={() => setShowBackupHistory(true)} style={modalActionButtonStyle()}>
-                {t.backupHistoryTitle}
+              <button type="button" aria-haspopup="dialog" className="backup-history-link" onClick={() => setShowBackupHistory(true)}>
+                <span>{t.backupHistoryTitle}</span><PanelChevron />
               </button>
               {canShareSavedBackup && (
                 <button type="button" onClick={shareSavedBackup} style={modalActionButtonStyle()}>
@@ -5427,10 +5418,10 @@ export function WeightUnitSection({ weightUnit, setWeightUnit, weightRounding, s
             </button>)}
           </div>
           <p style={{ lineHeight: 1.4 }}>{t.weightRoundingHelp}</p>
-          <div className="kelani-button-grid" style={{ marginTop: 14 }}>
-            <button type="button" style={{ ...selectionModalButtonStyle(), width: '100%', minWidth: 0, boxSizing: 'border-box', margin: 0 }}
-              onClick={() => { setEditingLimits(true); }}>{t.weightLimitsAction}</button>
-          </div>
+          <SettingsPanelLink onClick={() => setEditingLimits(true)}
+            icon={<path d="M2 12h3m14 0h3M5 7v10m14-10v10M8 4v16m8-16v16M8 12h8" />}>
+            {t.weightLimitsAction}
+          </SettingsPanelLink>
         </SettingsModal>
       )}
       {editingLimits && <SettingsModal nested zIndex={660}>
@@ -5668,16 +5659,29 @@ export function RestDurationSection({ t, values, onChange,
   </>;
 }
 
-function RestAlertsButton({ t, onClick }) {
-  return <button type="button" className="settings-panel-link" aria-haspopup="dialog" onClick={onClick}>
-    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-      strokeWidth="2" strokeLinejoin="round" strokeLinecap="round">
-      <path d="M6 9a6 6 0 0 1 12 0c0 5 2 6 2 8H4c0-2 2-3 2-8M10 20q2 3 4 0" />
+function PanelChevron() {
+  return <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none"
+    stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="m9 6 6 6-6 6" />
+  </svg>;
+}
+
+function SettingsPanelLink({ icon, children, ...props }) {
+  return <button type="button" className="settings-panel-link" aria-haspopup="dialog" {...props}>
+    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none"
+      stroke="currentColor" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round">
+      {icon}
     </svg>
-    <span>{t.restTimerAlerts}</span>
-    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-      strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m9 6 6 6-6 6" /></svg>
+    <span>{children}</span>
+    <PanelChevron />
   </button>;
+}
+
+function RestAlertsButton({ t, onClick }) {
+  return <SettingsPanelLink onClick={onClick}
+    icon={<path d="M6 9a6 6 0 0 1 12 0c0 5 2 6 2 8H4c0-2 2-3 2-8M10 20q2 3 4 0" />}>
+    {t.restTimerAlerts}
+  </SettingsPanelLink>;
 }
 
 function RestTimeSection({ t }) {
@@ -5699,10 +5703,12 @@ export function DesktopRestTimeSection({ t }) {
     <>
       <RestAlertsButton t={t} onClick={() => setOpen(true)} />
       {open && <SettingsModal back closeLabel={t.back} zIndex={660} title={t.restTimerAlerts} onClose={() => setOpen(false)}>
-        <p style={{ textAlign: 'center', lineHeight: 1.4 }}>{t.desktopTimerHelp}</p>
-        <p role="status" style={{ textAlign: 'center' }}>{status}</p>
-        <div className="kelani-button-grid">
-          <button type="button" style={{ ...compactModalActionButtonStyle('primary', '0'), flex: '0 1 auto', minWidth: 0, whiteSpace: 'normal', overflowWrap: 'anywhere' }} onClick={testAlert}>{t.desktopTestNotification}</button>
+        <div className="rest-alert-panel">
+          <p>{t.desktopTimerHelp}</p>
+          <p role="status" className="rest-alert-note">{status}</p>
+          <div className="kelani-button-grid rest-alert-actions">
+            <button type="button" className="rest-alert-test" onClick={testAlert}>{t.desktopTestNotification}</button>
+          </div>
         </div>
       </SettingsModal>}
     </>
@@ -5780,6 +5786,19 @@ function MobileRestTimeSection({ t }) {
     };
   }, [showAlertHelp, refreshAlertTestStatus]);
 
+  return (
+    <>
+      <RestAlertsButton t={t} onClick={handleCheckAlerts} />
+      {showAlertHelp && <RestAlertsPanel
+        t={t} alertStatus={alertStatus} alertTestStatus={alertTestStatus} alertTestNow={alertTestNow}
+        onClose={() => setShowAlertHelp(false)} onCheck={handleCheckAlerts}
+        onTest={handleTestAlert} onOpenDnd={handleOpenDoNotDisturbSettings}
+      />}
+    </>
+  );
+}
+
+export function RestAlertsPanel({ t, alertStatus, alertTestStatus, alertTestNow, onClose, onCheck, onTest, onOpenDnd }) {
   const channelStatus = alertStatus?.channel || null;
   const doNotDisturbStatus = alertStatus?.doNotDisturb || null;
   const onOffStatus = value => value === true
@@ -5820,174 +5839,73 @@ function MobileRestTimeSection({ t }) {
   }[alertTestKind];
 
   return (
-    <>
-      <RestAlertsButton t={t} onClick={handleCheckAlerts} />
-
-      {showAlertHelp && (
-        <SettingsModal back closeLabel={t.back}
-          zIndex={660}
-          title={t.restTimerAlerts}
-          onClose={() => setShowAlertHelp(false)}
-        >
-          <div data-dialog-body-text="true" style={{
-            color: THEME.text,
-            fontSize: 13,
-            fontWeight: 700,
-            lineHeight: 1.35,
-            marginBottom: 4
-          }}>
-            {t.restTimerHelp}
-          </div>
-
-          <div data-dialog-body-text="true" style={{
-            color: THEME.muted,
-            fontSize: 12,
-            fontWeight: 700,
-            lineHeight: 1.3,
-            marginBottom: alertStatus ? 10 : 12
-          }}>
-            {t.restTimerXiaomiHelp}
-          </div>
-
+    <SettingsModal back closeLabel={t.back} zIndex={660} title={t.restTimerAlerts} onClose={onClose}>
+      <div className="rest-alert-panel">
+        <p>{t.restTimerHelp}</p>
+        {alertStatus?.native === true && (
+          <dl className="rest-alert-status">
+            <dt>{t.restTimerNotificationsLabel}</dt>
+            <dd style={{ color: alertStatus.display === 'granted' ? THEME.primary : THEME.red }}>
+              {permissionStatusLabel(alertStatus.display)}
+            </dd>
+            <dt>{t.restTimerExactAlarmsLabel}</dt>
+            <dd style={{ color: alertStatus.exactAlarm === 'granted' ? THEME.primary : THEME.muted }}>
+              {permissionStatusLabel(alertStatus.exactAlarm)}
+            </dd>
+            <dt>{t.restTimerChannelLabel}</dt>
+            <dd style={{ color: diagnosticStatusColor(channelStatus?.found) }}>
+              {channelStatus?.found === true
+                ? (t.restTimerStatusOn)
+                : channelStatus?.found === false
+                  ? (t.restTimerStatusMissing)
+                  : (t.restTimerStatusUnknown)}
+            </dd>
+            <dt>{t.restTimerSoundLabel}</dt>
+            <dd style={{ color: diagnosticStatusColor(channelStatus?.soundEnabled) }}>
+              {onOffStatus(channelStatus?.soundEnabled)}
+            </dd>
+            <dt>{t.restTimerVibrationLabel}</dt>
+            <dd style={{ color: diagnosticStatusColor(channelStatus?.vibrationEnabled) }}>
+              {onOffStatus(channelStatus?.vibrationEnabled)}
+            </dd>
+            <dt>{t.restTimerImportanceLabel}</dt>
+            <dd style={{ color: diagnosticStatusColor(channelStatus?.importanceSufficient) }}>
+              {channelStatus?.importance ?? (t.restTimerStatusUnknown)}
+            </dd>
+            <dt>{t.restTimerDndLabel}</dt>
+            <dd style={{ color: doNotDisturbStatus?.active === true ? THEME.red : doNotDisturbStatus?.active === false ? THEME.primary : THEME.muted }}>
+              {doNotDisturbLabel}
+            </dd>
+          </dl>
+        )}
+        {doNotDisturbStatus?.active === true && (
+          <p className="rest-alert-note" data-tone="warning">{t.restTimerDndWarning}</p>
+        )}
+        {alertStatus?.native === true && doNotDisturbStatus?.available === true && (
+          <SettingsPanelLink aria-haspopup={undefined} onClick={onOpenDnd}
+            icon={<><circle cx="12" cy="12" r="9" /><path d="M8 12h8" /></>}>
+            {t.restTimerOpenDndSettings}
+          </SettingsPanelLink>
+        )}
+        <p className="rest-alert-hint">{t.restTimerXiaomiHelp}</p>
+        {alertStatus?.native === false && <p className="rest-alert-note">{t.restTimerOpenAndroidApp}</p>}
+        {alertTestMessage && (
+          <p role="status" className="rest-alert-note"
+            data-tone={['scheduled', 'delivered'].includes(alertTestKind) ? alertTestKind : 'warning'}>
+            {alertTestMessage}
+          </p>
+        )}
+        <div className="kelani-button-grid rest-alert-actions">
+          <button type="button" onClick={onCheck}>{t.check}</button>
           {alertStatus?.native === true && (
-            <div data-dialog-body-text="true" style={{
-              display: 'grid',
-              gridTemplateColumns: '1fr auto',
-              gap: '4px 10px',
-              color: THEME.muted,
-              fontSize: 12,
-              fontWeight: 800,
-              marginBottom: 12
-            }}>
-              <span>{t.restTimerNotificationsLabel}</span>
-              <strong style={{ color: alertStatus.display === 'granted' ? THEME.primary : THEME.red }}>
-                {permissionStatusLabel(alertStatus.display)}
-              </strong>
-              <span>{t.restTimerExactAlarmsLabel}</span>
-              <strong style={{ color: alertStatus.exactAlarm === 'granted' ? THEME.primary : THEME.muted }}>
-                {permissionStatusLabel(alertStatus.exactAlarm)}
-              </strong>
-              <span>{t.restTimerChannelLabel}</span>
-              <strong style={{ color: diagnosticStatusColor(channelStatus?.found) }}>
-                {channelStatus?.found === true
-                  ? (t.restTimerStatusOn)
-                  : channelStatus?.found === false
-                    ? (t.restTimerStatusMissing)
-                    : (t.restTimerStatusUnknown)}
-              </strong>
-              <span>{t.restTimerSoundLabel}</span>
-              <strong style={{ color: diagnosticStatusColor(channelStatus?.soundEnabled) }}>
-                {onOffStatus(channelStatus?.soundEnabled)}
-              </strong>
-              <span>{t.restTimerVibrationLabel}</span>
-              <strong style={{ color: diagnosticStatusColor(channelStatus?.vibrationEnabled) }}>
-                {onOffStatus(channelStatus?.vibrationEnabled)}
-              </strong>
-              <span>{t.restTimerImportanceLabel}</span>
-              <strong style={{ color: diagnosticStatusColor(channelStatus?.importanceSufficient) }}>
-                {channelStatus?.importance ?? (t.restTimerStatusUnknown)}
-              </strong>
-              <span>{t.restTimerDndLabel}</span>
-              <strong style={{ color: doNotDisturbStatus?.active === true ? THEME.red : doNotDisturbStatus?.active === false ? THEME.primary : THEME.muted }}>
-                {doNotDisturbLabel}
-              </strong>
-            </div>
+            <button type="button" className="rest-alert-test" onClick={onTest}
+              disabled={alertTestKind === 'scheduled'}>{t.restTimerTestAlert}</button>
           )}
-
-          {doNotDisturbStatus?.active === true && (
-            <div data-dialog-body-text="true" style={{
-              padding: 8,
-              borderRadius: 8,
-              border: `2px solid ${THEME.red}`,
-              color: THEME.red,
-              fontSize: 12,
-              fontWeight: 800,
-              lineHeight: 1.3,
-              marginBottom: 12
-            }}>
-              {t.restTimerDndWarning}
-            </div>
-          )}
-
-          {alertStatus?.native === false && (
-            <div data-dialog-body-text="true" style={{
-              padding: 8,
-              borderRadius: 8,
-              border: `2px solid ${THEME.border}`,
-              color: THEME.muted,
-              fontSize: 12,
-              fontWeight: 800,
-              lineHeight: 1.3,
-              marginBottom: 12
-            }}>
-              {t.restTimerOpenAndroidApp}
-            </div>
-          )}
-
-          {alertTestMessage && (
-            <div data-dialog-body-text="true" style={{
-              color: alertTestKind === 'delivered'
-                ? THEME.primary
-                : alertTestKind === 'scheduled'
-                  ? THEME.text
-                  : THEME.red,
-              fontSize: 12,
-              fontWeight: 800,
-              lineHeight: 1.3,
-              textAlign: 'center',
-              marginBottom: 12
-            }}>
-              {alertTestMessage}
-            </div>
-          )}
-
-          <div className="kelani-button-grid">
-            {alertStatus?.native === true && doNotDisturbStatus?.available === true && (
-              <button
-                onClick={handleOpenDoNotDisturbSettings}
-                style={{
-                  ...compactModalActionButtonStyle('primary', '0 auto'),
-                  justifySelf: 'center',
-                }}
-              >
-                {t.restTimerOpenDndSettings}
-              </button>
-            )}
-            {alertStatus?.native === true && (
-              <button
-                onClick={handleTestAlert}
-                disabled={alertTestKind === 'scheduled'}
-                style={{
-                  ...compactModalActionButtonStyle('primary', '0 auto'),
-                  justifySelf: 'center',
-                  cursor: alertTestKind === 'scheduled' ? 'default' : 'pointer'
-                }}
-              >
-                {t.restTimerTestAlert}
-              </button>
-            )}
-            <button
-              onClick={handleCheckAlerts}
-              style={{
-                width: '100%',
-                padding: 10,
-                fontSize: 14,
-                fontWeight: 800,
-                borderRadius: 'var(--kelani-button-radius)',
-                cursor: 'pointer'
-              }}
-            >
-              {t.check}
-            </button>
-
-          </div>
-        </SettingsModal>
-      )}
-    </>
+        </div>
+      </div>
+    </SettingsModal>
   );
 }
-
-
 
 export function selectionModalButtonStyle() {
   return {
@@ -8162,23 +8080,33 @@ export function CurrentWorkout({
       onChange={editableCards && onNoteChange ? value => onNoteChange(id, value) : null} />;
   }
   const [repAttempt, setRepAttempt] = useState(null);
+  const attempted = repAttempt?.li == null ? workout : workout?.lifts?.[repAttempt.li];
+  const actual = attempted?.sets?.[repAttempt?.index];
+  const [settledAttempt, setSettledAttempt] = useState(null);
+  const correctingReps = actual?.done && actual.plannedReps != null;
+  useEffect(() => {
+    // Let consecutive correction taps finish before showing a record for fewer reps.
+    if (!repAttempt || !correctingReps) return;
+    const timeout = setTimeout(() => {
+      if (!document.querySelector('dialog[open], [role="dialog"], [aria-modal="true"]')) setSettledAttempt(repAttempt);
+    }, 600);
+    return () => clearTimeout(timeout);
+  }, [repAttempt, correctingReps]);
+  const logged = useMemo(() => {
+    if (!repAttempt || repAttempt.number !== workout?.number || repAttempt.cycle !== currentCycle ||
+        attempted?.lift !== repAttempt.lift || !actual?.done || (correctingReps && settledAttempt !== repAttempt)) return null;
+    return repImprovement(attempted, repAttempt.index, bestGuideSets(guideSessions(history, attempted.lift)));
+  }, [repAttempt, workout?.number, currentCycle, attempted, actual, correctingReps, settledAttempt, history]);
   function logWorkSet(li, index) {
     const block = li == null ? workout : workout.lifts[li];
-    if (editableCards && isExerciseGuideAvailableForLiftBlock(block, effectiveBenchPressVariant)) {
-      const record = repOpportunity(block, index, bestGuideSets(guideSessions(history, block.lift)));
-      setRepAttempt(record && { ...record, li, cycle: currentCycle, number: workout.number });
-    }
+    setRepAttempt(editableCards && isExerciseGuideAvailableForLiftBlock(block, effectiveBenchPressVariant)
+      ? { li, index, lift: block.lift, cycle: currentCycle, number: workout.number } : null);
     if (li == null) onToggleSet(index);
     else onToggleMeetSet(li, index);
   }
   function recordSheet(block, index) {
     if (!editableCards || workout.completed) return null;
     const target = isExerciseGuideAvailableForLiftBlock(block, effectiveBenchPressVariant) ? block : null;
-    const attempted = repAttempt?.li == null ? workout : workout.lifts?.[repAttempt.li];
-    const actual = attempted?.sets?.[repAttempt?.index];
-    const logged = repAttempt && repAttempt.number === workout.number && repAttempt.cycle === currentCycle &&
-      attempted?.lift === repAttempt.lift && actual?.done && !actual.failed && !actual.skipped &&
-      Number(actual.weight) === repAttempt.weight && Number(actual.reps) === repAttempt.reps ? repAttempt : null;
     return <RepRecordSheet key={JSON.stringify([currentCycle, workout.number])} block={target}
       {...{ index, logged, history, weightUnit, t }} clearLogged={() => setRepAttempt(null)} />;
   }
@@ -9553,9 +9481,9 @@ export function meetPlanModalBackButtonStyle() {
   };
 }
 
-function MeetPlanModal({ meetPlan, meetTotals, t, weightUnit = WEIGHT_UNITS.KG, onClose }) {
+export function MeetPlanModal({ meetPlan, meetTotals, t, weightUnit = WEIGHT_UNITS.KG, onClose }) {
   return (
-    <SettingsModal closeLabel={t.back} title={t.meetPlanner} onClose={onClose}>
+    <SettingsModal closeLabel={t.close} title={t.meetPlanner} onClose={onClose}>
       <MeetPlanContent
         meetPlan={meetPlan}
         meetTotals={meetTotals}
@@ -10153,7 +10081,9 @@ function ProgramProfileSection({
       {showProgramOptions && draft && (
         <SettingsModal
           title={currentStep.title}
-          onClose={closeWizard}
+          back={step > 0}
+          closeLabel={step > 0 ? t.back : t.close}
+          onClose={step > 0 ? () => setStep(previous => Math.max(0, previous - 1)) : closeWizard}
         >
           <div data-dialog-body-text="true" style={{
             marginBottom: 10,
@@ -10173,25 +10103,13 @@ function ProgramProfileSection({
             }))}
           </div>
 
-          <div className="kelani-button-grid" style={{ marginTop: 14 }}>
-            {step > 0 && (
-              <button
-                type="button"
-                onClick={() => setStep(prev => Math.max(0, prev - 1))}
-                style={compactProgramActionButtonStyle(THEME.primary)}
-              >
-                {t.back}
+          {step > 0 && (
+            <div className="kelani-button-grid" style={{ marginTop: 14 }}>
+              <button type="button" onClick={closeWizard} style={compactProgramActionButtonStyle(THEME.primary)}>
+                {t.cancel}
               </button>
-            )}
-
-            <button
-              type="button"
-              onClick={closeWizard}
-              style={compactProgramActionButtonStyle(THEME.primary)}
-            >
-              {t.cancel}
-            </button>
-          </div>
+            </div>
+          )}
 
           <div data-dialog-body-text="true" style={{
             marginTop: 20,
@@ -10602,6 +10520,7 @@ const visibleVersion = displayVersion(
   import.meta.env.VITE_APP_VERSION,
   LATEST_WHATS_NEW_VERSION,
   import.meta.env.MODE === 'development' ? import.meta.env.VITE_PREVIEW_VERSION : undefined,
+  import.meta.env.MODE === 'development' ? import.meta.env.VITE_RELEASE_VERSION : undefined,
 );
 
 export function AppHeader({ t = translations.en, currentCycle = 1, workoutNumber = 1,
@@ -10848,7 +10767,7 @@ function AthleteLevelBadge({
       </button>
 
       {showModal && (
-        <SettingsModal closeLabel={t.back} title={t.athleteLevelModalTitle} onClose={() => setShowModal(false)}>
+        <SettingsModal closeLabel={t.close} title={t.athleteLevelModalTitle} onClose={() => setShowModal(false)}>
           <div style={{ textAlign: 'center', marginBottom: 4 }}>
             <div style={{ color: THEME.primary, fontSize: 22, fontWeight: 900, letterSpacing: 0.3 }}>
               {levelLabel}
@@ -11203,7 +11122,7 @@ export function AllWorkouts({ workouts, timeline = null, planningUnavailable = f
 
 
       {!smartModel && showProgramInfo && (
-        <SettingsModal closeLabel={t.back}
+        <SettingsModal closeLabel={t.close}
           title={getProgramProfileTitle(programProfile, t)}
           onClose={() => setShowProgramInfo(false)}
         >
@@ -12540,6 +12459,10 @@ export default function App({ syncService = null } = {}) {
     useResultShare(screen, completedWorkout, activeMilestoneCelebration);
   const [showWorkoutEffortPrompt, setShowWorkoutEffortPrompt] = useState(false);
   const [currentCycle, setCurrentCycle] = useState(1);
+  const completingWorkout = useRef(false);
+  useLayoutEffect(() => {
+    completingWorkout.current = false;
+  }, [screen, currentCycle, selectedIndex]);
   const [scheduleToday, setScheduleToday] = useState(() => localDateKey());
   const [bodyWeights, setBodyWeights] = useState([]);
   const completedWorkoutCount = useMemo(() => getCompletedWorkoutCount(history, currentCycle), [history, currentCycle]);
@@ -14964,16 +14887,19 @@ function changeAccessoryWeight(accIndex, setIndex, val, reps) {
 
   function completeWorkout(workoutEffortOverride = null) {
     const baseWorkout = workouts[selectedIndex];
+    if (!baseWorkout || baseWorkout.completed || completingWorkout.current) return;
     const workoutEffort = resolveWorkoutEffortForCompletion(
       baseWorkout,
       workoutEffortOverride
     );
 
-    if (!baseWorkout || !workoutEffort) {
+    if (!workoutEffort) {
       setShowWorkoutEffortPrompt(true);
       return;
     }
 
+    // A second tap can arrive before React removes the completion controls.
+    completingWorkout.current = true;
     const workout = {
       ...baseWorkout,
       workoutEffort,
@@ -15172,7 +15098,7 @@ function changeAccessoryWeight(accIndex, setIndex, val, reps) {
       best1RM: Math.max(previousBest1RM, oneRMToday),
       bestE1RM: Math.max(previousBestE1RM, e1RMToday),
       is1RMPR: oneRMToday > previousBest1RM,
-      isE1RMPR: e1RMToday > previousBestE1RM,
+      isE1RMPR: isNewE1RM(e1RMToday, previousBestE1RM),
       topSet,
     };
   });
@@ -15342,7 +15268,7 @@ function changeAccessoryWeight(accIndex, setIndex, val, reps) {
           best1RM: Math.max(previousBest1RM, oneRMToday),
           bestE1RM: Math.max(previousBestE1RM, e1RMToday),
           is1RMPR: oneRMToday > previousBest1RM,
-          isE1RMPR: e1RMToday > previousBestE1RM,
+          isE1RMPR: isNewE1RM(e1RMToday, previousBestE1RM),
           topSet,
         };
       });
@@ -15473,7 +15399,7 @@ const previousBest1RM = Number(oneRMs?.[workout.lift]) || Math.max(
 );
 
 const is1RMPR = oneRMToday > previousBest1RM;
-const isE1RMPR = e1RMToday > previousBestE1RM;
+const isE1RMPR = isNewE1RM(e1RMToday, previousBestE1RM);
 
 const best1RM = Math.max(previousBest1RM, oneRMToday);
 const bestE1RM = Math.max(previousBestE1RM, e1RMToday);
@@ -16923,7 +16849,7 @@ function buildCompletedSummaryForRender(workout) {
       best1RM: Math.max(previousBest1RM, oneRMToday),
       bestE1RM: Math.max(previousBestE1RM, e1RMToday),
       is1RMPR: oneRMToday > previousBest1RM && oneRMToday > 0,
-      isE1RMPR: e1RMToday > previousBestE1RM && e1RMToday > 0,
+      isE1RMPR: isNewE1RM(e1RMToday, previousBestE1RM),
       topSet,
     };
   }

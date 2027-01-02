@@ -1,6 +1,6 @@
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { vi } from 'vitest';
+import { onTestFinished, vi } from 'vitest';
 import App, { CalendarSettingsModal } from './App';
 import { translations } from './translations';
 
@@ -148,8 +148,18 @@ async function openSavedCalendar() {
   await waitFor(() => expect(screen.getByRole('button', { name: 'Sync now' })).not.toBeDisabled());
 }
 
+function expectPermissionWarning() {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  onTestFinished(() => {
+    const calls = warn.mock.calls;
+    warn.mockRestore();
+    expect(calls).toEqual([['Could not synchronize workout calendar', new Error('Calendar permission unavailable')]]);
+  });
+}
+
 test.each(['success', 'error'])('closing Calendar clears the %s message on reopening', async result => {
   await openSavedCalendar();
+  if (result === 'error') expectPermissionWarning();
   if (result === 'error') calendarMocks.permission.mockResolvedValueOnce('denied');
   fireEvent.click(screen.getByRole('button', { name: 'Sync now' }));
   const message = result === 'success'
@@ -164,6 +174,7 @@ test.each(['success', 'error'])('closing Calendar clears the %s message on reope
 
 test.each(['granted', 'denied'])('a late sync result (%s) cannot appear in a reopened Calendar', async permission => {
   await openSavedCalendar();
+  if (permission === 'denied') expectPermissionWarning();
   let finishPermission;
   calendarMocks.permission.mockImplementationOnce(() => new Promise(resolve => { finishPermission = resolve; }));
   fireEvent.click(screen.getByRole('button', { name: 'Sync now' }));

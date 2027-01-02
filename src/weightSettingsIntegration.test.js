@@ -14,6 +14,7 @@ test.each(['en', 'nl', 'ca'])('%s weights dialog explains the preserved mixed se
   fireEvent.click(screen.getByRole('button', { name: t.weightsSettingsTitle, description: /kg ·/ }));
   expect(screen.getByRole('heading', { name: t.weightsSettingsTitle })).toBeInTheDocument();
   expect(screen.getByText(t.weightRoundingHelp)).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: t.weightLimitsAction })).toHaveAttribute('aria-haspopup', 'dialog');
   const fine = screen.getByRole('button', { name: /^0[.,]5 kg$/ });
   const coarse = screen.getByRole('button', { name: /^2[.,]5 kg$/ });
   expect(fine).toHaveAttribute('aria-pressed', 'false');

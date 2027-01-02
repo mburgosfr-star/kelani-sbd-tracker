@@ -1,3 +1,4 @@
+import { clearProfile, readProfile, saveProfile } from './workoutPersistence';
 import { generateWarmups } from './warmupAndPrepGeneration';
 import { hydrateWorkoutsWithHistory, mergeGeneratedWorkoutStructure } from './workoutStateMerge';
 import { applyAccessoryPlanToWorkouts, generateAccessoriesForWorkout } from './accessoryGeneration';
@@ -277,4 +278,23 @@ test.each([false, true])('warm-up rep correction respects a session already star
   const [merged] = applyAccessoryPlanToWorkouts(JSON.parse(JSON.stringify([old])), [fresh], new Set(), old.number);
   expect(merged.lifts[0].warmups.map(set => set.reps)).toEqual(started ? [5, 3, 3] : [5, 5, 3]);
   expect(merged.lifts[0].warmups[0].done).toBe(started);
+});
+
+test.each([false, true])('exercise notes survive a saved checkpoint and regeneration with checked sets: %s', done => {
+  const profile = { history: [], inProgress: { workouts: [multiLiftWorkout({ done: false })] } };
+  const workout = multiLiftWorkout({ done });
+  workout.exerciseNotes = { 'lift:Squat:standard': 'Keep the same stance' };
+  try {
+    const checkpoint = saveProfile(localStorage, profile);
+    saveProfile(localStorage, { ...profile, inProgress: { workouts: [workout] } }, checkpoint);
+    const restored = readProfile(localStorage);
+    const [merged] = mergeGeneratedWorkoutStructure(
+      restored.inProgress.workouts, [multiLiftWorkout({ done: false })], restored.history, 1
+    );
+    expect(merged.exerciseNotes).toEqual(workout.exerciseNotes);
+    expect(merged.lifts[0].sets.map(set => set.done)).toEqual([done, false]);
+    expect(restored.history).toEqual([]);
+  } finally {
+    clearProfile(localStorage);
+  }
 });

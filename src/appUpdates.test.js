@@ -74,3 +74,11 @@ test('web previews show the plain version number without overriding a newer rele
   expect(displayVersion(undefined, '2.20.0', '2.19.0')).toBe('2.20.0');
   expect(displayVersion('2.20.0', '2.20.0')).toBe('2.20.0');
 });
+
+test('development picks the newest valid label while installed builds keep their identity', () => {
+  expect(displayVersion('dev', '2.18.0', '2.19.0', '2.19.1')).toBe('2.19.1');
+  expect(displayVersion(undefined, '2.18.0', '2.20.0', '2.19.1')).toBe('2.20.0');
+  expect(displayVersion('2.20.0', '2.18.0', '2.19.0', '2.19.1')).toBe('2.20.0');
+  expect(displayVersion('dev', '2.18.0', 'invalid', 'v2.19.1')).toBe('2.19.1');
+  expect(displayVersion('2.17.0', '2.18.0')).toBe('2.17.0');
+});

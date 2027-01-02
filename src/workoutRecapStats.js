@@ -27,7 +27,7 @@ export function workoutRecapStats(workout, history = [], cycle = 1, variant) {
     const earned = key => Boolean(top && summary && (record['is' + key + 'PR'] ??
       (record['previousBest' + key] != null && summary[key === '1RM' ? 'oneRMToday' : 'e1RMToday'] > record['previousBest' + key])));
     const repRecords = earnedRepRecords(block, done, history, before, workout.benchPressVariant || variant);
-    return { block, top, done, repRecords, summary, count: done.length, total: sets.length, one: earned('1RM'), estimated: earned('E1RM') };
+    return { block, top, done, repRecords, summary, count: done.length, total: sets.length, one: earned('1RM'), estimated: record?.previousBestE1RM != null ? Boolean(top && summary?.isE1RMPR) : earned('E1RM') };
   });
   const sum = key => lifts.reduce((n, item) => n + Number(item[key]), 0);
   const records = sum('one') + sum('estimated') + lifts.reduce((n, item) => n + item.repRecords.length, 0);

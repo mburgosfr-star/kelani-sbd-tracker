@@ -2,7 +2,7 @@ import { useState } from "react";
 import { vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import {
-  RestTimer, RestSoundOutput, RestDurationSection, adjustRestTimer, toggleRestPause,
+  CurrentWorkout, RestTimer, RestSoundOutput, RestDurationSection, RestAlertsPanel, adjustRestTimer, toggleRestPause,
   classifyRestTimerTestStatus,
   createRestTimerNotificationQueue,
   getRestTimerNotificationChannelStatus,
@@ -600,4 +600,27 @@ test('diagnostics follow the selected rest sound channel', () => {
   const channels = [{ id: 'kelani_rest_timer_v5', sound: 'bell' }, { id: media, sound: null }];
   expect(getRestTimerNotificationChannelStatus(channels).soundEnabled).toBe(true);
   expect(getRestTimerNotificationChannelStatus(channels, media).soundEnabled).toBe(false);
+});
+
+test.each(['en', 'nl', 'ca'])('Android alert diagnostics and actions in %s', language => {
+  const t = translations[language];
+  const now = Date.now();
+  const props = {
+    t, alertTestNow: now, onCheck: vi.fn(), onOpenDnd: vi.fn(), onTest: vi.fn(), onClose: vi.fn(),
+    alertStatus: { native: true, display: 'granted', exactAlarm: 'granted',
+      channel: { found: true, soundEnabled: true, vibrationEnabled: false, importance: 4, importanceSufficient: true },
+      doNotDisturb: { available: true, active: true, filter: 'priority' } }
+  };
+  const view = render(<RestAlertsPanel {...props} />);
+  expect(screen.getAllByRole('term')).toHaveLength(7);
+  expect(screen.getByText(t.restTimerDndWarning)).toBeInTheDocument();
+  for (const [label, handler] of [[t.check, props.onCheck], [t.restTimerOpenDndSettings, props.onOpenDnd],
+    [t.restTimerTestAlert, props.onTest]]) {
+    fireEvent.click(screen.getByRole('button', { name: label }));
+    expect(handler).toHaveBeenCalledTimes(1);
+  }
+  view.rerender(<RestAlertsPanel {...props} alertTestStatus={{ id: 1209, scheduledAt: now, targetAt: now + 10000 }} />);
+  expect(screen.getByRole('button', { name: t.restTimerTestAlert })).toBeDisabled();
+  fireEvent(window, new Event('kelani-data-back'));
+  expect(props.onClose).toHaveBeenCalledTimes(1);
 });

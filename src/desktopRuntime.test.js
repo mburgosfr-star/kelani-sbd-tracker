@@ -53,11 +53,19 @@ test('returning to the desktop workout keeps the elapsed timer ready message wit
     id: start, seconds: 60, endTime: deadline,
     placement: { workoutNumber: 1, type: 'meetWarmup', liftIndex: 0, index: 0 },
   }));
+  const backups = new Map();
   const scheduleTimer = jest.fn().mockResolvedValue({ scheduled: true });
   window.kelaniDesktop = {
     platform: 'desktop', scheduleTimer,
     getPendingTimer: jest.fn().mockResolvedValue({ pending: true, id: 1208, at: deadline }),
     onTimerClick: () => () => {},
+    async backupHistory({ action, name, json }) {
+      if (action === 'list') return [...backups.keys()];
+      if (action === 'read') return backups.get(name) ?? null;
+      if (action === 'write') return backups.set(name, json);
+      if (action === 'remove') return backups.delete(name);
+      throw new Error('Unexpected backup action');
+    },
     writeBackup: jest.fn(async json => ({ data: json, path: 'Backups/test.json' })),
   };
   const view = render(<App />);

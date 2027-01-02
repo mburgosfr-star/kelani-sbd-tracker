@@ -89,6 +89,7 @@ test('failed safety backup blocks history restoration and preserves the current 
   } };
   render(<DataSection t={translations.en} />);
   fireEvent.click(screen.getByRole('button', { name: 'Data & backups' }));
+  expect(screen.getByRole('button', { name: 'Backup History' })).toHaveAttribute('aria-haspopup', 'dialog');
   fireEvent.click(screen.getByRole('button', { name: 'Backup History' }));
   expect(screen.getByRole("button", { name: translations.en.back })).toBeVisible();
   fireEvent.click(await screen.findByRole('button', { name: 'Restore' }));

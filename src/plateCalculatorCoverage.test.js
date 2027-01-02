@@ -305,3 +305,11 @@ test('re-entering the displayed pounds loads the original plates even after swit
   expect(screen.getByText('120 kg')).toBeVisible();
   expect(screen.getByText('× 2')).toBeVisible();
 });
+
+test.each(['en', 'nl', 'ca'])('manual half-kilo loads show all plate counts in standard mode (%s)', language => {
+  render(<PlateCalculator weightKg={134.5} incrementKg={2.5} onClose={noop} theme={{}} t={translations[language]} />);
+  const counts = screen.getAllByText(/^× \d+$/);
+  expect(counts.map(node => node.parentElement.textContent)).toEqual([
+    '25 kg× 2', '5 kg× 1', '1.25 kg× 1', '1 kg× 1',
+  ]);
+});
